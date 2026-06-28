@@ -3473,3 +3473,452 @@ body.is-app-loading {
 body:not(.is-app-loading) .app-loading-overlay {
   display: none;
 }
+
+/* Decision Inbox redesign for paper/product research and L2 implementation. */
+:root[data-section="implementation"] {
+  --section-bg: #f5f5f7;
+  --section-ink: #151517;
+  --section-accent-1: #0071e3;
+  --section-accent-2: #34c759;
+}
+
+.workspace-section.paper-tone,
+.workspace-section.product-tone,
+.implementation-section {
+  color: #151517;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(0, 113, 227, 0.08), transparent 28rem),
+    linear-gradient(180deg, #ffffff 0%, #f5f5f7 42%, #eceef2 100%);
+}
+
+.workspace-section .section-heading,
+.implementation-section .section-heading {
+  color: #151517;
+}
+
+.workspace-section .section-heading p,
+.implementation-section .section-heading p {
+  color: #6e6e73;
+}
+
+.workspace-section .tab,
+.implementation-toolbar .chip {
+  color: #424245;
+  border-color: rgba(24, 24, 27, 0.12);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.workspace-section .tab.is-active,
+.implementation-toolbar .chip.is-active {
+  color: #fff;
+  background: #111;
+  border-color: #111;
+}
+
+.workspace-section .panel,
+.workspace-section .results-panel,
+.implementation-panel,
+.implementation-card,
+.decision-queue-panel,
+.decision-detail-panel,
+.decision-action-panel {
+  color: #151517;
+  border: 1px solid rgba(24, 24, 27, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(22px);
+}
+
+.workspace-section input,
+.workspace-section select,
+.workspace-section textarea {
+  color: #151517;
+  border-color: rgba(24, 24, 27, 0.12);
+  background: #fff;
+}
+
+.workspace-section label span,
+.implementation-meta,
+.decision-queue .type,
+.decision-detail-hero p,
+.decision-state,
+.audit-row,
+.detail-section-subtitle,
+.selected-inspiration-mini span {
+  color: #6e6e73;
+}
+
+.work-grid {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+.results-panel {
+  min-width: 0;
+}
+
+.decision-workbench {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.decision-queue-panel,
+.decision-action-panel {
+  padding: 14px;
+  position: sticky;
+  top: 88px;
+}
+
+.decision-detail-panel {
+  padding: 20px;
+  min-width: 0;
+}
+
+.decision-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.decision-panel-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.decision-queue {
+  display: grid;
+  gap: 10px;
+}
+
+.decision-queue-item,
+.decision-inspiration-card {
+  border: 1px solid rgba(24, 24, 27, 0.1);
+  border-radius: 8px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.decision-queue-item:hover,
+.decision-inspiration-card:hover {
+  transform: translateY(-1px);
+}
+
+.decision-queue-item.is-active,
+.decision-inspiration-card.is-active {
+  border-color: rgba(0, 113, 227, 0.48);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.1);
+}
+
+.decision-queue-item.is-excluded {
+  opacity: 0.62;
+}
+
+.decision-queue-top,
+.implementation-card-head,
+.implementation-meta,
+.audit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.decision-queue-top strong {
+  color: #0071e3;
+}
+
+.decision-queue-item h4 {
+  margin: 10px 0 9px;
+  font-size: 0.95rem;
+  line-height: 1.28;
+}
+
+.decision-queue-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.decision-detail {
+  display: grid;
+  gap: 16px;
+}
+
+.decision-detail-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 18px;
+  align-items: start;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.1);
+}
+
+.decision-detail-hero h2 {
+  margin: 0;
+  font-size: clamp(1.65rem, 3vw, 3rem);
+  line-height: 1.04;
+  color: #151517;
+}
+
+.decision-detail-hero p {
+  line-height: 1.65;
+}
+
+.decision-score-card {
+  border: 1px solid rgba(0, 113, 227, 0.22);
+  border-radius: 8px;
+  padding: 14px;
+  background: linear-gradient(180deg, rgba(0, 113, 227, 0.08), rgba(255, 255, 255, 0.8));
+}
+
+.decision-score-card strong {
+  display: block;
+  color: #0071e3;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.decision-score-card span {
+  color: #6e6e73;
+  font-size: 0.8rem;
+}
+
+.decision-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.decision-facts div,
+.decision-inspiration-section,
+.human-decision-panel,
+.decision-action-group,
+.implementation-main {
+  border: 1px solid rgba(24, 24, 27, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.decision-inspiration-section,
+.human-decision-panel,
+.implementation-main {
+  padding: 16px;
+}
+
+.decision-inspiration-list {
+  display: grid;
+  gap: 10px;
+}
+
+.decision-inspiration-card p {
+  color: #3f3f46;
+  line-height: 1.56;
+}
+
+.decision-state {
+  display: inline-flex;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.human-decision-panel,
+.decision-action-group,
+.implementation-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.decision-action-group {
+  padding: 12px;
+}
+
+.btn {
+  min-height: 42px;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  border-radius: 999px;
+  padding: 8px 14px;
+  color: #1d1d1f;
+  background: #fff;
+  font-weight: 760;
+}
+
+.btn.primary {
+  color: #fff;
+  border-color: #0071e3;
+  background: #0071e3;
+}
+
+.btn.green {
+  color: #248a3d;
+  border-color: rgba(36, 138, 61, 0.25);
+  background: rgba(36, 138, 61, 0.08);
+}
+
+.btn.red {
+  color: #c84031;
+  border-color: rgba(200, 64, 49, 0.24);
+  background: rgba(200, 64, 49, 0.08);
+}
+
+.selected-inspiration-mini {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f0f2f5;
+}
+
+.audit {
+  display: grid;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(24, 24, 27, 0.1);
+}
+
+.audit-row strong {
+  color: #151517;
+}
+
+.decision-empty {
+  padding: 24px;
+  color: #6e6e73;
+  text-align: center;
+}
+
+.decision-detail .detail-chat {
+  border: 1px solid rgba(24, 24, 27, 0.1);
+  border-radius: 8px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.decision-detail .detail-chat-messages {
+  border-color: rgba(24, 24, 27, 0.1);
+  background: #f5f6f8;
+}
+
+.decision-detail .detail-chat-message.is-ai .detail-chat-bubble {
+  color: #1d1d1f;
+  background: #fff;
+  border: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+.decision-detail .detail-chat-message time {
+  color: #86868b;
+}
+
+.implementation-panel {
+  padding: 16px;
+}
+
+.implementation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.implementation-toolbar .chip {
+  min-height: 36px;
+  border-radius: 999px;
+  padding: 8px 13px;
+  font-weight: 760;
+}
+
+.implementation-list {
+  display: grid;
+  gap: 12px;
+}
+
+.implementation-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 14px;
+  padding: 14px;
+}
+
+.implementation-main {
+  display: grid;
+  gap: 10px;
+}
+
+.implementation-main h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.implementation-main p {
+  margin: 0;
+  color: #3f3f46;
+  line-height: 1.55;
+}
+
+.implementation-meta {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.implementation-meta span {
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: #f0f2f5;
+}
+
+.implementation-session-link {
+  color: #0071e3;
+  font-weight: 760;
+}
+
+.implementation-actions {
+  align-content: start;
+}
+
+@media (max-width: 1180px) {
+  .work-grid,
+  .decision-workbench,
+  .implementation-card {
+    grid-template-columns: 1fr;
+  }
+
+  .decision-queue-panel,
+  .decision-action-panel {
+    position: static;
+  }
+
+  .control-rail {
+    order: 2;
+  }
+
+  .results-panel {
+    order: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .decision-detail-hero,
+  .decision-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .decision-detail-panel,
+  .decision-queue-panel,
+  .decision-action-panel {
+    padding: 14px;
+  }
+
+  .implementation-toolbar {
+    align-items: stretch;
+  }
+
+  .implementation-toolbar .chip,
+  .implementation-toolbar .glass-button {
+    flex: 1 1 130px;
+  }
+}
