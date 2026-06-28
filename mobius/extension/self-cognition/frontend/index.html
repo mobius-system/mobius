@@ -43,6 +43,7 @@
     <div class="nav-links" aria-label="主要区域">
       <a href="#paper-section">论文调研</a>
       <a href="#competitor-section">产品调研</a>
+      <a href="#implementation-section">启发点落实</a>
       <a href="#evolution-section">自进化历史</a>
     </div>
     <button class="nav-refresh" id="refreshBtn" type="button">刷新</button>
@@ -51,6 +52,7 @@
     <a class="section-link is-active" href="#hero" data-section-target="hero"><span>◎</span><em>首页</em></a>
     <a class="section-link" href="#paper-section" data-section-target="paper-section"><span>▤</span><em>论文调研</em></a>
     <a class="section-link" href="#competitor-section" data-section-target="competitor-section"><span>◆</span><em>产品调研</em></a>
+    <a class="section-link" href="#implementation-section" data-section-target="implementation-section"><span>✓</span><em>启发落实</em></a>
     <a class="section-link" href="#evolution-section" data-section-target="evolution-section"><span>⟲</span><em>自进化历史</em></a>
     <a class="section-link" href="#finale" data-section-target="finale"><span>✦</span><em>尾页</em></a>
   </nav>
@@ -181,18 +183,24 @@
                   <span>显示 AI 排除</span>
                 </label>
               </div>
-              <section class="top-picks" id="topPicksWrap">
-                <div class="panel-head">
-                  <div>
-                    <p class="micro">Top Picks</p>
-                    <h3>跨 cluster 优先调研</h3>
+              <div class="decision-workbench" data-kind="paper">
+                <aside class="decision-queue-panel">
+                  <div class="decision-panel-head">
+                    <div>
+                      <p class="micro">Decision Inbox</p>
+                      <h3>待处理论文</h3>
+                    </div>
+                    <span id="paperDecisionCount" class="status-pill">0</span>
                   </div>
-                  <span class="status-pill" id="paperClusterPill">聚类加载中</span>
-                </div>
-                <div class="top-pick-list" id="topPicksList"></div>
-              </section>
-              <div class="metric-grid" id="paperMetrics"></div>
-              <div class="cluster-list" id="clusterList"></div>
+                  <div class="decision-queue" id="paperDecisionQueue"></div>
+                </aside>
+                <section class="decision-detail-panel" id="paperDecisionDetail"></section>
+                <aside class="decision-action-panel" id="paperDecisionActions"></aside>
+              </div>
+              <span id="paperClusterPill" hidden></span>
+              <div id="topPicksList" hidden></div>
+              <div id="paperMetrics" hidden></div>
+              <div id="clusterList" hidden></div>
             </section>
           </div>
         </section>
@@ -313,25 +321,48 @@
                   <span>显示 AI 排除</span>
                 </label>
               </div>
-              <div class="metric-grid" id="competitorMetrics"></div>
-              <div class="competitor-columns">
-                <section>
-                  <div class="column-head">
-                    <h3>已跟踪产品</h3>
-                    <span id="officialCount">0</span>
+              <div class="decision-workbench" data-kind="product">
+                <aside class="decision-queue-panel">
+                  <div class="decision-panel-head">
+                    <div>
+                      <p class="micro">Decision Inbox</p>
+                      <h3>待处理产品</h3>
+                    </div>
+                    <span id="productDecisionCount" class="status-pill">0</span>
                   </div>
-                  <div class="product-list" id="officialCompetitors"></div>
-                </section>
-                <section>
-                  <div class="column-head">
-                    <h3>候选产品区</h3>
-                    <span id="candidateCount">0</span>
-                  </div>
-                  <div class="product-list" id="candidateCompetitors"></div>
-                </section>
+                  <div class="decision-queue" id="productDecisionQueue"></div>
+                </aside>
+                <section class="decision-detail-panel" id="productDecisionDetail"></section>
+                <aside class="decision-action-panel" id="productDecisionActions"></aside>
               </div>
+              <div id="competitorMetrics" hidden></div>
+              <span id="officialCount" hidden>0</span>
+              <span id="candidateCount" hidden>0</span>
+              <div id="officialCompetitors" hidden></div>
+              <div id="candidateCompetitors" hidden></div>
             </section>
           </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="section-dark implementation-section" id="implementation-section" data-nav-theme="dark" data-section="implementation">
+      <div class="section-inner">
+        <div class="section-heading reveal">
+          <p class="eyebrow">L2 落实</p>
+          <h2>启发点落实队列</h2>
+          <p>这里汇总已接受的 L2 启发。后台记录来源、当时的详细思考、用户与 Agent 的聊天上下文；前端只展示关键词、基本信息和落实入口。</p>
+        </div>
+
+        <section class="implementation-panel reveal">
+          <div class="implementation-toolbar">
+            <button class="chip is-active" type="button" data-implementation-filter="">全部</button>
+            <button class="chip" type="button" data-implementation-filter="accepted">待落实</button>
+            <button class="chip" type="button" data-implementation-filter="queued">已交给小莫</button>
+            <button class="chip" type="button" data-implementation-filter="deferred">已搁置</button>
+            <button class="glass-button light" id="refreshImplementationBtn" type="button">刷新落实队列</button>
+          </div>
+          <div id="implementationList" class="implementation-list"></div>
         </section>
       </div>
     </section>
