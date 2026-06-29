@@ -45,6 +45,15 @@ const state = {
     pending: {},
   },
   products: { items: [], total: 0 },
+  sourceReviews: {},
+  inspirationDecisions: {},
+  implementationItems: [],
+  implementationFilter: '',
+  selected: {
+    paper: '',
+    product: '',
+    inspiration: { paper: '', product: '' },
+  },
   scanRuns: [],
   constants: {},
   tab: 'papers',
@@ -74,6 +83,7 @@ function parseInspiration(raw) {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((it) => it && typeof it === 'object').map((it) => ({
+      id: String(it.id || it.inspiration_id || it.key || '').slice(0, 220),
       title: String(it.title || it.direction || '').slice(0, 200),
       direction: String(it.direction || it.title || '').slice(0, 600),
       mobius_use: String(it.mobius_use || it.use || it.application || '').slice(0, 1200),
@@ -245,6 +255,140 @@ function productFacts(item) {
   ];
 }
 
+function arxivIdFrom(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const match = text.match(/(?:arxiv:)?(\d{4}\.\d{4,5})(?:v\d+)?/i);
+  return match ? match[1] : '';
+}
+
+function paperAlphaXivUrl(item) {
+  const source = String(item?.source_url || '').trim();
+  if (source && /arxiv/i.test(source)) return source.replace(/arxiv/ig, 'alphaxiv');
+  const id = arxivIdFrom(item?.source_id || item?.paper_id || item?.id || source);
+  return id ? `https://www.alphaxiv.org/abs/${encodeURIComponent(id)}` : source;
+}
+
+function sourceUrlFor(kind, item) {
+  if (!item) return '';
+  if (kind === 'paper') return paperAlphaXivUrl(item);
+  return item.source_url || item.discovered_from_url || '';
+}
+
+function sourceLinkLabel(kind) {
+  return kind === 'paper' ? '打开 AlphaXiv' : '打开产品页';
+}
+
+function renderSourceLink(kind, item, extraClass = '') {
+  const url = sourceUrlFor(kind, item);
+  if (!url) return '';
+  return `
+    <a class="source-link ${escapeHtml(extraClass)}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">
+      <span>${escapeHtml(sourceLinkLabel(kind))}</span>
+      <strong>${escapeHtml(sourceHost(url))}</strong>
+    </a>
+  `;
+}
+
+function splitAuthors(value) {
+  return String(value || '')
+    .split(';')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+function compactAuthors(value, limit = 4) {
+  const authors = splitAuthors(value);
+  if (!authors.length) return '作者未知';
+  const shown = authors.slice(0, limit).join(' / ');
+  return authors.length > limit ? `${shown} 等 ${authors.length} 位作者` : shown;
+}
+
+function priorityWeight(priority) {
+  return { high: 0, medium: 1, low: 2 }[priority] ?? 1;
+}
+
+function priorityText(priority) {
+  return priority === 'high' ? '高优先' : priority === 'low' ? '低优先' : '中优先';
+}
+
+function sortedInspirations(raw) {
+  return parseInspiration(raw).sort((a, b) => priorityWeight(a.priority) - priorityWeight(b.priority));
+}
+
+function sourceReviewKey(kind, id) {
+  return `${kind}:${id}`;
+}
+
+function reviewStatus(kind, item) {
+  const review = state.sourceReviews[sourceReviewKey(kind, item?.id || '')];
+  if (review?.status) return review.status;
+  return isExcludedItem(item) ? 'excluded' : 'deferred';
+}
+
+function reviewStatusLabel(status) {
+  if (status === 'resolved') return '已解决';
+  if (status === 'excluded') return '已排除';
+  return '搁置';
+}
+
+function inspirationKey(kind, sourceId, index, item) {
+  return item?.id || `${kind}:${sourceId}:${index}`;
+}
+
+function inspirationDecisionKey(kind, sourceId, index, item) {
+  return `${kind}:${sourceId}:${inspirationKey(kind, sourceId, index, item)}`;
+}
+
+function inspirationDecision(kind, sourceId, index, item) {
+  return state.inspirationDecisions[inspirationDecisionKey(kind, sourceId, index, item)] || null;
+}
+
+function decisionStatusLabel(status) {
+  const map = {
+    accepted: '已接受 L2',
+    rejected: '已拒绝',
+    deferred: '已搁置',
+    queued_one_click: '一键落实中',
+    queued_plan: '修改后落实中',
+    deleted: '已删除',
+    candidate: '待决策',
+  };
+  return map[status] || '待决策';
+}
+
+function normalizeSourceReviews(rows = []) {
+  const out = {};
+  for (const row of rows || []) {
+    if (!row?.source_kind || !row?.source_id) continue;
+    out[sourceReviewKey(row.source_kind, row.source_id)] = row;
+  }
+  return out;
+}
+
+function normalizeInspirationDecisions(rows = []) {
+  const out = {};
+  for (const row of rows || []) {
+    if (!row?.source_kind || !row?.source_id || !row?.inspiration_key) continue;
+    out[`${row.source_kind}:${row.source_id}:${row.inspiration_key}`] = row;
+  }
+  return out;
+}
+
+function applyDecisionPayload(data = {}) {
+  if (Array.isArray(data.source_reviews)) state.sourceReviews = normalizeSourceReviews(data.source_reviews);
+  if (Array.isArray(data.inspiration_decisions)) {
+    state.implementationItems = data.inspiration_decisions;
+    state.inspirationDecisions = normalizeInspirationDecisions(data.inspiration_decisions);
+  }
+}
+
+function topKeywords(item, limit = 5) {
+  return [...new Set([...(item.matched_keywords || []), ...(item.cluster_keywords || []), ...(item.tags || [])])]
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
 function formatChatTime(value) {
   const date = new Date(value || Date.now());
   if (Number.isNaN(date.getTime())) return '';
@@ -406,6 +550,148 @@ function normalizeEvolutionEvent(item, level, index = 0) {
     files_changed: Array.isArray(item.files_changed) ? item.files_changed : [],
     status: item.status || (level === 'L2' ? 'pending' : 'recorded'),
   };
+}
+
+function evolutionText(item) {
+  return [
+    item.summary,
+    item.diff_summary,
+    item.project_id,
+    ...(item.files_changed || []),
+  ].join(' ').toLowerCase();
+}
+
+function classifyL1Event(item) {
+  const text = evolutionText(item);
+  const files = (item.files_changed || []).join(' ').toLowerCase();
+  const rules = [
+    {
+      id: 'self-cognition-system',
+      title: 'Self-Cognition 调研系统',
+      description: '论文/产品调研、自进化雷达、L2 启发处理和本插件自身体验。',
+      order: 10,
+      signals: [['self-cognition', 5], ['self_cognition', 5], ['arxiv', 3], ['paper research', 3], ['product research', 3], ['decision workflow', 3], ['research radar', 3], ['论文调研', 3], ['产品调研', 3], ['自进化历史', 3], ['调研', 2]],
+    },
+    {
+      id: 'docs-learning',
+      title: '教程、文档与知识迁移',
+      description: '教程、README、MkDocs、模型配置说明、技能/记忆迁移和使用指南。',
+      order: 20,
+      signals: [['tutorial', 5], ['docs', 4], ['documentation', 4], ['mkdocs', 4], ['readme', 4], ['guide', 3], ['i18n', 2], ['skill/mem', 4], ['model config', 3], ['model limits', 3], ['教程', 5], ['文档', 4], ['指南', 3]],
+    },
+    {
+      id: 'frontend-experience',
+      title: '前端体验与可视化',
+      description: '页面布局、设计画布、移动端适配、WebGL fallback、卡片和弹窗交互。',
+      order: 30,
+      signals: [['frontend', 3], ['mobius-deck', 5], ['ui', 2], ['ux', 2], ['webgl', 4], ['canvas', 3], ['card', 2], ['detail', 2], ['dialog', 2], ['styles', 2], ['index.html', 2], ['overlap', 3], ['clipping', 3], ['viewport', 3], ['页面', 2], ['卡片', 2], ['详情', 2], ['弹窗', 2], ['移动端', 3], ['重叠', 3], ['展示', 2]],
+    },
+    {
+      id: 'agent-reading',
+      title: 'L2 Agent 深读与启发',
+      description: 'AI 深读、启发提炼、追问、导出给小莫和 Agent run 上下文。',
+      order: 40,
+      signals: [['l2 ai', 5], ['deep read', 5], ['deep reading', 5], ['inspiration', 4], ['ai_inspiration', 5], ['agent run', 3], ['chat_with_agent', 4], ['深度阅读', 5], ['启发', 4], ['追问', 3], ['导出给小莫', 4]],
+    },
+    {
+      id: 'assistant-ops',
+      title: '助手运行与协作管理',
+      description: '分身小莫、会话、巡逻提醒、Agent 监控、管理员中心和协作流程。',
+      order: 50,
+      signals: [['assistant', 4], ['session', 4], ['agent', 2], ['admin center', 4], ['patrol', 4], ['nudge', 4], ['exclude skills', 3], ['memory', 2], ['分身', 4], ['小莫', 3], ['会话', 4], ['巡逻', 4], ['提醒', 3], ['管理员', 3]],
+    },
+    {
+      id: 'compute-infra',
+      title: '算力、远程执行与基础设施',
+      description: '远程算力、GPU、容器、部署、运行时环境和工程基础设施。',
+      order: 60,
+      signals: [['remote compute', 5], ['compute', 4], ['gpu', 5], ['docker', 3], ['container', 3], ['deploy', 3], ['runtime', 3], ['算力', 5], ['远程', 3], ['容器', 3], ['部署', 3]],
+    },
+    {
+      id: 'billing-permission',
+      title: '计费、权限与账户',
+      description: '计费、授权、角色、账户、权限边界和安全策略。',
+      order: 70,
+      signals: [['billing', 5], ['payment', 4], ['auth', 4], ['permission', 4], ['role', 3], ['account', 3], ['security', 3], ['计费', 5], ['权限', 4], ['账户', 3], ['授权', 3], ['安全', 3]],
+    },
+    {
+      id: 'backend-data',
+      title: '后端数据与接口',
+      description: '数据库、接口、schema、状态写入和后端兼容逻辑。',
+      order: 80,
+      signals: [['backend', 4], ['api', 3], ['db', 3], ['database', 4], ['schema', 4], ['table', 3], ['sqlite', 4], ['route', 2], ['service', 2], ['后端', 4], ['数据库', 4], ['接口', 3]],
+    },
+    {
+      id: 'engineering-maintenance',
+      title: '工程同步与维护',
+      description: '合并同步、配置整理、阶段性提交、构建修复和难以归入业务域的维护改动。',
+      order: 90,
+      signals: [['merge remote', 5], ['merge', 4], ['sync', 4], ['stage', 4], ['config', 3], ['cleanup', 3], ['fix', 1], ['update', 1], ['replace', 1], ['change', 1], ['合并', 4], ['同步', 4], ['配置', 3], ['维护', 3]],
+    },
+  ];
+  const scored = rules.map((rule) => ({
+    ...rule,
+    score: rule.signals.reduce((sum, [signal, weight]) => sum + (text.includes(signal.toLowerCase()) ? weight : 0), 0),
+  })).sort((a, b) => b.score - a.score || a.order - b.order);
+  if (scored[0]?.score > 0) return scored[0];
+  if (files.includes('/frontend/') || files.startsWith('frontend/')) return rules.find((rule) => rule.id === 'frontend-experience');
+  if (files.includes('/backend/') || files.startsWith('backend/')) return rules.find((rule) => rule.id === 'backend-data');
+  return {
+    id: 'other',
+    title: '其他系统改动',
+    description: '暂时无法从标题、摘要和文件路径稳定判断的 L1 事件。',
+    order: 100,
+    signals: [],
+  };
+}
+
+function mergeUniqueL1Items(items) {
+  const map = new Map();
+  for (const item of items || []) {
+    const key = item.commit_sha ? `sha:${item.commit_sha}` : `event:${item.summary || item.id}:${item.created_at || ''}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        ...item,
+        project_ids: item.project_id ? [item.project_id] : [],
+        source_ids: [item.id].filter(Boolean),
+        files_changed: [...(item.files_changed || [])],
+      });
+      continue;
+    }
+    const existing = map.get(key);
+    if (item.project_id && !existing.project_ids.includes(item.project_id)) existing.project_ids.push(item.project_id);
+    if (item.id && !existing.source_ids.includes(item.id)) existing.source_ids.push(item.id);
+    existing.files_changed = [...new Set([...(existing.files_changed || []), ...(item.files_changed || [])])];
+    if (!existing.diff_summary && item.diff_summary) existing.diff_summary = item.diff_summary;
+    if (!existing.actor && item.actor) existing.actor = item.actor;
+  }
+  return [...map.values()];
+}
+
+function buildL1EvolutionTree(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const category = classifyL1Event(item);
+    if (!groups.has(category.id)) {
+      groups.set(category.id, {
+        ...category,
+        items: [],
+        projects: new Set(),
+      });
+    }
+    const group = groups.get(category.id);
+    group.items.push(item);
+    for (const project of item.project_ids || [item.project_id]) {
+      if (project) group.projects.add(project);
+    }
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      projects: [...group.projects],
+      latest: group.items.reduce((latest, item) => Math.max(latest, new Date(item.created_at || 0).getTime() || 0), 0),
+    }))
+    .sort((a, b) => a.order - b.order || b.items.length - a.items.length || b.latest - a.latest || a.title.localeCompare(b.title, 'zh-CN'));
 }
 
 function paperId(item) {
@@ -831,6 +1117,7 @@ async function loadAll() {
     state.competitors = data.competitors || state.competitors;
     state.papers = data.arxiv || { items: [], total: 0 };
     state.products = data.products || { items: [], total: 0 };
+    applyDecisionPayload(data);
     state.scanRuns = data.scan_runs || [];
     state.constants = data.constants || {};
     overlay.done('papers');
@@ -904,6 +1191,7 @@ function render() {
   renderKeywordControls();
   renderPapers();
   renderCompetitors();
+  renderImplementation();
   renderEvolution();
   renderTail();
   updateRadarDiscoveries();
@@ -932,7 +1220,13 @@ function renderSchedule() {
     <div>上次: ${escapeHtml(formatTime(lastArxiv?.created_at))}</div>
     <div>下次: ${escapeHtml(formatTime(next))}</div>
   `;
-  $('paperScanPill').textContent = scanning ? '扫描中' : '空闲';
+  $('paperScanPill').textContent = state.scanning.paper ? '扫描中' : '空闲';
+  $('productScheduleMini').innerHTML = `
+    <div>定时: 每天 ${escapeHtml(scanLabel)}</div>
+    <div>上次: ${escapeHtml(formatTime(lastProduct?.created_at))}</div>
+    <div>下次: ${escapeHtml(formatTime(next))}</div>
+  `;
+  $('productScanPill').textContent = state.scanning.product ? '扫描中' : '空闲';
 }
 
 function renderKeywordControls() {
@@ -1081,7 +1375,7 @@ function renderPaperCard(item, options = {}) {
               <button type="button" data-paper-read="${escapeHtml(item.id)}">${isRead ? '设为未读' : '标记已读'}</button>
               <button type="button" data-paper-favorite="${escapeHtml(item.id)}">${local.favorite ? '取消收藏' : '收藏'}</button>
               <button type="button" data-paper-archive="${escapeHtml(item.id)}">${local.archived ? '取消归档' : '归档'}</button>
-              ${item.source_url ? `<a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">原文</a>` : ''}
+              ${sourceUrlFor('paper', item) ? `<a href="${escapeHtml(sourceUrlFor('paper', item))}" target="_blank" rel="noopener noreferrer">AlphaXiv</a>` : ''}
             </div>
             ${feedbackButtons(item)}
           </div>
@@ -1093,6 +1387,7 @@ function renderPaperCard(item, options = {}) {
 
 function renderTopPicks() {
   const picks = state.topPicks || [];
+  if (!$('topPicksList')) return;
   $('topPicksList').innerHTML = picks.length
     ? picks.map((item, index) => `
       <article class="top-pick-card">
@@ -1117,8 +1412,204 @@ function renderTopPicks() {
     : '<div class="quiet-empty">暂无 Top Picks，等待 cluster 数据</div>';
 }
 
+function paperQueueItems() {
+  const q = state.filters.paper.q.toLowerCase();
+  return allPaperDiscoveries().filter((item) => {
+    const local = paperLocal(item.id);
+    const review = reviewStatus('paper', item);
+    if (review === 'resolved') return false;
+    if (review === 'excluded' && !state.showExcluded.paper) return false;
+    if (state.filters.paper.status === 'read' && !local.read) return false;
+    if (state.filters.paper.status === 'unread' && local.read) return false;
+    if (state.filters.paper.status === 'archived' && !local.archived) return false;
+    if (state.filters.paper.status !== 'archived' && local.archived) return false;
+    if (state.filters.paper.favorite === 'favorite' && !local.favorite) return false;
+    if (state.filters.paper.keyword) {
+      const needle = state.filters.paper.keyword;
+      const tags = [...(item.matched_keywords || []), ...(item.tags || [])];
+      if (!tags.includes(needle)) return false;
+    }
+    if (q) {
+      const haystack = `${item.title} ${item.authors} ${item.abstract}`.toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const reviewDelta = (reviewStatus('paper', a) === 'excluded' ? 1 : 0) - (reviewStatus('paper', b) === 'excluded' ? 1 : 0);
+    if (reviewDelta) return reviewDelta;
+    return (b.priority_score ?? b.relevance ?? 0) - (a.priority_score ?? a.relevance ?? 0);
+  });
+}
+
+function productQueueItems() {
+  const q = state.filters.competitor.q.toLowerCase();
+  return allCompetitors().filter((item) => {
+    const local = competitorLocal(item.id);
+    const review = reviewStatus('product', item);
+    if (review === 'resolved') return false;
+    if (review === 'excluded' && !state.showExcluded.competitor) return false;
+    if (state.filters.competitor.status && item.status !== state.filters.competitor.status) return false;
+    if (state.filters.competitor.read === 'read' && !local.read) return false;
+    if (state.filters.competitor.read === 'unread' && local.read) return false;
+    if (q) {
+      const haystack = `${item.name} ${item.reason} ${item.fetched_title} ${item.fetched_description}`.toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const reviewDelta = (reviewStatus('product', a) === 'excluded' ? 1 : 0) - (reviewStatus('product', b) === 'excluded' ? 1 : 0);
+    if (reviewDelta) return reviewDelta;
+    const trackedDelta = (a.status === 'official' ? 0 : 1) - (b.status === 'official' ? 0 : 1);
+    if (trackedDelta) return trackedDelta;
+    return (b.relevance ?? 0) - (a.relevance ?? 0);
+  });
+}
+
+function renderDecisionQueueItem(kind, item, active) {
+  const title = kind === 'product' ? item.name : item.title;
+  const score = kind === 'product' ? `${compactNumber(item.relevance ?? 0)} / 10` : compactNumber(item.priority_score ?? item.relevance ?? 0);
+  const type = kind === 'product'
+    ? `Product / ${labels.status[item.status] || item.status || '候选'}`
+    : `Paper / ${aiReadState(item).label}`;
+  const inspirations = parseInspiration(item.ai_inspiration);
+  const review = reviewStatus(kind, item);
+  return `
+    <article class="decision-queue-item ${active ? 'is-active' : ''} ${review === 'excluded' ? 'is-excluded' : ''}" data-select-source="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}">
+      <div class="decision-queue-top">
+        <span class="type">${escapeHtml(type)}</span>
+        <strong>${escapeHtml(score)}</strong>
+      </div>
+      <h4>${escapeHtml(shortText(title, 96))}</h4>
+      <div class="decision-queue-tags">
+        ${renderChip(reviewStatusLabel(review), review === 'excluded' ? 'excluded' : 'pending')}
+        ${renderChip(inspirations.length ? `${inspirations.length} 条启发` : '待启发', inspirations.length ? 'ready' : 'pending')}
+        ${kind === 'paper' ? renderChip(item.cluster_label || '未聚类', 'source') : renderChip(labels.category[item.category] || item.category || '产品', 'source')}
+      </div>
+    </article>
+  `;
+}
+
+function selectedSource(kind, items) {
+  const selectedId = state.selected[kind];
+  let item = items.find((entry) => entry.id === selectedId);
+  if (!item) {
+    item = items[0] || null;
+    state.selected[kind] = item?.id || '';
+  }
+  return item;
+}
+
+function selectedInspiration(kind, item) {
+  const inspirations = sortedInspirations(item?.ai_inspiration);
+  const selected = state.selected.inspiration[kind];
+  let index = inspirations.findIndex((insp, i) => inspirationKey(kind, item.id, i, insp) === selected);
+  if (index < 0) index = inspirations.length ? 0 : -1;
+  if (index >= 0) state.selected.inspiration[kind] = inspirationKey(kind, item.id, index, inspirations[index]);
+  return { inspirations, index, item: index >= 0 ? inspirations[index] : null };
+}
+
+function renderDecisionDetail(kind, item) {
+  if (!item) {
+    return '<div class="decision-empty">暂无待处理内容</div>';
+  }
+  const title = kind === 'product' ? item.name : item.title;
+  const summary = kind === 'product'
+    ? (item.fetched_description || item.reason || '暂无产品快照')
+    : (item.abstract || '暂无论文摘要');
+  const facts = kind === 'product' ? productFacts(item) : paperFacts(item);
+  const { inspirations, index: activeIndex } = selectedInspiration(kind, item);
+  const review = reviewStatus(kind, item);
+  return `
+    <article class="decision-detail">
+      <header class="decision-detail-hero">
+        <div>
+          <p class="eyebrow">${kind === 'product' ? 'Product Research' : 'Paper Research'} · ${escapeHtml(reviewStatusLabel(review))}</p>
+          <h2>${escapeHtml(title)}</h2>
+          <p>${escapeHtml(shortText(summary, 360))}</p>
+        </div>
+        <aside class="decision-score-card">
+          <strong>${escapeHtml(kind === 'product' ? compactNumber(item.relevance ?? 0) : compactNumber(item.priority_score ?? item.relevance ?? 0))}</strong>
+          <span>${kind === 'product' ? '相关性' : '优先级'}</span>
+        </aside>
+      </header>
+      ${renderSourceLink(kind, item, 'decision-source-link')}
+      ${renderFactGrid(facts, 'decision-facts')}
+      <section class="decision-inspiration-section">
+        <div class="detail-section-head">
+          <div>
+            <h3>启发点</h3>
+            <p class="detail-section-subtitle">先选择一条启发，再在右侧接受或拒绝。</p>
+          </div>
+          <span>${inspirations.length || 0} 条</span>
+        </div>
+        <div class="decision-inspiration-list">
+          ${inspirations.length ? inspirations.map((insp, i) => {
+            const key = inspirationKey(kind, item.id, i, insp);
+            const decision = inspirationDecision(kind, item.id, i, insp);
+            return `
+              <article class="decision-inspiration-card ${i === activeIndex ? 'is-active' : ''}" data-select-inspiration="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-inspiration-index="${i}" data-inspiration-key="${escapeHtml(key)}">
+                <div class="inspiration-item-head">
+                  <span class="priority-tag ${escapeHtml(insp.priority)}">${escapeHtml(priorityText(insp.priority))}</span>
+                  <strong>${escapeHtml(insp.title || insp.direction || '未命名启发')}</strong>
+                </div>
+                ${insp.direction ? `<p>${escapeHtml(insp.direction)}</p>` : ''}
+                ${insp.mobius_use ? `<p class="muted">落实：${escapeHtml(shortText(insp.mobius_use, 180))}</p>` : ''}
+                <span class="decision-state">${escapeHtml(decisionStatusLabel(decision?.status))}</span>
+              </article>
+            `;
+          }).join('') : '<div class="quiet-empty">还没有启发点。请先点击下方 AI 深度分析，让 Agent 读取上下文后生成可处理结论。</div>'}
+        </div>
+      </section>
+      ${renderDetailChatSection(kind, item.id, item)}
+    </article>
+  `;
+}
+
+function renderDecisionActions(kind, item) {
+  if (!item) return '<div class="decision-empty">请选择左侧条目</div>';
+  const { inspirations, index, item: insp } = selectedInspiration(kind, item);
+  const decision = insp ? inspirationDecision(kind, item.id, index, insp) : null;
+  const review = reviewStatus(kind, item);
+  const sourceLabel = kind === 'product' ? '这个产品' : '这篇论文';
+  return `
+    <section class="human-decision-panel">
+      <div class="decision-panel-head">
+        <div>
+          <p class="micro">Human Gate</p>
+          <h3>人类决策</h3>
+        </div>
+        <span>${escapeHtml(reviewStatusLabel(review))}</span>
+      </div>
+      <div class="decision-action-group">
+        <p class="section-title">绑定${kind === 'product' ? '产品' : '论文'}</p>
+        <button type="button" class="btn primary" data-source-review="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-status="resolved">解决，进入${kind === 'product' ? '产品' : '论文'}收藏中心</button>
+        <button type="button" class="btn" data-source-review="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-status="deferred">搁置，等待更多证据</button>
+        <button type="button" class="btn red" data-source-review="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-status="excluded">排除，不进入自进化</button>
+      </div>
+      <div class="decision-action-group">
+        <p class="section-title">绑定启发点</p>
+        ${insp ? `
+          <div class="selected-inspiration-mini">
+            <strong>${escapeHtml(insp.title || insp.direction || '未命名启发')}</strong>
+            <span>${escapeHtml(decisionStatusLabel(decision?.status))}</span>
+          </div>
+          <button type="button" class="btn green" data-inspiration-decision="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-inspiration-index="${index}" data-inspiration-key="${escapeHtml(inspirationKey(kind, item.id, index, insp))}" data-status="accepted">接受为 L2 启发</button>
+          <button type="button" class="btn red" data-inspiration-decision="${escapeHtml(kind)}" data-source-id="${escapeHtml(item.id)}" data-inspiration-index="${index}" data-inspiration-key="${escapeHtml(inspirationKey(kind, item.id, index, insp))}" data-status="rejected">拒绝此启发点</button>
+        ` : `
+          <div class="quiet-empty">${sourceLabel}还没有启发点。和 Agent 交流后，新增启发会自动刷新到中间列表。</div>
+        `}
+      </div>
+      <div class="audit">
+        <div class="audit-row"><span>资料状态</span><strong>${escapeHtml(reviewStatusLabel(review))}</strong></div>
+        <div class="audit-row"><span>启发数量</span><strong>${inspirations.length}</strong></div>
+        <div class="audit-row"><span>AI 状态</span><strong>${escapeHtml(aiReadState(item).label)}</strong></div>
+        <div class="audit-row"><span>外部链接</span><strong>${sourceUrlFor(kind, item) ? '可打开' : '无'}</strong></div>
+      </div>
+    </section>
+  `;
+}
+
 function renderPapers() {
-  computeTopPicks();
   // 后端 read_at 是已读状态的唯一真相源, 每次渲染前同步 local.read。
   for (const item of Object.values(state.clusterPapers).flat()) {
     if (item?.id && typeof item.read_at !== 'undefined') {
@@ -1130,55 +1621,15 @@ function renderPapers() {
       paperLocal(item.id).read = !!item.read_at;
     }
   }
-  renderTopPicks();
-  const all = Object.values(state.clusterPapers).flat();
-  const items = filteredPapers();
-  const readCount = all.filter((item) => paperLocal(item.id).read).length;
-  const favoriteCount = all.filter((item) => paperLocal(item.id).favorite).length;
-  const archivedCount = all.filter((item) => paperLocal(item.id).archived).length;
-  const feedbackCount = Object.keys(state.feedbacks).length;
-  const totalPapers = state.paperClusters.reduce((sum, item) => sum + (item.paper_count || 0), 0) || all.length || state.papers.total || 0;
-  $('paperClusterPill').textContent = state.backendStatus.clusters === 'connected'
-    ? '后端 cluster'
-    : state.backendStatus.clusters === 'mock'
-      ? 'Mock cluster'
-      : '聚类加载中';
-  $('paperMetrics').innerHTML = [
-    ['Cluster', state.paperClusters.length],
-    ['论文总数', totalPapers],
-    ['已读', readCount],
-    ['反馈', feedbackCount || favoriteCount],
-  ].map(([label, value]) => `<div class="metric"><span>${label}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
-
-  if (!state.paperClusters.length) {
-    $('clusterList').innerHTML = '<div class="quiet-empty">暂无 cluster 数据</div>';
-    return;
-  }
-
-  $('clusterList').innerHTML = state.paperClusters.map((cluster) => {
-    const papers = filteredClusterPapers(cluster.label);
-    const expanded = !!cluster.expanded;
-    const keywords = cluster.keywords || [];
-    return `
-      <article class="cluster-card" id="${escapeHtml(clusterDomId(cluster.label))}" data-expanded="${expanded ? 'true' : 'false'}">
-        <button type="button" class="cluster-head" data-toggle-cluster="${escapeHtml(cluster.label)}" aria-expanded="${expanded ? 'true' : 'false'}">
-          <div>
-            <h3>${escapeHtml(cluster.title)}</h3>
-            <div class="tag-row">${keywords.map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
-          </div>
-          <span class="cluster-stats">${escapeHtml(cluster.paper_count)} papers · max ${escapeHtml(compactNumber(cluster.max_score))} · ${expanded ? '收起' : '展开'}</span>
-        </button>
-        <div class="cluster-body">
-          <div class="cluster-body-inner">
-            ${expanded
-              ? (papers.length ? papers.map((paper) => renderPaperCard(paper)).join('') : `<div class="quiet-empty">暂无匹配论文${archivedCount ? `，已归档 ${archivedCount} 篇` : ''}</div>`)
-              : ''}
-            ${expanded && cluster.has_more ? `<button type="button" class="glass-button" data-load-more-cluster="${escapeHtml(cluster.label)}">加载更多</button>` : ''}
-          </div>
-        </div>
-      </article>
-    `;
-  }).join('');
+  const items = paperQueueItems();
+  const selected = selectedSource('paper', items);
+  $('paperDecisionCount').textContent = items.length;
+  $('paperDecisionQueue').innerHTML = items.length
+    ? items.map((paper) => renderDecisionQueueItem('paper', paper, selected?.id === paper.id)).join('')
+    : '<div class="quiet-empty">暂无待处理论文</div>';
+  $('paperDecisionDetail').innerHTML = renderDecisionDetail('paper', selected);
+  $('paperDecisionActions').innerHTML = renderDecisionActions('paper', selected);
+  requestAnimationFrame(() => selected && refreshDetailChat('paper', selected.id));
 }
 
 function filteredClusterPapers(label) {
@@ -1244,9 +1695,8 @@ function renderCompetitors() {
       competitorLocal(item.id).read = !!item.read_at;
     }
   }
-  const filtered = filteredCompetitors();
-  const official = filtered.filter((item) => item.status === 'official');
-  const candidate = filtered.filter((item) => item.status === 'candidate');
+  const items = productQueueItems();
+  const selected = selectedSource('product', items);
   const readCount = allCompetitors().filter((item) => competitorLocal(item.id).read).length;
 
   $('competitorMetrics').innerHTML = [
@@ -1255,14 +1705,13 @@ function renderCompetitors() {
     ['已读', readCount],
   ].map(([label, value]) => `<div class="metric"><span>${label}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
 
-  $('officialCount').textContent = official.length;
-  $('candidateCount').textContent = candidate.length;
-  $('officialCompetitors').innerHTML = official.length
-    ? official.map(productCard).join('')
-    : '<div class="quiet-empty">暂无匹配的已跟踪产品</div>';
-  $('candidateCompetitors').innerHTML = candidate.length
-    ? candidate.map(productCard).join('')
-    : '<div class="quiet-empty">暂无匹配候选</div>';
+  $('productDecisionCount').textContent = items.length;
+  $('productDecisionQueue').innerHTML = items.length
+    ? items.map((product) => renderDecisionQueueItem('product', product, selected?.id === product.id)).join('')
+    : '<div class="quiet-empty">暂无待处理产品</div>';
+  $('productDecisionDetail').innerHTML = renderDecisionDetail('product', selected);
+  $('productDecisionActions').innerHTML = renderDecisionActions('product', selected);
+  requestAnimationFrame(() => selected && refreshDetailChat('product', selected.id));
 }
 
 function renderEvolution() {
@@ -1325,10 +1774,48 @@ function evolutionItems(level) {
 }
 
 function renderEvolutionL1() {
-  const items = evolutionItems('L1');
+  const rawItems = evolutionItems('L1');
+  const items = mergeUniqueL1Items(rawItems);
+  const groups = buildL1EvolutionTree(items);
+  const mergeText = rawItems.length > items.length ? ` · 合并 ${rawItems.length - items.length} 条重复扫描` : '';
   $('evolutionContent').innerHTML = items.length
-    ? `<div class="evolution-list">${items.map((item) => renderL1Card(item)).join('')}</div>`
+    ? `
+      <div class="l1-tree">
+        <div class="l1-tree-summary">
+          <div>
+            <p class="micro">AI grouped tree</p>
+            <h3>L1 真实改动分类树</h3>
+          </div>
+          <span>${escapeHtml(groups.length)} 类 · ${escapeHtml(items.length)} 条 L1${mergeText}</span>
+        </div>
+        ${groups.map((group, index) => renderL1TreeGroup(group, index)).join('')}
+      </div>
+    `
     : '<div class="quiet-empty">暂无 L1 实际修改</div>';
+}
+
+function renderL1TreeGroup(group, index = 0) {
+  const key = `l1-group:${group.id}`;
+  const expanded = typeof state.evolution.expanded[key] === 'boolean'
+    ? state.evolution.expanded[key]
+    : index === 0;
+  const projects = group.projects.length ? group.projects.join(' / ') : '未绑定项目';
+  return `
+    <section class="l1-tree-group" data-expanded="${expanded ? 'true' : 'false'}">
+      <button type="button" class="l1-tree-head" data-toggle-evolution-group="${escapeHtml(key)}">
+        <span class="l1-tree-node" aria-hidden="true"></span>
+        <span class="l1-tree-title">
+          <strong>${escapeHtml(group.title)}</strong>
+          <em>${escapeHtml(group.description)}</em>
+        </span>
+        <span class="l1-tree-meta">${escapeHtml(group.items.length)} 条 · ${escapeHtml(projects)}</span>
+        <span class="evo-toggle-icon" aria-hidden="true">⌄</span>
+      </button>
+      <div class="l1-tree-children">
+        <div class="evolution-list">${group.items.map((item) => renderL1Card(item)).join('')}</div>
+      </div>
+    </section>
+  `;
 }
 
 function renderL1Card(item) {
@@ -1337,7 +1824,9 @@ function renderL1Card(item) {
   const brief = item.brief || {};
   const who = brief.who || item.actor || 'Mobius';
   const modules = Array.isArray(brief.modules) ? brief.modules : [];
-  const metaHtml = [escapeHtml(who), escapeHtml(formatTime(item.created_at)), escapeHtml(item.project_id)].join(' · ')
+  const category = classifyL1Event(item);
+  const projectLabel = (item.project_ids?.length ? item.project_ids.join(' / ') : item.project_id) || '未绑定项目';
+  const metaHtml = [escapeHtml(who), escapeHtml(formatTime(item.created_at)), escapeHtml(projectLabel)].join(' · ')
     + (modules.length ? ' · ' + modules.map((m) => `<span class="evo-module">${escapeHtml(m)}</span>`).join(' ') : '');
   return `
     <article class="evo-card l1-card" data-expanded="${expanded ? 'true' : 'false'}">
@@ -1345,8 +1834,9 @@ function renderL1Card(item) {
         <span class="evo-sha">${escapeHtml(sha)}</span>
         <span class="evo-brief">
           <strong class="evo-what">${escapeHtml(brief.what || item.summary)}</strong>
-          ${brief.why ? `<em class="evo-why">${escapeHtml(shortText(brief.why, 140))}</em>` : ''}
+          <em class="evo-why">${escapeHtml(shortText(brief.why || item.diff_summary || category.title, 140))}</em>
         </span>
+        <span class="evo-toggle-icon" aria-hidden="true">⌄</span>
       </button>
       <div class="evo-meta">${metaHtml}</div>
       <div class="evo-expand">
@@ -1475,12 +1965,14 @@ async function doAiScan(kind, { button } = {}) {
       const fresh = await call({ action: 'bootstrap', skip_first_scan: true, limit: 200 });
       state.papers = fresh.arxiv || state.papers;
       state.summary = fresh.summary || state.summary;
+      applyDecisionPayload(fresh);
       await loadPaperClusters();
     } else {
       const fresh = await call({ action: 'bootstrap', skip_first_scan: true, limit: 200 });
       state.products = fresh.products || state.products;
       state.competitors = fresh.competitors || state.competitors;
       state.summary = fresh.summary || state.summary;
+      applyDecisionPayload(fresh);
     }
     render();
     renderLatestBatch(kind === 'paper' ? 'paper' : 'product', items, `本轮 AI 阅读 ${result.scanned} 条 · ${items.length} 条有启发`);
@@ -1776,6 +2268,160 @@ async function updateCompetitor(payload) {
   }
 }
 
+async function refreshDecisionState() {
+  try {
+    const [reviews, inspirations] = await Promise.all([
+      call({ action: 'list_source_reviews' }),
+      call({ action: 'list_l2_inspirations', status: 'accepted,queued_one_click,queued_plan,deferred' }),
+    ]);
+    state.sourceReviews = normalizeSourceReviews(reviews.source_reviews || []);
+    state.implementationItems = inspirations.items || [];
+    state.inspirationDecisions = normalizeInspirationDecisions(state.implementationItems);
+  } catch (error) {
+    showToast(error.message || '刷新决策状态失败', 'bad');
+  }
+}
+
+async function setSourceReview(kind, id, status) {
+  const label = status === 'resolved' ? '解决' : status === 'excluded' ? '排除' : '搁置';
+  if (status === 'excluded') {
+    const ok = await confirmDialog({
+      title: `确认排除${kind === 'product' ? '产品' : '论文'}？`,
+      body: '排除后不会进入自进化待处理队列；可通过“显示 AI 排除”重新查看。',
+      confirmText: '确认排除',
+    });
+    if (!ok) return;
+  }
+  try {
+    const result = await call({ action: 'set_source_review', kind, source_id: id, status });
+    state.sourceReviews = normalizeSourceReviews(result.source_reviews || []);
+    if (kind === 'paper' && result.arxiv) state.papers = result.arxiv;
+    if (kind === 'product' && result.competitors) state.competitors = result.competitors;
+    showToast(`${label}状态已保存`);
+    if (kind === 'paper') renderPapers();
+    else renderCompetitors();
+    updateRadarDiscoveries();
+  } catch (error) {
+    showToast(error.message || '资料裁决失败', 'bad');
+  }
+}
+
+async function decideInspiration(kind, sourceId, index, inspirationKeyValue, status) {
+  try {
+    const result = await call({
+      action: 'decide_inspiration',
+      kind,
+      source_id: sourceId,
+      index: Number(index),
+      inspiration_key: inspirationKeyValue,
+      status,
+    });
+    state.implementationItems = result.inspiration_decisions || state.implementationItems;
+    state.inspirationDecisions = normalizeInspirationDecisions(state.implementationItems);
+    showToast(status === 'accepted' ? '已接受为 L2 启发' : '已拒绝此启发点');
+    renderPapers();
+    renderCompetitors();
+    renderImplementation();
+  } catch (error) {
+    showToast(error.message || '启发点裁决失败', 'bad');
+  }
+}
+
+async function loadImplementationQueue() {
+  try {
+    const result = await call({ action: 'list_l2_inspirations', status: 'accepted,queued_one_click,queued_plan,deferred' });
+    state.implementationItems = result.items || [];
+    state.inspirationDecisions = normalizeInspirationDecisions(state.implementationItems);
+    renderImplementation();
+  } catch (error) {
+    showToast(error.message || '落实队列加载失败', 'bad');
+  }
+}
+
+function filteredImplementationItems() {
+  const filter = state.implementationFilter;
+  const items = state.implementationItems || [];
+  if (!filter) return items;
+  if (filter === 'queued') return items.filter((item) => item.status === 'queued_one_click' || item.status === 'queued_plan');
+  return items.filter((item) => item.status === filter);
+}
+
+function renderImplementation() {
+  const root = $('implementationList');
+  if (!root) return;
+  const items = filteredImplementationItems();
+  root.innerHTML = items.length ? items.map((item) => `
+    <article class="implementation-card" data-status="${escapeHtml(item.status)}">
+      <div class="implementation-main">
+        <div class="implementation-card-head">
+          <span class="priority-tag ${escapeHtml(item.priority || 'medium')}">${escapeHtml(priorityText(item.priority || 'medium'))}</span>
+          <span class="status-pill">${escapeHtml(decisionStatusLabel(item.status))}</span>
+        </div>
+        <h3>${escapeHtml(item.title || '未命名启发')}</h3>
+        <p>${escapeHtml(shortText(item.direction || item.mobius_use, 220))}</p>
+        <div class="implementation-meta">
+          <span>${escapeHtml(item.source_kind === 'product' ? '产品' : '论文')}</span>
+          <span>${escapeHtml(shortText(item.source_title, 54))}</span>
+          ${item.source_cluster ? `<span>${escapeHtml(item.source_cluster)}</span>` : ''}
+        </div>
+        ${item.implementation_url ? `<a class="implementation-session-link" href="${escapeHtml(item.implementation_url)}" target="_blank" rel="noopener noreferrer">打开小莫落实 Session</a>` : ''}
+      </div>
+      <div class="implementation-actions">
+        <button type="button" class="btn primary" data-implement-l2="${escapeHtml(item.id)}" data-mode="one_click">一键落实</button>
+        <button type="button" class="btn green" data-implement-l2="${escapeHtml(item.id)}" data-mode="plan">修改后落实</button>
+        <button type="button" class="btn" data-update-l2-status="${escapeHtml(item.id)}" data-status="deferred">搁置</button>
+        <button type="button" class="btn red" data-update-l2-status="${escapeHtml(item.id)}" data-status="deleted">删除</button>
+      </div>
+    </article>
+  `).join('') : '<div class="quiet-empty">暂无已接受的 L2 启发。先在论文/产品三栏工作台右侧接受一条启发。</div>';
+}
+
+async function implementL2Inspiration(id, mode) {
+  const actionText = mode === 'plan' ? '修改后落实' : '一键落实';
+  const ok = await confirmDialog({
+    title: `${actionText}这条启发？`,
+    body: mode === 'plan'
+      ? '将创建小莫落实 Session，并要求小莫先进入 plan 模式与人交流。'
+      : '将创建小莫落实 Session，并把完整上下文直接交给后台小莫执行。',
+    confirmText: actionText,
+  });
+  if (!ok) return;
+  try {
+    const result = await call({ action: 'implement_l2_inspiration', id, mode });
+    state.implementationItems = result.items || state.implementationItems;
+    state.inspirationDecisions = normalizeInspirationDecisions(state.implementationItems);
+    renderImplementation();
+    renderPapers();
+    renderCompetitors();
+    showToast(result.backend_start?.ok ? '已交给后台小莫' : '落实 Session 已创建');
+    if (result.url) window.open(result.url, '_blank', 'noopener');
+  } catch (error) {
+    showToast(error.message || '落实失败', 'bad');
+  }
+}
+
+async function updateL2Status(id, status) {
+  if (status === 'deleted') {
+    const ok = await confirmDialog({
+      title: '删除这条 L2 启发？',
+      body: '删除只会从落实队列移除，不会删除原论文/产品里的 AI 启发文本。',
+      confirmText: '确认删除',
+    });
+    if (!ok) return;
+  }
+  try {
+    const result = await call({ action: 'update_l2_inspiration_status', id, status });
+    state.implementationItems = result.items || state.implementationItems;
+    state.inspirationDecisions = normalizeInspirationDecisions(state.implementationItems);
+    renderImplementation();
+    renderPapers();
+    renderCompetitors();
+    showToast(status === 'deleted' ? '启发已从队列删除' : '启发已搁置');
+  } catch (error) {
+    showToast(error.message || '更新落实状态失败', 'bad');
+  }
+}
+
 function setTab(tab, shouldScroll = false) {
   state.tab = tab;
   document.querySelectorAll('.tab').forEach((button) => {
@@ -1792,6 +2438,33 @@ function setTab(tab, shouldScroll = false) {
   if (shouldScroll && tab === 'competitors') $('competitor-section').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
+function openScanTools(kind = 'paper') {
+  const dialog = $('scanToolsDialog');
+  if (!dialog) return;
+  const isProduct = kind === 'product';
+  $('scanToolsKicker').textContent = isProduct ? 'Product research tools' : 'Paper research tools';
+  $('scanToolsTitle').textContent = isProduct ? '产品扫描与 AI 阅读' : '论文扫描与 AI 阅读';
+  $('scanToolsDescription').textContent = isProduct
+    ? '这里集中处理产品页扫描、已跟踪产品重扫、未读产品 AI 深度阅读和产品关键词。主页面继续保持为判断工作台。'
+    : '这里集中处理 arXiv 手动扫描、未读论文 AI 深度阅读和论文关键词。主页面继续保持为判断工作台。';
+  document.querySelectorAll('[data-scan-tools-kind]').forEach((pane) => {
+    pane.hidden = pane.dataset.scanToolsKind !== kind;
+  });
+  if (!dialog.open) dialog.showModal();
+}
+
+function bindScanToolsDialog() {
+  const dialog = $('scanToolsDialog');
+  if (!dialog) return;
+  document.querySelectorAll('[data-open-scan-tools]').forEach((button) => {
+    button.addEventListener('click', () => openScanTools(button.dataset.openScanTools || 'paper'));
+  });
+  $('scanToolsClose')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+}
+
 function detailChatKey(kind, id) {
   return `${kind}:${id}`;
 }
@@ -1801,19 +2474,13 @@ function getDetailChat(kind, id) {
   if (!detailChats.has(key)) {
     detailChats.set(key, {
       loading: false,
-      messages: [{
-        role: 'assistant',
-        content: kind === 'product'
-          ? '我已读完这个产品的页面快照，可以问我关于定位、差异、可借鉴点等任何问题。'
-          : '我已读完这篇论文的摘要，可以问我关于方法、实验、结论等任何问题。',
-        time: new Date().toISOString(),
-      }],
+      messages: [],
     });
   }
   return detailChats.get(key);
 }
 
-function renderChatMessages(chat) {
+function renderChatMessages(chat, emptyText = '') {
   const rows = chat.messages.map((message) => {
     const toneClass = message.tone === 'error' ? 'is-error' : (message.tone === 'warn' ? 'is-warn' : '');
     const metaHtml = message.meta ? `<div class="detail-chat-meta">${escapeHtml(message.meta)}</div>` : '';
@@ -1832,23 +2499,52 @@ function renderChatMessages(chat) {
       </div>
     `);
   }
+  if (!rows.length && emptyText) {
+    rows.push(`<div class="detail-chat-placeholder">${escapeHtml(emptyText)}</div>`);
+  }
   return rows.join('');
 }
 
-function renderDetailChatSection(kind, id) {
+function renderDetailChatSection(kind, id, item = null) {
   const chat = getDetailChat(kind, id);
+  const key = detailChatKey(kind, id);
+  const sourceLabel = kind === 'product' ? '这个产品' : '这篇论文';
+  const hasInspiration = sortedInspirations(item?.ai_inspiration).length > 0;
+  const isExcluded = isExcludedItem(item);
+  const shouldAnalyzeFirst = item && !hasInspiration && !isExcluded;
+  if (shouldAnalyzeFirst) {
+    const hasMessages = chat.messages.length > 0 || chat.loading;
+    return `
+      <section class="detail-chat detail-analysis-entry" aria-label="AI 深度分析">
+        <div class="detail-section-head">
+          <h3>让 AI 深度分析${sourceLabel}</h3>
+          <span>${chat.loading ? '分析中' : '待深读'}</span>
+        </div>
+        <div class="detail-analysis-cta">
+          <div>
+            <strong>尚未生成启发点</strong>
+            <p>先让 L2 Agent 阅读上下文、结合莫比乌斯代码现状判断可借鉴方向。分析完成后，这里会切换为追问入口。</p>
+          </div>
+          <button type="button" class="primary-button" data-detail-ai-analyze="${escapeHtml(kind)}" data-source-id="${escapeHtml(id)}" ${chat.loading ? 'disabled' : ''}>
+            ${chat.loading ? 'AI 分析中...' : 'AI 深度分析'}
+          </button>
+        </div>
+        ${hasMessages ? `<div class="detail-chat-messages" id="detailChatMessages" data-chat-messages="${escapeHtml(key)}" aria-live="polite">${renderChatMessages(chat)}</div>` : ''}
+      </section>
+    `;
+  }
   return `
     <section class="detail-chat" aria-label="AI 聊天区">
       <div class="detail-section-head">
-        <h3>向 AI 请教这${kind === 'product' ? '个产品' : '篇论文'}</h3>
+        <h3>向 AI 追问${sourceLabel}</h3>
         <span>${kind === 'product' ? 'Product context' : 'Paper context'}</span>
       </div>
-      <div class="detail-chat-messages" id="detailChatMessages" aria-live="polite">
-        ${renderChatMessages(chat)}
+      <div class="detail-chat-messages" id="detailChatMessages" data-chat-messages="${escapeHtml(key)}" aria-live="polite">
+        ${renderChatMessages(chat, hasInspiration ? 'AI 深读已经生成启发点，可以继续追问定位、方法、实验、结论或可落地改造。' : '这条资料当前没有启发点。如果需要复核，可以先取消排除状态后重新分析。')}
       </div>
       <form class="detail-chat-form" data-chat-kind="${escapeHtml(kind)}" data-chat-id="${escapeHtml(id)}">
-        <textarea id="detailChatInput" rows="3" maxlength="1200" placeholder="输入你的问题，例如：这篇论文的核心方法是什么？"></textarea>
-        <button id="detailChatSubmit" class="primary-button" type="submit" ${chat.loading ? 'disabled' : ''}>${chat.loading ? '发送中' : '发送'}</button>
+        <textarea id="detailChatInput" rows="3" maxlength="1200" placeholder="${kind === 'product' ? '输入你的问题，例如：这个产品最值得借鉴的交互是什么？' : '输入你的问题，例如：这篇论文的核心方法是什么？'}"></textarea>
+        <button id="detailChatSubmit" data-chat-submit="${escapeHtml(key)}" class="primary-button" type="submit" ${chat.loading ? 'disabled' : ''}>${chat.loading ? '发送中' : '发送'}</button>
       </form>
     </section>
   `;
@@ -1856,13 +2552,19 @@ function renderDetailChatSection(kind, id) {
 
 function refreshDetailChat(kind, id) {
   const chat = getDetailChat(kind, id);
-  const messages = $('detailChatMessages');
-  const button = $('detailChatSubmit');
-  if (!messages || !button) return;
-  messages.innerHTML = renderChatMessages(chat);
-  messages.scrollTop = messages.scrollHeight;
-  button.disabled = chat.loading;
-  button.textContent = chat.loading ? '发送中' : '发送';
+  const key = detailChatKey(kind, id);
+  document.querySelectorAll(`[data-chat-messages="${CSS.escape(key)}"]`).forEach((messages) => {
+    messages.innerHTML = renderChatMessages(chat);
+    messages.scrollTop = messages.scrollHeight;
+  });
+  document.querySelectorAll(`[data-chat-submit="${CSS.escape(key)}"]`).forEach((button) => {
+    button.disabled = chat.loading;
+    button.textContent = chat.loading ? '发送中' : '发送';
+  });
+  document.querySelectorAll(`[data-detail-ai-analyze="${CSS.escape(kind)}"][data-source-id="${CSS.escape(id)}"]`).forEach((button) => {
+    button.disabled = chat.loading;
+    button.textContent = chat.loading ? 'AI 分析中...' : 'AI 深度分析';
+  });
 }
 
 function renderDetailActionButton(kind, id, action, label, tone, active, disabled = false) {
@@ -1927,36 +2629,132 @@ function renderProductDetailActions(item) {
   `;
 }
 
+function renderDetailFocus(kind, item) {
+  const items = sortedInspirations(item.ai_inspiration);
+  const top = items[0];
+  const score = kind === 'product' ? (item.relevance ?? 0) : (item.priority_score ?? item.relevance ?? 0);
+  const scoreLabel = kind === 'product' ? `Fit ${compactNumber(score)}/10` : `Priority ${compactNumber(score)}`;
+  const isExcluded = isExcludedItem(item);
+  let title = '先补 AI 深度阅读';
+  let body = kind === 'product'
+    ? '当前产品还没有形成 AI 借鉴方向，只能看到页面快照和入库信息。'
+    : '当前论文还没有形成 AI 借鉴方向，只能看到摘要、cluster 和关键词。';
+  let next = '下一步：点击 AI 深度分析，让 Agent 阅读上下文并生成可处理的启发点。';
+  let tone = 'pending';
+
+  if (isExcluded) {
+    title = '暂不建议投入';
+    body = `L2 Agent 已判断这${kind === 'product' ? '个产品' : '篇论文'}暂无明确借鉴价值。`;
+    next = '下一步：如果你认为判断偏保守，可以在右侧重新标记或向 Agent 追问复核。';
+    tone = 'excluded';
+  } else if (top) {
+    title = top.title || top.direction || '已有可借鉴方向';
+    body = top.direction ? shortText(top.direction, 180) : 'AI 已经完成深度阅读，并整理了可借鉴方向。';
+    next = top.mobius_use ? `优先落地：${shortText(top.mobius_use, 96)}` : '下一步：打开下方借鉴方向，选择是否导出给小莫执行。';
+    tone = top.priority;
+  } else if (Number(score) >= (kind === 'product' ? 7 : 20)) {
+    title = kind === 'product' ? '高匹配但待深读' : '高优先级但待深读';
+    body = kind === 'product'
+      ? '这个产品的匹配分较高，但还没有 AI 借鉴结论，需要先确认具体可学什么。'
+      : '这篇论文的优先级较高，但还缺 L2 深读结论，需要先判断方法、系统设计或实验是否可迁移。';
+  }
+
+  const facts = kind === 'product'
+    ? [
+      { label: scoreLabel, value: labels.status[item.status] || item.status || '候选' },
+      { label: '来源', value: item.auto_discovered ? 'Agent 自动发现' : '手动/种子入库' },
+      { label: '最近扫描', value: formatTime(item.last_scanned_at || item.updated_at || item.created_at) },
+    ]
+    : [
+      { label: scoreLabel, value: item.cluster_label || '未聚类' },
+      { label: '发布时间', value: item.published_at || '日期未知' },
+      { label: '关键词', value: topKeywords(item, 3).join(' / ') || '暂无关键词' },
+    ];
+
+  return `
+    <section class="detail-focus-panel" data-tone="${escapeHtml(tone)}">
+      <div class="detail-focus-copy">
+        <span class="detail-kicker">重点判断</span>
+        <h3>${escapeHtml(title)}</h3>
+        <p>${escapeHtml(shortText(body, 190))}</p>
+      </div>
+      <div class="detail-next-step">${escapeHtml(next)}</div>
+      <dl class="detail-mini-facts">
+        ${facts.map((fact) => `
+          <div>
+            <dt>${escapeHtml(fact.label)}</dt>
+            <dd>${escapeHtml(fact.value)}</dd>
+          </div>
+        `).join('')}
+      </dl>
+    </section>
+  `;
+}
+
 function renderInspirationDetailBlock(rawInspiration, markExcluded, kind) {
   if (markExcluded) {
     return `<section class="detail-block detail-inspiration is-excluded">
-      <h3>对莫比乌斯的借鉴方向</h3>
-      <p class="muted">L2 Agent 阅读后判定该${kind === 'product' ? '产品' : '论文'}暂无借鉴价值，已自动标记为排除。</p>
+      <div class="detail-section-head">
+        <h3>AI 借鉴方向</h3>
+        <span>已排除</span>
+      </div>
+      <div class="detail-empty-state">
+        <strong>不进入当前借鉴队列</strong>
+        <p>L2 Agent 阅读后判定该${kind === 'product' ? '产品' : '论文'}暂无借鉴价值，已自动标记为排除。</p>
+      </div>
     </section>`;
   }
-  const items = parseInspiration(rawInspiration);
+  const items = sortedInspirations(rawInspiration);
   if (!items.length) {
     return `<section class="detail-block detail-inspiration is-pending">
-      <h3>对莫比乌斯的借鉴方向</h3>
-      <p class="muted">尚未经过 L2 Agent 深度阅读。可以在追问区直接提问，或回到列表点 "AI 深度阅读"。</p>
+      <div class="detail-section-head">
+        <h3>AI 借鉴方向</h3>
+        <span>待深读</span>
+      </div>
+      <div class="detail-empty-state">
+        <strong>还没有可执行结论</strong>
+        <p>尚未经过 L2 Agent 深度阅读。可以点击 AI 深度分析，让 Agent 先生成可处理的启发点。</p>
+      </div>
     </section>`;
   }
-  const list = items.map((it) => `
-    <li class="inspiration-item priority-${it.priority}">
-      <div class="inspiration-item-head">
-        <span class="priority-tag ${it.priority}">${it.priority === 'high' ? '高优先' : it.priority === 'medium' ? '中优先' : '低优先'}</span>
-        <strong>${escapeHtml(it.title || it.direction.slice(0, 40))}</strong>
+  const [lead, ...rest] = items;
+  const counts = inspirationBadgeCount(items);
+  const prioritySummary = [
+    counts.high ? `高 ${counts.high}` : '',
+    counts.med ? `中 ${counts.med}` : '',
+    counts.low ? `低 ${counts.low}` : '',
+  ].filter(Boolean).join(' / ');
+  const leadTitle = lead.title || lead.direction.slice(0, 44) || '优先借鉴方向';
+  const restList = rest.map((it, index) => `
+    <article class="inspiration-compact-card priority-${it.priority}">
+      <div class="inspiration-compact-index">${index + 2}</div>
+      <div>
+        <div class="inspiration-item-head">
+          <span class="priority-tag ${it.priority}">${priorityText(it.priority)}</span>
+          <strong>${escapeHtml(it.title || it.direction.slice(0, 44))}</strong>
+        </div>
+        ${it.direction ? `<p>${escapeHtml(shortText(it.direction, 180))}</p>` : ''}
+        ${it.mobius_use ? `<p class="muted">落地：${escapeHtml(shortText(it.mobius_use, 180))}</p>` : ''}
       </div>
-      ${it.direction ? `<p class="inspiration-direction"><span class="direction-label">启发方向</span> ${escapeHtml(it.direction)}</p>` : ''}
-      ${it.mobius_use ? `<p class="inspiration-mobius-use"><span class="mobius-use-label">具体落实</span> ${escapeHtml(it.mobius_use)}</p>` : ''}
-    </li>
+    </article>
   `).join('');
   return `<section class="detail-block detail-inspiration is-loaded">
     <div class="detail-section-head">
-      <h3>对莫比乌斯的借鉴方向</h3>
-      <span>L2 Agent · ${items.length} 条</span>
+      <div>
+        <h3>AI 借鉴方向</h3>
+        <p class="detail-section-subtitle">先看最高优先级，再看其余补充。</p>
+      </div>
+      <span>L2 Agent · ${items.length} 条${prioritySummary ? ` · ${prioritySummary}` : ''}</span>
     </div>
-    <ul class="inspiration-list">${list}</ul>
+    <article class="inspiration-lead-card priority-${lead.priority}">
+      <div class="inspiration-lead-top">
+        <span class="priority-tag ${lead.priority}">${priorityText(lead.priority)}</span>
+        <strong>${escapeHtml(leadTitle)}</strong>
+      </div>
+      ${lead.direction ? `<p><span class="direction-label">启发方向</span>${escapeHtml(lead.direction)}</p>` : ''}
+      ${lead.mobius_use ? `<p><span class="mobius-use-label">具体落实</span>${escapeHtml(lead.mobius_use)}</p>` : ''}
+    </article>
+    ${restList ? `<div class="inspiration-compact-list">${restList}</div>` : ''}
     <div class="detail-inspiration-actions">
       <button type="button" class="primary-button" data-export-prompt="${escapeHtml(kind)}">实际修改（导出给小莫）</button>
     </div>
@@ -1966,13 +2764,13 @@ function renderInspirationDetailBlock(rawInspiration, markExcluded, kind) {
 function renderDetailHero(kind, item, local) {
   const title = kind === 'product' ? item.name : item.title;
   const subtitle = kind === 'product'
-    ? `${labels.category[item.category] || item.category || '其他'} · ${labels.status[item.status] || item.status || '候选'}`
-    : `${item.authors || '作者未知'} · ${item.published_at || '日期未知'}`;
+    ? `${labels.category[item.category] || item.category || '其他'} · ${labels.status[item.status] || item.status || '候选'} · ${sourceHost(item.source_url)}`
+    : `${compactAuthors(item.authors)} · ${item.published_at || '日期未知'}`;
   const score = kind === 'product'
     ? renderScoreRail({ label: 'Fit', score: item.relevance ?? 0, sublabel: '/10', tone: 'product' })
     : renderScoreRail({ label: 'Priority', score: item.priority_score ?? item.relevance ?? 0, sublabel: `rel ${compactNumber(item.relevance ?? 0)}`, tone: 'paper' });
   return `
-    <header class="detail-hero">
+    <header class="detail-hero detail-hero-${escapeHtml(kind)}">
       ${score}
       <div class="detail-hero-main">
         <p class="eyebrow">${kind === 'product' ? 'Product research' : 'Paper research'} · ${aiReadState(item).detail}</p>
@@ -1984,36 +2782,100 @@ function renderDetailHero(kind, item, local) {
   `;
 }
 
-function renderDetailSourceBlock(kind, item) {
+function renderDetailOverview(kind, item) {
   if (kind === 'product') {
     return `
-      <section class="detail-block source-block">
+      <section class="detail-block detail-overview">
         <div class="detail-section-head">
-          <h3>来源与扫描</h3>
-          <span>${escapeHtml(item.auto_discovered ? 'Agent discovery' : 'Manual / seed')}</span>
+          <h3>产品快照</h3>
+          <span>${escapeHtml(sourceHost(item.source_url))}</span>
         </div>
-        ${renderFactGrid(productFacts(item), 'detail-facts')}
-        <p><strong>页面标题</strong><br>${escapeHtml(item.fetched_title || '暂无标题快照')}</p>
-        <p><strong>页面描述</strong><br>${escapeHtml(item.fetched_description || '暂无描述快照')}</p>
-        <p><strong>入库理由</strong><br>${escapeHtml(item.reason || '暂无理由')}</p>
-        ${item.discovered_from_url ? `<p class="muted"><strong>发现来源</strong><br>${escapeHtml(item.discovered_from_url)}</p>` : ''}
-        ${item.note ? `<p class="muted"><strong>标记备注</strong><br>${escapeHtml(item.note)}</p>` : ''}
+        <div class="detail-highlight-stack">
+          <div>
+            <span>页面标题</span>
+            <strong>${escapeHtml(item.fetched_title || item.name || '暂无标题快照')}</strong>
+          </div>
+          <div>
+            <span>页面描述</span>
+            <p>${escapeHtml(item.fetched_description || '暂无描述快照，建议重扫产品页。')}</p>
+          </div>
+          <div>
+            <span>入库理由</span>
+            <p>${escapeHtml(item.reason || '暂无理由')}</p>
+          </div>
+        </div>
       </section>
     `;
   }
+  const authors = splitAuthors(item.authors);
   return `
-    <section class="detail-block source-block">
+    <section class="detail-block detail-overview">
       <div class="detail-section-head">
-        <h3>来源与聚类</h3>
+        <h3>论文摘要</h3>
         <span>${escapeHtml(item.source_id || 'arXiv')}</span>
       </div>
+      <p class="detail-readable-text">${escapeHtml(item.abstract || '暂无摘要')}</p>
+      ${authors.length ? `<details class="detail-inline-details">
+        <summary>作者列表 · ${authors.length} 位</summary>
+        <p>${escapeHtml(authors.join(' / '))}</p>
+      </details>` : ''}
+    </section>
+  `;
+}
+
+function renderDetailSourceBlock(kind, item) {
+  if (kind === 'product') {
+    const sourceUrl = sourceUrlFor('product', item);
+    return `
+      <details class="detail-block source-block detail-archive">
+        <summary>
+          <span>来源与字段档案</span>
+          <em>${escapeHtml(item.auto_discovered ? 'Agent discovery' : 'Manual / seed')}</em>
+        </summary>
+        ${renderFactGrid(productFacts(item), 'detail-facts')}
+        <div class="detail-field-list">
+          <p><strong>URL</strong><br>${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceUrl)}</a>` : '无'}</p>
+          ${item.discovered_from_url ? `<p><strong>发现来源</strong><br>${escapeHtml(item.discovered_from_url)}</p>` : ''}
+          ${item.discovery_logic ? `<p><strong>发现逻辑</strong><br>${escapeHtml(item.discovery_logic)}</p>` : ''}
+          ${item.note ? `<p><strong>标记备注</strong><br>${escapeHtml(item.note)}</p>` : ''}
+        </div>
+      </details>
+    `;
+  }
+  const paperUrl = sourceUrlFor('paper', item);
+  return `
+    <details class="detail-block source-block detail-archive">
+      <summary>
+        <span>来源与字段档案</span>
+        <em>${escapeHtml(item.source_id || 'arXiv')}</em>
+      </summary>
       ${renderFactGrid([
         ...paperFacts(item),
         { label: '更新', value: item.updated_arxiv_at || '' },
         { label: '本地更新', value: formatTime(item.updated_at) },
       ], 'detail-facts')}
       ${(item.cluster_keywords || []).length ? `<div class="tag-row field-tags">${item.cluster_keywords.map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
-      ${item.note ? `<p class="muted"><strong>标记备注</strong><br>${escapeHtml(item.note)}</p>` : ''}
+      <div class="detail-field-list">
+        <p><strong>AlphaXiv 链接</strong><br>${paperUrl ? `<a href="${escapeHtml(paperUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(paperUrl)}</a>` : '无'}</p>
+        ${item.note ? `<p><strong>标记备注</strong><br>${escapeHtml(item.note)}</p>` : ''}
+      </div>
+    </details>
+  `;
+}
+
+function renderDetailQuickLinks(kind, item) {
+  const url = sourceUrlFor(kind, item);
+  const label = sourceLinkLabel(kind);
+  return `
+    <section class="detail-block detail-quick-links">
+      <div class="detail-section-head">
+        <h3>快速入口</h3>
+        <span>${kind === 'product' ? 'Product' : 'Paper'}</span>
+      </div>
+      <div class="detail-link-list">
+        ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>` : '<span class="muted">暂无外部链接</span>'}
+        ${kind === 'product' && item.discovered_from_url ? `<a href="${escapeHtml(item.discovered_from_url)}" target="_blank" rel="noopener noreferrer">发现来源</a>` : ''}
+      </div>
     </section>
   `;
 }
@@ -2027,18 +2889,22 @@ function renderPaperDetail(id) {
   const isExcluded = isExcludedItem(item);
   const local = paperLocal(item.id);
   $('dialogBody').innerHTML = `
-    <article class="detail-content">
+    <article class="detail-content detail-content-paper">
       ${renderDetailHero('paper', item, local)}
       <div class="tag-row">${tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
-      ${renderInspirationDetailBlock(item.ai_inspiration, isExcluded, 'paper')}
-      ${renderDetailSourceBlock('paper', item)}
-      <section class="detail-block">
-        <h3>摘要</h3>
-        <p>${escapeHtml(item.abstract || '暂无摘要')}</p>
-      </section>
-      ${renderPaperDetailActions(item)}
-      ${renderDetailChatSection('paper', id)}
-      <div class="card-actions">${item.source_url ? `<a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">打开 arXiv</a>` : ''}</div>
+      <div class="detail-layout">
+        <main class="detail-main-column">
+          ${renderDetailFocus('paper', item)}
+          ${renderInspirationDetailBlock(item.ai_inspiration, isExcluded, 'paper')}
+          ${renderDetailOverview('paper', item)}
+          ${renderDetailSourceBlock('paper', item)}
+        </main>
+        <aside class="detail-side-column">
+          ${renderPaperDetailActions(item)}
+          ${renderDetailQuickLinks('paper', item)}
+          ${renderDetailChatSection('paper', id, item)}
+        </aside>
+      </div>
     </article>
   `;
   requestAnimationFrame(() => refreshDetailChat('paper', id));
@@ -2053,14 +2919,22 @@ function renderProductDetail(id) {
   const isExcluded = isExcludedItem(item);
   const local = competitorLocal(item.id);
   $('dialogBody').innerHTML = `
-    <article class="detail-content">
+    <article class="detail-content detail-content-product">
       ${renderDetailHero('product', item, local)}
       <div class="tag-row">${(item.tags || []).slice(0, 10).map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
-      ${renderInspirationDetailBlock(item.ai_inspiration, isExcluded, 'product')}
-      ${renderDetailSourceBlock('product', item)}
-      ${renderProductDetailActions(item)}
-      ${renderDetailChatSection('product', id)}
-      <div class="card-actions">${item.source_url ? `<a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">打开产品页</a>` : ''}</div>
+      <div class="detail-layout">
+        <main class="detail-main-column">
+          ${renderDetailFocus('product', item)}
+          ${renderInspirationDetailBlock(item.ai_inspiration, isExcluded, 'product')}
+          ${renderDetailOverview('product', item)}
+          ${renderDetailSourceBlock('product', item)}
+        </main>
+        <aside class="detail-side-column">
+          ${renderProductDetailActions(item)}
+          ${renderDetailQuickLinks('product', item)}
+          ${renderDetailChatSection('product', id, item)}
+        </aside>
+      </div>
     </article>
   `;
   requestAnimationFrame(() => refreshDetailChat('product', id));
@@ -2242,6 +3116,134 @@ async function handleProductDetailAction(id, action) {
     renderCompetitors();
     updateRadarDiscoveries();
     rerenderOpenDetail('product', id);
+  }
+}
+
+function applyUpdatedPaper(updated) {
+  if (!updated) return null;
+  const normalized = normalizePaper(updated, updated.cluster_label || updated.cluster || '');
+  const items = Array.isArray(state.papers.items) ? state.papers.items : [];
+  const idx = items.findIndex((it) => it.id === normalized.id || it.source_id === normalized.id || it.source_id === normalized.source_id);
+  if (idx >= 0) state.papers.items[idx] = { ...items[idx], ...normalized };
+  else if (normalized.id) state.papers.items = [normalized, ...items];
+
+  const radar = Array.isArray(state.radarTopPicks) ? state.radarTopPicks : [];
+  const radarIdx = radar.findIndex((it) => it.id === normalized.id);
+  if (radarIdx >= 0) state.radarTopPicks[radarIdx] = { ...radar[radarIdx], ...normalized };
+
+  const top = Array.isArray(state.topPicks) ? state.topPicks : [];
+  const topIdx = top.findIndex((it) => it.id === normalized.id);
+  if (topIdx >= 0) state.topPicks[topIdx] = { ...top[topIdx], ...normalized };
+
+  for (const clusterKey of Object.keys(state.clusterPapers || {})) {
+    const arr = state.clusterPapers[clusterKey] || [];
+    const clusterIdx = arr.findIndex((it) => it.id === normalized.id || it.source_id === normalized.source_id);
+    if (clusterIdx >= 0) state.clusterPapers[clusterKey][clusterIdx] = { ...arr[clusterIdx], ...normalized };
+  }
+  return normalized;
+}
+
+function applyUpdatedProduct(updated) {
+  if (!updated) return null;
+  let replaced = false;
+  for (const bucket of ['official', 'candidate', 'archived']) {
+    const arr = state.competitors[bucket] || [];
+    const idx = arr.findIndex((it) => it.id === updated.id);
+    if (idx >= 0) {
+      state.competitors[bucket][idx] = { ...arr[idx], ...updated };
+      replaced = true;
+    }
+  }
+  if (!replaced && updated.id) {
+    const bucket = updated.status === 'official' ? 'official' : 'candidate';
+    state.competitors[bucket] = [updated, ...(state.competitors[bucket] || [])];
+  }
+  if (Array.isArray(state.products.items)) {
+    const idx = state.products.items.findIndex((it) => it.id === updated.id);
+    if (idx >= 0) state.products.items[idx] = { ...state.products.items[idx], ...updated };
+    else state.products.items = [updated, ...state.products.items];
+  }
+  return updated;
+}
+
+async function refreshSourceItem(kind, id) {
+  if (kind === 'paper') {
+    const fresh = await call({ action: 'get_paper', id });
+    return applyUpdatedPaper(fresh?.item);
+  }
+  const fresh = await call({ action: 'get_product', id });
+  return applyUpdatedProduct(fresh?.item);
+}
+
+function rerenderSourceViews(kind, id) {
+  if (kind === 'paper') renderPapers();
+  else renderCompetitors();
+  updateRadarDiscoveries?.();
+  rerenderOpenDetail(kind, id);
+  refreshDetailChat(kind, id);
+}
+
+async function runDetailAiAnalysis(kind, id) {
+  if (!['paper', 'product'].includes(kind) || !id) return;
+  const chat = getDetailChat(kind, id);
+  if (chat.loading) return;
+  const item = kind === 'paper' ? findPaperById(id) : findProductById(id);
+  if (isExcludedItem(item)) {
+    showToast('这条资料已排除，如需重新分析请先取消排除状态', 'bad');
+    return;
+  }
+
+  chat.loading = true;
+  rerenderSourceViews(kind, id);
+  try {
+    const result = await call({
+      action: kind === 'paper' ? 'ai_scan_arxiv' : 'ai_scan_products',
+      model_key: state.aiChannel[kind],
+      ids: [id],
+      scope_ids: [id],
+      limit: 1,
+      deep_read_backlog: false,
+      include_backlog: false,
+      backfill: false,
+    });
+    const updated = await refreshSourceItem(kind, id);
+    const row = (result.results || []).find((entry) => entry.id === id) || (result.results || [])[0] || null;
+    const inspirationCount = Number(row?.inspiration_count || sortedInspirations(updated?.ai_inspiration).length || 0);
+    const meta = [];
+    if (result.provider) meta.push(result.provider);
+    if (result.tokens?.input || result.tokens?.output) meta.push(`tokens in/out=${result.tokens.input}/${result.tokens.output}`);
+    let content = '';
+    let tone;
+    if (!Number(result.scanned || 0)) {
+      content = `这${kind === 'product' ? '个产品' : '篇论文'}没有进入本轮深度分析，可能已经分析过、已被排除，或不在待分析队列。`;
+      tone = 'warn';
+    } else if (inspirationCount > 0) {
+      content = `AI 深度分析完成，已生成 ${inspirationCount} 条启发点。现在可以继续追问细节，或在启发点列表里选择是否进入自进化。`;
+    } else {
+      content = `AI 已完成深度分析，但没有生成可落地启发点。可以换模型重试，或将这条资料手动排除。`;
+      tone = 'warn';
+    }
+    chat.messages.push({
+      role: 'assistant',
+      content,
+      meta: meta.join(' · '),
+      tone,
+      time: new Date().toISOString(),
+      model: result.model || '',
+    });
+    showToast(inspirationCount > 0 ? `AI 深度分析完成: ${inspirationCount} 条启发` : 'AI 深度分析完成，未生成启发');
+  } catch (error) {
+    const reason = error.message || 'AI 深度分析失败，请稍后再试';
+    chat.messages.push({
+      role: 'assistant',
+      content: `AI 深度分析失败：${reason}`,
+      tone: 'error',
+      time: new Date().toISOString(),
+    });
+    showToast(reason, 'bad');
+  } finally {
+    chat.loading = false;
+    rerenderSourceViews(kind, id);
   }
 }
 
@@ -2559,6 +3561,7 @@ function bindScrollEffects() {
 function bindEvents() {
   $('refreshBtn').addEventListener('click', loadAll);
   $('finaleRefreshBtn').addEventListener('click', runOneClickScan);
+  $('refreshImplementationBtn')?.addEventListener('click', loadImplementationQueue);
   $('arxivScanForm').addEventListener('submit', runArxivScan);
   $('productScanForm').addEventListener('submit', runProductScan);
   $('productBulkScanBtn').addEventListener('click', runProductBulkScan);
@@ -2570,6 +3573,7 @@ function bindEvents() {
   $('paperShowExcluded')?.addEventListener('change', (e) => { state.showExcluded.paper = e.target.checked; renderPapers(); });
   $('competitorShowExcluded')?.addEventListener('change', (e) => { state.showExcluded.competitor = e.target.checked; renderCompetitors(); });
   bindPromptExportDialog();
+  bindScanToolsDialog();
   document.querySelectorAll('[data-close-latest]').forEach((btn) => {
     btn.addEventListener('click', () => closeLatestBatch(btn.dataset.closeLatest));
   });
@@ -2616,6 +3620,13 @@ function bindEvents() {
     state.filters.competitor.q = event.target.value.trim();
     renderCompetitors();
   });
+  document.querySelectorAll('[data-implementation-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.implementationFilter = button.dataset.implementationFilter || '';
+      document.querySelectorAll('[data-implementation-filter]').forEach((item) => item.classList.toggle('is-active', item === button));
+      renderImplementation();
+    });
+  });
   document.querySelectorAll('.tab').forEach((button) => {
     button.addEventListener('click', () => setTab(button.dataset.tab, true));
   });
@@ -2631,8 +3642,15 @@ function bindEvents() {
   $('detailDialog').addEventListener('click', (event) => {
     if (event.target === $('detailDialog')) $('detailDialog').close();
   });
-  $('detailDialog').addEventListener('submit', handleDetailChatSubmit);
+  document.addEventListener('submit', handleDetailChatSubmit);
   document.body.addEventListener('click', (event) => {
+    const detailAnalyze = event.target.closest('[data-detail-ai-analyze]');
+    if (detailAnalyze) {
+      event.preventDefault();
+      runDetailAiAnalysis(detailAnalyze.dataset.detailAiAnalyze, detailAnalyze.dataset.sourceId);
+      return;
+    }
+
     const openCluster = event.target.closest('[data-open-cluster]');
     if (openCluster) {
       const label = openCluster.dataset.openCluster;
@@ -2657,6 +3675,14 @@ function bindEvents() {
       renderEvolution();
     }
 
+    const evoGroupToggle = event.target.closest('[data-toggle-evolution-group]');
+    if (evoGroupToggle) {
+      const id = evoGroupToggle.dataset.toggleEvolutionGroup;
+      const current = state.evolution.expanded[id] !== false;
+      state.evolution.expanded[id] = !current;
+      renderEvolution();
+    }
+
     const promoteL2 = event.target.closest('[data-promote-l2]');
     if (promoteL2) promoteL2ToL1(promoteL2.dataset.promoteL2);
 
@@ -2665,6 +3691,46 @@ function bindEvents() {
 
     const paperDetail = event.target.closest('[data-paper-detail]');
     if (paperDetail) openPaperDetail(paperDetail.dataset.paperDetail);
+
+    const sourceSelect = event.target.closest('[data-select-source]');
+    if (sourceSelect) {
+      const kind = sourceSelect.dataset.selectSource;
+      state.selected[kind] = sourceSelect.dataset.sourceId || '';
+      state.selected.inspiration[kind] = '';
+      if (kind === 'paper') renderPapers();
+      if (kind === 'product') renderCompetitors();
+    }
+
+    const inspirationSelect = event.target.closest('[data-select-inspiration]');
+    if (inspirationSelect) {
+      const kind = inspirationSelect.dataset.selectInspiration;
+      state.selected[kind] = inspirationSelect.dataset.sourceId || state.selected[kind] || '';
+      state.selected.inspiration[kind] = inspirationSelect.dataset.inspirationKey || '';
+      if (kind === 'paper') renderPapers();
+      if (kind === 'product') renderCompetitors();
+    }
+
+    const sourceReview = event.target.closest('[data-source-review]');
+    if (sourceReview) {
+      setSourceReview(sourceReview.dataset.sourceReview, sourceReview.dataset.sourceId, sourceReview.dataset.status);
+    }
+
+    const inspirationDecision = event.target.closest('[data-inspiration-decision]');
+    if (inspirationDecision) {
+      decideInspiration(
+        inspirationDecision.dataset.inspirationDecision,
+        inspirationDecision.dataset.sourceId,
+        inspirationDecision.dataset.inspirationIndex,
+        inspirationDecision.dataset.inspirationKey,
+        inspirationDecision.dataset.status,
+      );
+    }
+
+    const implement = event.target.closest('[data-implement-l2]');
+    if (implement) implementL2Inspiration(implement.dataset.implementL2, implement.dataset.mode);
+
+    const updateL2 = event.target.closest('[data-update-l2-status]');
+    if (updateL2) updateL2Status(updateL2.dataset.updateL2Status, updateL2.dataset.status);
 
     const paperDetailAction = event.target.closest('[data-paper-detail-action]');
     if (paperDetailAction) handlePaperDetailAction(paperDetailAction.dataset.paperDetailAction, paperDetailAction.dataset.action);
