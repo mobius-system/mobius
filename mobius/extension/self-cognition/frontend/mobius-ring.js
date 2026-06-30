@@ -480,6 +480,18 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+function createFallbackApi(canvas, container) {
+  canvas.classList.add('is-webgl-unavailable');
+  canvas.setAttribute('aria-hidden', 'true');
+  container.classList.add('is-webgl-unavailable');
+  return {
+    start() {},
+    pause() {},
+    updateDiscoveries() {},
+    dispose() {},
+  };
+}
+
 export function initMobiusRing(canvas, options = {}) {
   if (!canvas) return null;
   const container = canvas.parentElement;
@@ -491,7 +503,13 @@ export function initMobiusRing(canvas, options = {}) {
   camera.position.set(0, 2.04, 13.76);
   camera.lookAt(0, 0, 0);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  } catch (error) {
+    console.warn('[self-cognition] WebGL ring unavailable; continuing without 3D scene.', error);
+    return createFallbackApi(canvas, container);
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -782,6 +800,17 @@ export function initMobiusRing(canvas, options = {}) {
         resize();
         renderer.render(scene, camera);
       }
+    },
+    dispose() {
+      running = false;
+      if (frameId) cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', resize);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('click', onClick);
+      container.removeEventListener('pointerleave', onPointerLeave);
+      tooltip.remove();
+      labelLayer.remove();
+      renderer.dispose();
     },
   };
 }
