@@ -239,6 +239,17 @@ function addAura(scene, scale, strength) {
   return mesh;
 }
 
+function createFallbackApi(canvas) {
+  canvas.classList.add('is-webgl-unavailable');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.parentElement?.classList.add('is-webgl-unavailable');
+  return {
+    start() {},
+    pause() {},
+    dispose() {},
+  };
+}
+
 export function initLogoBackdrop(canvas, variant = 'hero') {
   if (!canvas) return null;
   const scene = new THREE.Scene();
@@ -247,7 +258,13 @@ export function initLogoBackdrop(canvas, variant = 'hero') {
   camera.position.set(0, variant === 'finale' ? 2.4 : 2.8, variant === 'finale' ? 18 : 17);
   camera.lookAt(0, 0, 0);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  } catch (error) {
+    console.warn('[self-cognition] WebGL backdrop unavailable; continuing without 3D scene.', error);
+    return createFallbackApi(canvas);
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -303,6 +320,12 @@ export function initLogoBackdrop(canvas, variant = 'hero') {
     pause() {
       running = false;
       if (frameId) cancelAnimationFrame(frameId);
+    },
+    dispose() {
+      running = false;
+      if (frameId) cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', resize);
+      renderer.dispose();
     },
   };
 }
