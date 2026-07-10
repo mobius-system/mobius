@@ -14,7 +14,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx"
+    "types": ["node"]
   },
-  "include": ["electron", "src", "electron.vite.config.ts"]
+  "include": ["electron", "src", "scripts", "electron.vite.config.ts"]
 }
