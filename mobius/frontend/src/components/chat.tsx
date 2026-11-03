@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
-import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronRight, FileText, Search, Sparkles, Download, FolderTree } from 'lucide-react'
+import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree } from 'lucide-react'
 import { useStore, api, HIDDEN_FOLDER_NAME } from '../store'
 import { stopSessionWithFollowup, postMessageWithResearchGuard } from '../services/session-stop'
 import { timeAgo } from './shell'
@@ -962,6 +962,9 @@ function SessionFileChangesModal({ sessionId, onClose }: {
   sessionId: string
   onClose: () => void
 }) {
+  const isMobile = useIsMobile()
+  // 移动端单列交互: 文件列表 / diff 二选一全宽 (与文件底部弹窗同款), 桌面端保持左右分栏
+  const [mobileShowList, setMobileShowList] = useState(true)
   const [files, setFiles] = useState<SessionFileFeature[]>([])
   const [selectedPath, setSelectedPath] = useState('')
   const [loading, setLoading] = useState(true)
@@ -1064,7 +1067,10 @@ function SessionFileChangesModal({ sessionId, onClose }: {
         )}
 
         <div className="flex min-h-0 flex-1">
-          <div className="flex w-[34%] min-w-[260px] flex-col border-r" style={{ borderColor: 'var(--border-color)' }}>
+          {/* 移动端: 选中文件后隐藏列表, diff 全宽; 桌面端 34% 列表 + diff 分栏 */}
+          <div
+            className={`flex flex-col border-r ${isMobile && !mobileShowList ? 'hidden' : ''} ${isMobile ? 'w-full min-w-0' : 'w-[34%] min-w-[260px]'}`}
+            style={{ borderColor: 'var(--border-color)' }}>
             <div className="border-b px-4 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
               修改文件来自 session JSONL 特征，右侧 diff 来自当前 Git 仓库。
             </div>
@@ -1086,7 +1092,7 @@ function SessionFileChangesModal({ sessionId, onClose }: {
                       <button
                         key={file.path}
                         type="button"
-                        onClick={() => setSelectedPath(file.path)}
+                        onClick={() => { setSelectedPath(file.path); if (isMobile) setMobileShowList(false) }}
                         className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${active ? 'border-blue-500/35 bg-blue-500/10' : 'border-transparent hover:bg-[var(--bg-card-hover)]'}`}>
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--fs-md)]" title={file.display_path} style={{ color: 'var(--text-primary)' }}>
@@ -1107,7 +1113,7 @@ function SessionFileChangesModal({ sessionId, onClose }: {
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className={`flex min-w-0 flex-1 flex-col ${isMobile && mobileShowList ? 'hidden' : ''}`}>
             <div className="min-h-0 flex-1 overflow-auto">
               {!selectedFile && !loading && (
                 <div className="py-16 text-center text-[length:var(--fs-lg)]" style={{ color: 'var(--text-muted)' }}>请选择一个文件</div>
@@ -1116,6 +1122,18 @@ function SessionFileChangesModal({ sessionId, onClose }: {
                 <div className="min-w-0">
                   <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 border-b px-4 py-2"
                     style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
+                    {isMobile && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileShowList(true)}
+                        aria-label="返回文件列表"
+                        title="返回文件列表"
+                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+                      </button>
+                    )}
                     <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--fs-md)]" title={selectedFile.display_path} style={{ color: 'var(--text-primary)' }}>
                       {selectedFile.display_path}
                     </span>
