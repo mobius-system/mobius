@@ -7026,20 +7026,17 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
   position: relative;
 }
 [data-page="easy-mode"] .easy-selection-notice {
-  position: absolute;
-  /* 在原有 -8px 基础上再下移 10px */
-  top: calc(100% + 2px);
-  left: 8px;
-  z-index: 3;
+  /* 常规文档流: 之前 absolute + top:100% 让它浮在常用场景胶囊上方, 两行叠在一起.
+     改成正常占位 (margin 撑开), 输入框 → 选择提示 → 常用场景 自上而下各占一行. */
+  position: static;
   width: fit-content;
   max-width: 100%;
-  margin: 0;
+  margin: 10px 0 0;
   border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
   border-radius: 6px;
   padding: 4px 8px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--bg-secondary) 94%, var(--accent-primary));
-  box-shadow: 0 5px 14px rgba(2, 6, 23, .20);
   font-size: var(--fs-xs);
   line-height: 1.35;
   animation: easy-selection-notice-in .16s ease-out;
