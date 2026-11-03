@@ -7972,6 +7972,30 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
   }
 }
 
+/* ===== 移动端模态底部弹层 (issue 2026-11-01) =====
+ * 会话工具里各入口点开的弹窗 (文件改动 / Bash 命令 / 终端选择 / 项目知识 /
+ * 回放输入 / 可合作计算机 / 注入 Skill·Memory·Git) 桌面端是居中模态,
+ * 手机上统一改成底部弹层. 用法: 给弹窗的 overlay 加 .mobius-sheet-overlay,
+ * 面板加 .mobius-sheet-panel, 两行 CSS 在移动端生效, 桌面端零影响. */
+@media (max-width: 768px) {
+  .mobius-sheet-overlay {
+    align-items: flex-end !important; /* 盖过 ≤480px 居中模态改顶部对齐的规则 */
+    padding: 0 !important;
+  }
+  .mobius-sheet-panel {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    max-height: 86dvh !important;
+    height: auto !important;
+    border-radius: 16px 16px 0 0 !important;
+    border-bottom: 0 !important;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.4) !important;
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 /* ===== 列表空态规范 (issue 2026-10-23, impeccable) =====
  * 弹窗/下拉内的小空态统一为「图标 + 一句说明」, 替代零散纯文字. */
 .easy-list-empty {

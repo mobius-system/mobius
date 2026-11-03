@@ -787,9 +787,9 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[720px] max-w-[92vw] max-h-[78vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      <div className="mobius-sheet-panel relative w-[720px] max-w-[92vw] max-h-[78vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="px-5 py-3 border-b flex items-center gap-3 flex-shrink-0" style={{ borderColor: 'var(--border-color)' }}>
@@ -1031,9 +1031,9 @@ function SessionFileChangesModal({ sessionId, onClose }: {
   }, [sessionId, selectedPath])
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex h-[82vh] w-[min(1180px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      <div className="mobius-sheet-panel relative flex h-[82vh] w-[min(1180px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex flex-shrink-0 items-center gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -1213,9 +1213,9 @@ function SessionBashCommandsModal({ sessionId, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} data-tour="session-bash-overlay" />
-      <div className="relative flex h-[80vh] w-[min(920px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      <div className="mobius-sheet-panel relative flex h-[80vh] w-[min(920px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex flex-shrink-0 items-center gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -5078,7 +5078,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       )}
 
       {terminalChoiceOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -5086,7 +5086,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
             onClick={() => setTerminalChoiceOpen(false)}
           />
           <div
-            className="relative flex w-[min(420px,calc(100vw-32px))] flex-col gap-3 rounded-2xl p-4 shadow-2xl"
+            className="mobius-sheet-panel relative flex w-[min(420px,calc(100vw-32px))] flex-col gap-3 rounded-2xl p-4 shadow-2xl"
             style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
             onClick={event => event.stopPropagation()}
           >

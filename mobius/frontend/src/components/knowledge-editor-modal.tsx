@@ -23,10 +23,10 @@ export function KnowledgeEditorModal({ projectId, issueId, onClose }: KnowledgeE
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center px-4" role="dialog" aria-modal="true">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[95] flex items-center justify-center px-4" role="dialog" aria-modal="true">
       <button type="button" className="absolute inset-0 bg-black/55 backdrop-blur-sm" aria-label="关闭知识编辑" onClick={onClose} />
       <div
-        className="relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
+        className="mobius-sheet-panel relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)', maxHeight: 'min(680px, calc(100vh - 48px))' }}
         onClick={e => e.stopPropagation()}
       >
