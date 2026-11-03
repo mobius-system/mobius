@@ -6,6 +6,7 @@ import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/ma
 import { getMermaidSource, MermaidCodeBlock } from './markdown-components'
 import { AlertTriangle, Archive, BookOpen, Check, ChevronsLeft, ChevronsRight, Copy, Eraser, ExternalLink, FilePlus2, Maximize2, Mic, Minimize2, RefreshCw, SendHorizontal, Settings, Square, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react'
 import { api, useStore } from '../store'
+import { useIsMobile } from './resizable-panel'
 import { AssistantPresetModal } from './assistant-preset-modal'
 import { draftClear, draftLoad, draftSave } from '../services/input-drafts'
 import {
@@ -1685,6 +1686,7 @@ function CreateCloneSessionModal({
 }
 
 export function AssistantChat() {
+  const isMobile = useIsMobile()
   const [open, setOpen] = useState(false)
   // 缩小态时任务完成未读计数；点击 FAB 展开时清零。
   const [unreadCompletion, setUnreadCompletion] = useState(0)
@@ -1713,7 +1715,7 @@ export function AssistantChat() {
   const [imagePreview, setImagePreview] = useState<AssistantImagePreview | null>(null)
   const [sessions, setSessions] = useState<AssistantSnapshot[]>([])
   const [activeSessionId, setActiveSessionId] = useState('')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isMobile)
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const raw = localStorage.getItem('mobius:ui:sidebar:assistant-sessions')
