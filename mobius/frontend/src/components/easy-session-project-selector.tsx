@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, FolderOpen, Search } from 'lucide-react'
+import { closeMobileSheet } from '../services/mobile-sheet'
 
 export type EasyProjectOption = {
   id: string
@@ -100,7 +101,7 @@ export function EasySessionProjectSelector({
     if (!open) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false)
+        closeMobileSheet(() => setOpen(false))
         buttonRef.current?.focus()
       }
     }
@@ -109,7 +110,7 @@ export function EasySessionProjectSelector({
       if (!t) return
       if (buttonRef.current?.contains(t)) return
       if (menuRef.current?.contains(t)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClick)
@@ -124,7 +125,7 @@ export function EasySessionProjectSelector({
     if (!open) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false)
+        closeMobileSheet(() => setOpen(false))
         buttonRef.current?.focus()
       }
     }
@@ -133,7 +134,7 @@ export function EasySessionProjectSelector({
       if (!t) return
       if (buttonRef.current?.contains(t)) return
       if (menuRef.current?.contains(t)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClick)
@@ -217,7 +218,7 @@ export function EasySessionProjectSelector({
             {selectedProjectId && (
               <button
                 type="button"
-                onClick={() => { onSelectProject(null); setOpen(false) }}
+                onClick={() => { onSelectProject(null); closeMobileSheet(() => setOpen(false)) }}
                 className="flex-shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]"
                 style={{ color: 'var(--text-muted)' }}
               >
@@ -236,7 +237,7 @@ export function EasySessionProjectSelector({
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => { onSelectProject(p.id); setOpen(false) }}
+                  onClick={() => { onSelectProject(p.id); closeMobileSheet(() => setOpen(false)) }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
                   style={{
                     color: 'var(--text-primary)',
@@ -259,7 +260,7 @@ export function EasySessionProjectSelector({
           <div className="mt-0.5 border-t pt-0.5" style={{ borderColor: 'var(--border-color)' }}>
             <button
               type="button"
-              onClick={() => { setOpen(false); onCreateProject() }}
+              onClick={() => { closeMobileSheet(() => setOpen(false)); onCreateProject() }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--accent-primary)' }}
             >

@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { createPortal } from 'react-dom'
 import { BookMarked, Database, Eye, FileDiff, GitBranch, Library, MonitorCheck, Puzzle, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
 import { api } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 
 export type EasySessionLite = {
   session_id: string
@@ -105,13 +106,13 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
 
   useLayoutEffect(() => {
     if (!open) return
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') closeMobileSheet(() => setOpen(false)) }
     const onClickOutside = (e: MouseEvent) => {
       const t = e.target as Node | null
       if (!t) return
       if (buttonRef.current?.contains(t)) return
       if (popupRef.current?.contains(t)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClickOutside)

@@ -7,6 +7,7 @@ import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-m
 import { EasySessionDevicePill } from './easy-session-device-pill'
 import { AttachmentChip, type Attachment, type AttachmentImagePreview } from './attachments'
 import type { VoiceInputState } from '../services/assistant-voice'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { useIsMobile } from './resizable-panel'
 
 /**
@@ -728,13 +729,13 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') closeMobileSheet(() => setOpen(false)) }
     const onClickOutside = (event: MouseEvent) => {
       const target = event.target as Node | null
       if (!target) return
       if (buttonRef.current?.contains(target)) return
       if (popupRef.current?.contains(target)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClickOutside)
@@ -797,7 +798,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
               onKeyDown={e => {
                 if (e.key === 'Escape') {
                   if (query) setQuery('')
-                  else setOpen(false)
+                  else closeMobileSheet(() => setOpen(false))
                 }
               }}
               placeholder="搜索模型..."
@@ -834,7 +835,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
                     type="button"
                     role="menuitem"
                     disabled={blocked}
-                    onClick={() => { setOpen(false); onChange(opt.key) }}
+                    onClick={() => { closeMobileSheet(() => setOpen(false)); onChange(opt.key) }}
                     className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                     style={{
                       background: isSelected ? 'rgba(59,130,246,0.12)' : undefined,

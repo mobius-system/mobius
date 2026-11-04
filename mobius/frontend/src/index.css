@@ -7329,8 +7329,9 @@ body:has([data-page="easy-mode"]) [data-testid="assistant-bubble"] { display: no
 }
 
 @media (max-width: 480px) {
-  /* 极窄屏: 模态卡片近全宽, 充分利用屏幕, 两侧仅留 8px 边距. */
-  [class~="fixed"][class~="inset-0"][class~="flex"][class~="items-center"][class~="justify-center"] > [class~="relative"] {
+  /* 极窄屏: 模态卡片近全宽, 充分利用屏幕, 两侧仅留 8px 边距.
+     底部弹层 (.mobius-sheet-panel) 除外 —— 它们要 100% 全宽贴边 (见移动端模态底部弹层一节). */
+  [class~="fixed"][class~="inset-0"][class~="flex"][class~="items-center"][class~="justify-center"] > [class~="relative"]:not(.mobius-sheet-panel) {
     width: calc(100vw - 16px) !important;
     max-width: calc(100vw - 16px) !important;
   }
@@ -7966,7 +7967,27 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
     border-radius: 16px 16px 0 0 !important;
     border-bottom: 0 !important;
     padding-bottom: env(safe-area-inset-bottom);
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
   }
+}
+
+/* ===== 移动端弹层统一退出动画 (issue 2026-11-01) =====
+ * 与上面的进入动画 (上滑 .22s) 对应: 关闭时面板下滑退场 + 遮罩淡出, 由
+ * services/mobile-sheet.ts 的 closeMobileSheet() 在真正卸载前挂上类并等 ~180ms.
+ * 桌面端不走该助手, 类不会被挂上, 零影响. */
+.easy-sheet--closing {
+  animation: easy-sheet-slide-down .18s ease-in both !important;
+}
+.easy-sheet-fade--closing {
+  animation: easy-sheet-fade-out .18s ease-in both !important;
+}
+@keyframes easy-sheet-slide-down {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+@keyframes easy-sheet-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* ===== 移动端模态底部弹层 (issue 2026-11-01) =====

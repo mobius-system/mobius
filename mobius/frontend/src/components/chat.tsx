@@ -6,6 +6,7 @@ import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/ma
 import { MARKDOWN_COMPONENTS } from './markdown-components'
 import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree } from 'lucide-react'
 import { useStore, api, HIDDEN_FOLDER_NAME } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { stopSessionWithFollowup, postMessageWithResearchGuard } from '../services/session-stop'
 import { timeAgo } from './shell'
 import { AgentStatusDot } from './AgentStatusDot'
@@ -4175,7 +4176,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <KnowledgeEditorModal
           projectId={currentProjectId}
           issueId={currentIssueId}
-          onClose={() => setKnowledgeEditorOpen(false)}
+          onClose={() => closeMobileSheet(() => setKnowledgeEditorOpen(false))}
         />
       )}
       {layout === 'easy' && skillMemoryModal && (
@@ -4183,7 +4184,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           sessionId={currentSession?.session_id || sessionId}
           projectId={currentProjectId || undefined}
           initialPanel={skillMemoryModal}
-          onClose={() => setSkillMemoryModal(null)}
+          onClose={() => closeMobileSheet(() => setSkillMemoryModal(null))}
         />
       )}
       {/* 声明可合作计算机: 勾选 aimux remote → 生成声明文本作为消息发给当前会话 agent (不写 Memory) */}
@@ -4191,8 +4192,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <RemoteComputeMemoryModal
           baseUrl={`/api/projects/${currentProjectId}/memories`}
           mode="announce"
-          onClose={() => setCooperablePcOpen(false)}
-          onAnnounce={(body) => { handleAnnouncePc(body); setCooperablePcOpen(false) }}
+          onClose={() => closeMobileSheet(() => setCooperablePcOpen(false))}
+          onAnnounce={(body) => { handleAnnouncePc(body); closeMobileSheet(() => setCooperablePcOpen(false)) }}
         />
       )}
       {layout === 'easy' && (
@@ -5040,21 +5041,21 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <SessionInputReplayModal
           sessionId={sessionId}
           onPick={applyReplayedInput}
-          onClose={() => setInputReplayOpen(false)}
+          onClose={() => closeMobileSheet(() => setInputReplayOpen(false))}
         />
       )}
 
       {fileChangesOpen && sessionId && (
         <SessionFileChangesModal
           sessionId={sessionId}
-          onClose={() => setFileChangesOpen(false)}
+          onClose={() => closeMobileSheet(() => setFileChangesOpen(false))}
         />
       )}
 
       {bashCommandsOpen && sessionId && (
         <SessionBashCommandsModal
           sessionId={sessionId}
-          onClose={() => setBashCommandsOpen(false)}
+          onClose={() => closeMobileSheet(() => setBashCommandsOpen(false))}
         />
       )}
 
@@ -5101,7 +5102,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
             type="button"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             aria-label="关闭终端打开方式选择"
-            onClick={() => setTerminalChoiceOpen(false)}
+            onClick={() => closeMobileSheet(() => setTerminalChoiceOpen(false))}
           />
           <div
             className="mobius-sheet-panel relative flex w-[min(420px,calc(100vw-32px))] flex-col gap-3 rounded-2xl p-4 shadow-2xl"
@@ -5113,7 +5114,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
               <h3 className="min-w-0 flex-1 text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>打开终端</h3>
               <button
                 type="button"
-                onClick={() => setTerminalChoiceOpen(false)}
+                onClick={() => closeMobileSheet(() => setTerminalChoiceOpen(false))}
                 title="关闭"
                 className="flex h-7 w-7 items-center justify-center rounded-xl border transition-colors hover:bg-[var(--bg-card-hover)]"
                 style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
@@ -5126,7 +5127,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 type="button"
                 onClick={() => {
                   setTerminalMode('cwd')
-                  setTerminalChoiceOpen(false)
+                  closeMobileSheet(() => setTerminalChoiceOpen(false))
                   setTerminalOpen(true)
                 }}
                 className="flex min-h-[58px] w-full items-center gap-3 rounded-xl border px-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
@@ -5142,7 +5143,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 type="button"
                 onClick={() => {
                   setTerminalMode('agent')
-                  setTerminalChoiceOpen(false)
+                  closeMobileSheet(() => setTerminalChoiceOpen(false))
                   setTerminalOpen(true)
                 }}
                 className="flex min-h-[58px] w-full items-center gap-3 rounded-xl border px-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
