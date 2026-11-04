@@ -1287,7 +1287,7 @@ export function SessionSkillMemoryEditor({
       </div>
 
       {previewItem && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center px-4" role="dialog" aria-modal="true">
+        <div className="mobius-sheet-overlay fixed inset-0 z-[110] flex items-center justify-center px-4" role="dialog" aria-modal="true">
           <button
             type="button"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -1295,7 +1295,7 @@ export function SessionSkillMemoryEditor({
             onClick={closePreview}
           />
           <div
-            className="relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
+            className="mobius-sheet-panel relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
             style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)', maxHeight: 'min(760px, calc(100vh - 48px))' }}
             onClick={e => e.stopPropagation()}
           >
