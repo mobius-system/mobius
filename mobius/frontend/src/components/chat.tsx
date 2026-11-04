@@ -4435,7 +4435,14 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       <div
         ref={chatBodyRef}
         className={`mobius-chat-body flex-1 flex min-h-0 min-w-0${layout === 'stacked' ? ' mobius-chat-body--stacked' : ''}${layout === 'easy' ? ' mobius-chat-body--easy' : ''}${chatBodyNarrow ? ' mobius-chat-body--narrow' : ''}`}
-        style={layout === 'easy' ? { paddingLeft: isMobile ? '12px' : '10%', paddingRight: easyFilesOpen ? '0' : (isMobile ? '12px' : '10%'), transition: 'padding .2s ease' } : undefined}
+        style={layout === 'easy' ? {
+          paddingLeft: isMobile ? '12px' : '10%',
+          // 桌面端: 文件侧栏占位, 打开时收掉右 padding 把宽度让给它 (带过渡).
+          // 移动端: 文件栏是覆盖式底部弹层, 不占文档流 —— padding 必须恒定,
+          // 否则打开/收起会带着主内容重排一下 (闪烁).
+          paddingRight: isMobile ? '12px' : (easyFilesOpen ? '0' : '10%'),
+          transition: 'padding .2s ease',
+        } : undefined}
       >
         {/* 左侧: JSONL 视图，自动占满右栏之外的剩余宽度。
             快照订阅在面板内部 (Chat 不随每条数据重渲染); 条目驱动的自动滚底由旁边的 EntriesAutoScroll 承担. */}
