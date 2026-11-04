@@ -474,10 +474,12 @@ export function SearchModal({
                   style={{ color: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: wholeWord ? 'rgba(96,165,250,0.12)' : 'transparent' }}>W</button>
               </>}
             </div>
+            {/* 清空关键词: 文字胶囊 (不是 ✕) —— 旁边就是「关闭搜索」的 ✕, 两个同名图标根本分不清. */}
             {q && !isLoading && (
               <button type="button" onClick={clearSearch} title="清空关键词" aria-label="清空关键词"
-                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
-                <X className="h-4 w-4" />
+                className="flex h-6 flex-shrink-0 items-center rounded-full border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
+                清空
               </button>
             )}
             <button type="button" onClick={close} title="关闭 (Esc)" aria-label="关闭搜索"
