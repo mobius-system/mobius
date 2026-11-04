@@ -992,13 +992,13 @@ export default function EasyModePage() {
             </span>
             {/* 与常规模式顶栏搜索按钮同一行为: 打开弹窗搜索, 不再内联展开侧栏输入框 */}
             {/* Same as the regular-mode top-bar search button: opens the search dialog instead of an inline field */}
-            <button type="button" onClick={() => setSearchOpen(true)} title="搜索会话内容" aria-label="搜索会话内容">
+            <button type="button" onClick={() => { setMobileNavOpen(false); setSearchOpen(true) }} title="搜索会话内容" aria-label="搜索会话内容">
               <SearchIcon className="h-4 w-4" />
             </button>
             <button type="button" onClick={toggleListMode} title={sessionListMode === 'grouped' ? '切换为最近会话列表' : '切换为项目任务分组'} aria-label="切换会话列表模式">
               {sessionListMode === 'grouped' ? <LayoutList className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
             </button>
-            <button type="button" onClick={() => openCreateSession()} data-testid="easy-new-session" title="新建会话" aria-label="新建会话">
+            <button type="button" onClick={() => { setMobileNavOpen(false); openCreateSession() }} data-testid="easy-new-session" title="新建会话" aria-label="新建会话">
               <Plus className="h-4 w-4" />
             </button>
           </div>

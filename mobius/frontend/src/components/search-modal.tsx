@@ -407,11 +407,11 @@ export function SearchModal({
   }
 
   return (
-    <div className={embedded ? 'w-full min-w-0' : 'fixed inset-0 z-[70] flex items-start justify-center pt-[8vh] px-4'}>
+    <div className={embedded ? 'w-full min-w-0' : 'mobius-sheet-overlay fixed inset-0 z-[70] flex items-start justify-center pt-[8vh] px-4'}>
       {!embedded && <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={close} />}
       <div className={embedded
         ? 'relative w-full min-w-0 overflow-hidden rounded-lg border'
-        : 'relative w-full flex flex-col rounded-2xl shadow-2xl max-h-[calc(100vh-16vh-32px)]'}
+        : 'mobius-sheet-panel relative w-full flex flex-col rounded-2xl shadow-2xl max-h-[calc(100vh-16vh-32px)]'}
         style={embedded
           ? { background: 'var(--bg-primary)', borderColor: 'var(--border-color)' }
           : { background: 'var(--modal-bg)', border: '1px solid var(--border-color)', maxWidth: 'min(680px, calc(100vw - 32px))' }}>
@@ -711,10 +711,10 @@ function SearchFragmentPreviewModal({
   const ScopeIcon = isResearch ? FlaskConical : CircleDot
   const rm = roleMeta(fragment.role)
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="搜索命中预览" data-search-fragment-preview>
+    <div className="mobius-sheet-overlay fixed inset-0 z-[80] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="搜索命中预览" data-search-fragment-preview>
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={onBack} />
       <div
-        className="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl shadow-2xl"
+        className="mobius-sheet-panel relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl shadow-2xl"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)', maxHeight: 'min(620px, calc(100vh - 32px))' }}
       >
         <div className="flex items-start justify-between gap-3 border-b px-5 py-4" style={{ borderColor: 'var(--border-color)' }}>
