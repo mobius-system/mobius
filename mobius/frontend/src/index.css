@@ -5947,8 +5947,33 @@ body.mobius-resizing .mobius-resizable-handle {
 }
 
 .mobius-drawer--bottom .mobius-drawer-close {
-  top: .7rem;
-  right: .7rem;
+  top: 7px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  /* 抽屉触控规则给了所有按钮 min-height:40px; 关闭键只住在把手条里, 豁免 */
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+/* 底部弹窗顶部把手条: 居中小横条 (iOS 式拖动指示) + 右侧关闭键.
+   之前关闭键浮在文件树自己的头部上, 和右侧的过滤/搜索按钮叠在一起, 显得错位;
+   预留出这条 42px 的条带后, 内容头部整体下移, 不再被压. */
+.mobius-drawer--bottom {
+  padding-top: 42px;
+}
+.mobius-drawer--bottom::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: .45;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* 抽屉关闭按钮: 浮在右上角 */
