@@ -1734,14 +1734,14 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       {/* ===== 新建文件/目录弹窗 ===== */}
       {creating && (
         <div
-          className="fixed inset-0 z-[65] flex items-center justify-center px-4"
+          className="mobius-sheet-overlay fixed inset-0 z-[65] flex items-center justify-center px-4"
           onClick={() => !creating.submitting && setCreating(null)}
         >
           <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" />
           <div
             role="dialog"
             aria-modal="true"
-            className="relative w-full max-w-[380px] rounded-xl border shadow-2xl overflow-hidden"
+            className="mobius-sheet-panel relative w-full max-w-[380px] rounded-xl border shadow-2xl overflow-hidden"
             style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}
             onClick={event => event.stopPropagation()}
           >

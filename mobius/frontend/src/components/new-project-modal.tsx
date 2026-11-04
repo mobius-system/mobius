@@ -276,9 +276,9 @@ export function NewProjectModal({ onClose, onCreated }: { onClose: () => void; o
   )
 
   const permissionSettingsModal = permissionOpen ? (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={() => setPermissionOpen(false)} />
-      <div className="relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改项目权限</h4>
@@ -332,9 +332,9 @@ export function NewProjectModal({ onClose, onCreated }: { onClose: () => void; o
   ]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div data-tour="project-modal" className="relative w-[575px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div data-tour="project-modal" className="mobius-sheet-panel relative w-[575px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         {step === 'type' ? (
           <>
             <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>选择项目类型</h3>

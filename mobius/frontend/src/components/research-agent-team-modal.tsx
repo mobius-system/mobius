@@ -695,9 +695,9 @@ export function ResearchAgentTeamModal({
   const panelItems = selectionPanel?.type === 'skill' ? availableSkills : availableMemories
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
-      <div className="relative flex h-[min(820px,calc(100vh-32px))] w-[min(1320px,calc(100vw-32px))] flex-col rounded-2xl border shadow-2xl"
+      <div className="mobius-sheet-panel relative flex h-[min(820px,calc(100vh-32px))] w-[min(1320px,calc(100vw-32px))] flex-col rounded-2xl border shadow-2xl"
         style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
         <div className="flex h-14 flex-shrink-0 items-center justify-between border-b px-5" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-3">

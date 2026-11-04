@@ -109,9 +109,9 @@ export default function FileManager({ onClose, onSendToChat }: {
   const breadcrumbs = currentPath.split('/').filter(Boolean)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div className="relative w-full max-w-[900px] h-[70vh] rounded-2xl shadow-2xl shadow-black/40 overflow-hidden flex flex-col"
+      <div className="mobius-sheet-panel relative w-full max-w-[900px] h-[70vh] rounded-2xl shadow-2xl shadow-black/40 overflow-hidden flex flex-col"
         style={{ background: isDark ? '#141820' : '#ffffff', border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}` }}
         onClick={e => e.stopPropagation()}>
 

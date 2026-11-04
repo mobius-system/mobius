@@ -180,9 +180,9 @@ export function PathPickerModal({ initialPath, onClose, onPick }: { initialPath?
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div className="relative w-[560px] max-h-[70vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      <div className="mobius-sheet-panel relative w-[560px] max-h-[70vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="px-5 py-3 border-b flex items-center gap-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -399,9 +399,9 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
     } catch { setErr('保存失败') } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[640px] max-h-[85vh] rounded-2xl p-6 shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-[640px] max-h-[85vh] rounded-2xl p-6 shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5 flex-shrink-0" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>项目设置</h3>
         <div className="space-y-3 mb-4 overflow-y-auto pr-1 flex-1">
           <div>
@@ -644,9 +644,9 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
     } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div data-tour="delete-project-modal" className="relative max-h-[calc(100vh-32px)] w-[440px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl p-5 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div data-tour="delete-project-modal" className="mobius-sheet-panel relative max-h-[calc(100vh-32px)] w-[440px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl p-5 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>删除项目</h3>
         <p className="text-[length:var(--fs-md)] leading-5 mb-4" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>
           删除「<strong>{project.name}</strong>」后，相关数据不能从回收站恢复。
@@ -759,9 +759,9 @@ export function ExtensionDeleteModal({ project, onClose, onDone }: { project: an
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[420px] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-[420px] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
           隐藏拓展「{project.name}」
         </h3>
@@ -878,9 +878,9 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
   )
 
   const issuePermissionModal = permissionOpen ? (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={() => setPermissionOpen(false)} />
-      <div className="relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>修改任务权限</h4>
@@ -897,9 +897,9 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
   ) : null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div data-tour="issue-modal" className="relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div data-tour="issue-modal" className="mobius-sheet-panel relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>新建任务</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
@@ -1014,9 +1014,9 @@ export function RenameIssueModal({ issue, onClose, onRenamed }: { issue: any; on
     } catch { setErr('修改失败') } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改任务</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }}
@@ -1094,9 +1094,9 @@ export function NewResearchModal({ projectId, onClose, onCreated }: { projectId:
     } catch (e: any) { setErr(e?.message || '创建失败') } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>新建研究</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
@@ -1138,9 +1138,9 @@ export function RenameResearchModal({ research, onClose, onRenamed }: { research
     } catch (e: any) { setErr(e?.message || '保存失败') } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改研究</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
@@ -1210,10 +1210,10 @@ function SessionSkillPreviewDialog({ skill, isDark, onClose }: { skill: WizardIt
   const body = typeof skill.body === 'string' ? skill.body : ''
   const scopeLabel = SCOPE_LABEL_WIZ[skill.scope] || skill.scope
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center px-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div
-        className="relative flex max-h-[86vh] w-[min(860px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
+        className="mobius-sheet-panel relative flex max-h-[86vh] w-[min(860px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
       >
@@ -2843,9 +2843,9 @@ export function RenameSessionModal({ session, onClose, onRenamed, entityLabel = 
     } catch { setErr('修改失败') } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>重命名{entityTitleLabel}</h3>
         <div className="mb-4">
           <input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }}
@@ -2879,9 +2879,9 @@ export function ConfirmModal({ title, message, onConfirm, onClose, confirmText =
     try { await onConfirm() } finally { setLoading(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div data-tour={dataTour} className="relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div data-tour={dataTour} className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>{title}</h3>
         <p className="text-[length:var(--fs-lg)] mb-5" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>{message}</p>
         <div className="flex gap-2">
@@ -2942,9 +2942,9 @@ export function MoveScopeModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[420px] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}
+      <div className="mobius-sheet-panel relative w-[420px] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-xl)] font-semibold mb-1" style={{ color: textPrimary }}>{title}</h3>
         <p className="text-[length:var(--fs-sm)] mb-4" style={{ color: textMuted }}>
@@ -3025,9 +3025,9 @@ export function TurnTree({ sessionId, onClose, onRefresh }: { sessionId: string;
   }, [sessionId])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[680px] max-h-[75vh] rounded-2xl shadow-2xl flex flex-col"
+      <div className="mobius-sheet-panel relative w-[680px] max-h-[75vh] rounded-2xl shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-2">
@@ -3234,9 +3234,9 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
     ? 'GitHub 上的 Release 由 CI 自动构建, 始终为最新版本'
     : (manifest ? `Mobius Desktop v${manifest.version} · 登录后自动把本机注册为可调度节点 (aimux 反连)` : '正在获取本服务器版本信息…')
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[520px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[520px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
@@ -3360,9 +3360,9 @@ export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[600px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[600px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
@@ -3451,9 +3451,9 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
     ? `Mobius Mobile v${manifest.version} · 连接 Mobius 服务器，移动端使用小莫助理`
     : (error ? '移动端 App 暂不可用' : '正在获取本服务器版本信息…')
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[520px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[520px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
@@ -3574,9 +3574,9 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改密码</h3>
         {success ? (
           <div className="text-center py-4">
@@ -3736,9 +3736,9 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div data-tour="aimux-guide-modal" className="relative w-[560px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
+      <div data-tour="aimux-guide-modal" className="mobius-sheet-panel relative w-[560px] max-w-[92vw] max-h-[85vh] overflow-y-auto rounded-2xl p-6 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
@@ -3918,9 +3918,9 @@ export function SinkAsMemoryModal({ sessionId, sessionName, projectId, onClose, 
   )
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[640px] max-h-[85vh] rounded-2xl shadow-2xl flex flex-col"
+      <div className="mobius-sheet-panel relative w-[640px] max-h-[85vh] rounded-2xl shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-2">

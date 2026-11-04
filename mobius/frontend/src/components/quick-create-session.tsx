@@ -143,9 +143,9 @@ function SessionCreateSuccess({ name, canView, onView, onCreateAnother, onClose,
   name: string; canView: boolean; onView: () => void; onCreateAnother: () => void; onClose: () => void; dark: boolean
 }) {
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center px-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[90] flex items-center justify-center px-4">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
-      <div className="relative w-[400px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center"
+      <div className="mobius-sheet-panel relative w-[400px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ background: 'rgba(34,197,94,0.15)' }}>
           <CheckCircle2 className="w-7 h-7" style={{ color: '#22c55e' }} />
@@ -751,9 +751,9 @@ export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectI
       </div>
       {previewOpen && (
         <Suspense fallback={
-          <div className="fixed inset-0 z-[60] flex items-center justify-center">
+          <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-            <Loader2 className="relative h-7 w-7 animate-spin" style={{ color: '#60a5fa' }} strokeWidth={1.8} />
+            <Loader2 className="mobius-sheet-panel relative h-7 w-7 animate-spin" style={{ color: '#60a5fa' }} strokeWidth={1.8} />
           </div>
         }>
           <NewSessionModal

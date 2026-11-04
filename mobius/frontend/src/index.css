@@ -7981,6 +7981,23 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
 .easy-sheet-fade--closing {
   animation: easy-sheet-fade-out .18s ease-in both !important;
 }
+/* 会话上下文快照 (ContextPanel): 桌面端是右侧 28rem 抽屉, 手机上 448px 比屏还宽 ——
+   改成与其它弹层同款的底部弹层 (全宽 · 70dvh · 顶部圆角). */
+@media (max-width: 768px) {
+  .mobius-context-panel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 70dvh;
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-color) !important;
+    border-radius: 16px 16px 0 0;
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
 @keyframes easy-sheet-slide-down {
   from { transform: translateY(0); }
   to { transform: translateY(100%); }

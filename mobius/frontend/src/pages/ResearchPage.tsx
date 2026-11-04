@@ -672,9 +672,9 @@ function ResearchAgentCreateChoiceModal({ onClose, onSingle, onTeam }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[min(560px,calc(100vw-32px))] rounded-2xl border p-5 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[min(560px,calc(100vw-32px))] rounded-2xl border p-5 shadow-2xl"
         style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -747,9 +747,9 @@ function DeleteResearchAgentModal({ session, onClose, onDelete }: {
   })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}
+      <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start gap-3 mb-4">
           <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-red-500/10 text-red-400">

@@ -727,9 +727,9 @@ function CreateSuccessDialog({ kind, name, detailUrl, onClose }: { kind: CreateK
   const isDark = useStore(s => s.theme) !== 'light'
   const labelMap: Record<CreateKind, string> = { project: '项目', issue: '任务', session: '会话', research: '研究智能体' }
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center px-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[90] flex items-center justify-center px-4">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
-      <div className="relative w-[400px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center"
+      <div className="mobius-sheet-panel relative w-[400px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center"
         style={modalShellStyle(isDark)}>
         <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ background: 'rgba(34,197,94,0.15)' }}>
           <CheckCircle2 className="w-7 h-7" style={{ color: '#22c55e' }} />
@@ -758,9 +758,9 @@ export function CreateModalShell({ title, onClose, children, footer, dark, width
   title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; dark: boolean; width?: number; headerExtra?: React.ReactNode
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="global-create-modal relative w-full flex flex-col rounded-2xl shadow-2xl max-h-[calc(100vh-24px)]"
+      <div className="mobius-sheet-panel global-create-modal relative w-full flex flex-col rounded-2xl shadow-2xl max-h-[calc(100vh-24px)]"
         style={{ ...modalShellStyle(dark), maxWidth: `min(${width}px, calc(100vw - 24px))` }}>
         <div className="flex items-center justify-between px-5 py-3.5 border-b shrink-0 gap-2" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-2 min-w-0">
@@ -876,9 +876,9 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
   }
 
   const issuePermissionModal = permissionOpen ? (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[80] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={() => setPermissionOpen(false)} />
-      <div className="relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
         onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>修改任务权限</h4>
         <p className="mb-4 text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>设置谁能看到这个任务。可选范围受所属项目权限限制。</p>
