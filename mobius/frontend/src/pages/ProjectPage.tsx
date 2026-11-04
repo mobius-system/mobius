@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { useStore, api, friendlyApiError } from '../store'
 import { TopNav } from '../components/shell'
 import {
@@ -1005,7 +1006,7 @@ export default function ProjectPage() {
         </main>
       </div>
 
-      {showNewProject && <NewProjectModal onClose={() => setShowNewProject(false)} onCreated={(p: any) => {
+      {showNewProject && <NewProjectModal onClose={() => closeMobileSheet(() => setShowNewProject(false))} onCreated={(p: any) => {
         setShowNewProject(false)
         if (p?.id) navigate(projectHref(p))
       }} />}
@@ -1022,9 +1023,9 @@ export default function ProjectPage() {
             navigate(`/u/${userParam}/p/${projectId}/i/${iss.id}${options?.createFirstSession ? '?newSession=1' : ''}`)
           }
         }} />}
-      {showNewResearch && <NewResearchModal projectId={projectId} onClose={() => setShowNewResearch(false)}
+      {showNewResearch && <NewResearchModal projectId={projectId} onClose={() => closeMobileSheet(() => setShowNewResearch(false))}
         onCreated={(research: any) => { setShowNewResearch(false); refreshResearches(); navigate(`/u/${userParam}/p/${projectId}/r/${research.id}`) }} />}
-      {editingResearch && <RenameResearchModal research={editingResearch} onClose={() => setEditingResearch(null)}
+      {editingResearch && <RenameResearchModal research={editingResearch} onClose={() => closeMobileSheet(() => setEditingResearch(null))}
         onRenamed={() => { setEditingResearch(null); refreshResearches() }} />}
       {confirmAction && <ConfirmModal
         title={
@@ -1047,9 +1048,9 @@ export default function ProjectPage() {
         confirmClass={confirmAction.kind === 'delete' ? 'bg-red-500 hover:bg-red-600' :
           confirmAction.kind === 'complete' ? 'bg-green-500 hover:bg-green-600' :
           'bg-blue-500 hover:bg-blue-600'} />}
-      {pickerOpen && <PathPickerModal initialPath={editBindPath} onClose={() => setPickerOpen(false)}
+      {pickerOpen && <PathPickerModal initialPath={editBindPath} onClose={() => closeMobileSheet(() => setPickerOpen(false))}
         onPick={(abs, _rel, manual) => { setEditBindPath(abs); setEditBindPathManual(!!manual); setPickerOpen(false) }} />}
-      {showDelete && <DeleteProjectModal project={project} onClose={() => setShowDelete(false)}
+      {showDelete && <DeleteProjectModal project={project} onClose={() => closeMobileSheet(() => setShowDelete(false))}
         onDeleted={() => { setShowDelete(false); navigate(`/u/${userParam}`) }} />}
     </div>
   )

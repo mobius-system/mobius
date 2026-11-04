@@ -1,3 +1,4 @@
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { boundAimuxDeviceId } from '../components/aimux-link-indicator'
 import { Suspense, lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -462,7 +463,7 @@ export default function ResearchPage() {
       </div>
 
       {showCreateChoice && <ResearchAgentCreateChoiceModal
-        onClose={() => setShowCreateChoice(false)}
+        onClose={() => closeMobileSheet(() => setShowCreateChoice(false))}
         onSingle={() => {
           setShowCreateChoice(false)
           setShowNewSession(true)
@@ -472,7 +473,7 @@ export default function ResearchPage() {
           setShowTeamSession(true)
         }}
       />}
-      {showNewSession && <NewSessionModal researchId={researchId} projectId={projectId} existingSessions={sessions} entityLabel="研究智能体" onClose={() => setShowNewSession(false)}
+      {showNewSession && <NewSessionModal researchId={researchId} projectId={projectId} existingSessions={sessions} entityLabel="研究智能体" onClose={() => closeMobileSheet(() => setShowNewSession(false))}
         defaultNamePrefix={research?.title || ''}
         defaultDescription={research?.description || ''}
         projectKind={project?.kind}
@@ -502,13 +503,13 @@ export default function ResearchPage() {
           />
         </Suspense>
       )}
-      {editingSession && <RenameSessionModal session={editingSession} entityLabel="研究智能体" onClose={() => setEditingSession(null)}
+      {editingSession && <RenameSessionModal session={editingSession} entityLabel="研究智能体" onClose={() => closeMobileSheet(() => setEditingSession(null))}
         onRenamed={(updated: any) => {
           setEditingSession(null)
           refreshSessions()
           if (currentSession && currentSession.session_id === updated.session_id) setCurrentSession({ ...currentSession, name: updated.name })
         }} />}
-      {editingResearch && research && <RenameResearchModal research={research} onClose={() => setEditingResearch(false)}
+      {editingResearch && research && <RenameResearchModal research={research} onClose={() => closeMobileSheet(() => setEditingResearch(false))}
         onRenamed={(updated: any) => {
           setEditingResearch(false)
           setResearchState(updated)

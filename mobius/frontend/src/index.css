@@ -7996,12 +7996,33 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
   }
 }
 
+/* ===== 弹窗统一进场动画 (issue 2026-11-04, 全端) =====
+ * .mobius-sheet-overlay/.mobius-sheet-panel 已挂在几乎所有弹窗上 (移动端为底部弹层,
+ * 桌面端为居中模态). 这里给两端统一进场: 桌面 = 遮罩淡入 + 面板轻缩放浮入 (.16s, 与
+ * easy-modal 同曲线); 移动端媒体查询里的底部上滑 (.22s) 写在后面, 同特异性后置者胜. */
+.mobius-sheet-overlay {
+  animation: easy-fade-in .16s ease-out;
+}
+.mobius-sheet-panel {
+  animation: easy-modal-in .16s ease-out;
+}
+
 /* ===== 移动端弹层统一退出动画 (issue 2026-11-01) =====
  * 与上面的进入动画 (上滑 .22s) 对应: 关闭时面板下滑退场 + 遮罩淡出, 由
  * services/mobile-sheet.ts 的 closeMobileSheet() 在真正卸载前挂上类并等 ~180ms.
  * 桌面端不走该助手, 类不会被挂上, 零影响. */
 .easy-sheet--closing {
   animation: easy-sheet-slide-down .18s ease-in both !important;
+}
+/* 桌面端退出: 轻缩放淡出 (移动端的下滑规则在媒体查询外也命中, 但助手会按视口挂对应类) */
+@media (min-width: 769px) {
+  .easy-sheet--closing {
+    animation: easy-sheet-fade-scale-out .15s ease-in both !important;
+  }
+}
+@keyframes easy-sheet-fade-scale-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.97); }
 }
 .easy-sheet-fade--closing {
   animation: easy-sheet-fade-out .18s ease-in both !important;

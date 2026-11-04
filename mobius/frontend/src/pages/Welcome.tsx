@@ -30,6 +30,7 @@ import {
   ChevronRight, FolderOpen as FolderBrowse, Dices, Loader2, Sparkles, Star, Search,
   RefreshCw, LogOut, Trash2, Network, FolderPlus, Library,
 } from 'lucide-react'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { useStore, api } from '../store'
 import { MobiusLogo } from '../components/mobius-logo'
 import { ErrBanner, PathPickerModal, PcTaskModeSection } from '../components/modals'
@@ -712,7 +713,7 @@ function WelcomeProject({ flow, dark, isDesktop, desktopPath, initialLocalPath, 
         </div>
 
         {pickerOpen && (
-          <PathPickerModal initialPath={user?.work_dir} onClose={() => setPickerOpen(false)}
+          <PathPickerModal initialPath={user?.work_dir} onClose={() => closeMobileSheet(() => setPickerOpen(false))}
             onPick={(_abs, rel, manual) => { setBindPath(rel || _abs); setBindPathManual(!!manual); setPickerOpen(false) }} />
         )}
       </div>

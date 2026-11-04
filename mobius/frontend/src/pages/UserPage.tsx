@@ -20,6 +20,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { useStore, api } from '../store'
 import { TopNav, timeAgo } from '../components/shell'
 import { usePagination, PaginationControls } from '../components/pagination'
@@ -1129,7 +1130,7 @@ export default function UserPage() {
         </main>
       </div>
 
-      {showNew && <NewProjectModal onClose={() => setShowNew(false)} onCreated={(p: any) => {
+      {showNew && <NewProjectModal onClose={() => closeMobileSheet(() => setShowNew(false))} onCreated={(p: any) => {
         setShowNew(false); refresh()
         if (p?.id) navigate(projectHref(p))
       }} />}
@@ -1143,7 +1144,7 @@ export default function UserPage() {
         onConfirm={confirmHideProject}
         onClose={() => setHidingProject(null)}
       />}
-      {extDeletingProject && <ExtensionDeleteModal project={extDeletingProject} onClose={() => setExtDeletingProject(null)} onDone={() => { setExtDeletingProject(null); refresh() }} />}
+      {extDeletingProject && <ExtensionDeleteModal project={extDeletingProject} onClose={() => closeMobileSheet(() => setExtDeletingProject(null))} onDone={() => { setExtDeletingProject(null); refresh() }} />}
     </div>
   )
 }

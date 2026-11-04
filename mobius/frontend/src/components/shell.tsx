@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { lazyWithRetry } from '../services/handle-stale-chunk'
 import { warmCreateMenuListsOnIdle } from '../services/warm-create-lists'
 import { useStore, api } from '../store'
@@ -1578,21 +1579,21 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
           static import would count dialog code (markdown stack, global create panel) as
           first-paint weight on every page. */}
       <Suspense fallback={null}>
-        {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
-        {showAimuxGuide && <AimuxGuideModal onClose={() => setShowAimuxGuide(false)} />}
-        {showDesktopDownload && <DesktopDownloadModal onClose={() => setShowDesktopDownload(false)} />}
-        {showTerminalInstall && <TerminalInstallModal onClose={() => setShowTerminalInstall(false)} />}
-        {showMobileDownload && <MobileDownloadModal onClose={() => setShowMobileDownload(false)} />}
-        {showPalette && <CustomThemePalette onClose={() => setShowPalette(false)} />}
-        {showFontSettings && <FontSettingsModal onClose={() => setShowFontSettings(false)} />}
+        {showChangePw && <ChangePasswordModal onClose={() => closeMobileSheet(() => setShowChangePw(false))} />}
+        {showAimuxGuide && <AimuxGuideModal onClose={() => closeMobileSheet(() => setShowAimuxGuide(false))} />}
+        {showDesktopDownload && <DesktopDownloadModal onClose={() => closeMobileSheet(() => setShowDesktopDownload(false))} />}
+        {showTerminalInstall && <TerminalInstallModal onClose={() => closeMobileSheet(() => setShowTerminalInstall(false))} />}
+        {showMobileDownload && <MobileDownloadModal onClose={() => closeMobileSheet(() => setShowMobileDownload(false))} />}
+        {showPalette && <CustomThemePalette onClose={() => closeMobileSheet(() => setShowPalette(false))} />}
+        {showFontSettings && <FontSettingsModal onClose={() => closeMobileSheet(() => setShowFontSettings(false))} />}
         {showSearch && (
-          <SearchModal onClose={() => setShowSearch(false)} onNavigate={navigate} projectId={projectParam} />
+          <SearchModal onClose={() => closeMobileSheet(() => setShowSearch(false))} onNavigate={navigate} projectId={projectParam} />
         )}
         {createKind && (
           <GlobalCreateRoot
             kind={createKind}
             ctx={{ projectId: projectParam, issueId: issueParam, researchId: researchParam }}
-            onClose={() => setCreateKind(null)}
+            onClose={() => closeMobileSheet(() => setCreateKind(null))}
             onNavigate={navigate}
           />
         )}

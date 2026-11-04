@@ -1,3 +1,4 @@
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { boundAimuxDeviceId } from '../components/aimux-link-indicator'
 import { lazy, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -899,13 +900,13 @@ export default function IssuePage() {
         projectKind={project?.kind}
         successMode="external"
       />}
-      {editingSession && <RenameSessionModal session={editingSession} onClose={() => setEditingSession(null)}
+      {editingSession && <RenameSessionModal session={editingSession} onClose={() => closeMobileSheet(() => setEditingSession(null))}
         onRenamed={(updated: any) => {
           setEditingSession(null)
           refreshSessions()
           if (currentSession && currentSession.session_id === updated.session_id) setCurrentSession({ ...currentSession, name: updated.name })
         }} />}
-      {editingIssue && issue && <RenameIssueModal issue={issue} onClose={() => setEditingIssue(false)}
+      {editingIssue && issue && <RenameIssueModal issue={issue} onClose={() => closeMobileSheet(() => setEditingIssue(false))}
         onRenamed={(updated: any) => {
           setEditingIssue(false)
           setIssueState(updated)
