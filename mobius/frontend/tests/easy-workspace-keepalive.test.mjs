@@ -19,7 +19,7 @@ const browser = await chromium.launch()
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage()
 page.setDefaultTimeout(20000)
 
-const loginResp = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'admin', password: 'admin' } })
+const loginResp = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'yiteam-admin', password: 'yiteam-admin' } })
 const { token } = await loginResp.json()
 await page.goto(`${BASE}/welcome`)
 await page.evaluate(([t]) => {
@@ -50,45 +50,54 @@ try {
   if (!target) {
     record('代码对话保活 (跳过: 无带 bindPath 的项目+会话)', true)
   } else {
-    const pageUrl = `${BASE}/u/admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
+    const pageUrl = `${BASE}/u/yiteam-admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
     await page.goto(pageUrl)
     await page.waitForSelector('[data-tour="session-chat-header"]')
 
-    // 切到代码对话布局
-    await page.click('[data-tour="top-layout-toggle"]')
-    await page.waitForSelector('.mobius-workspace-toggle ~ div, [aria-haspopup="menu"] ~ div', { state: 'attached' }).catch(() => {})
-    // 菜单里点 "VSCode 编辑" (editor-chat)
-    const editorBtn = page.locator('button:has-text("VSCode 编辑")').first()
+    // 切到「原生文件编辑器」布局 (会话 + 右侧文件编辑栏; 旧的 VSCode 三栏布局已收敛)
+    const layoutBtn = page.locator('button[title*="布局"], button[aria-label*="布局"]').first()
+    await layoutBtn.waitFor({ state: 'visible', timeout: 10000 })
+    await layoutBtn.click()
+    const editorBtn = page.locator('button:has-text("原生文件编辑器")').first()
     await editorBtn.waitFor({ state: 'visible' })
     await editorBtn.click()
-    // 等编辑器 pane 挂载 (iframe 或 code 对话容器)
-    await page.waitForTimeout(3000)
-    const iframeCount = await page.locator('iframe').count()
-    record('切到代码对话布局成功', true, `iframe×${iframeCount}`)
+    await page.waitForTimeout(2500)
+    record('切到文件编辑器布局成功', true)
     const urlBefore = page.url()
 
-    // 打开外观菜单 → 点里面的简易模式开关 (合并前是独立切换按钮, 合并后并入菜单)
+    // 打开外观菜单 → 点简易模式开关: 导航到 easy_mode 携带会话
     await page.click('button[aria-label*="主题"], button[aria-label*="设置"], button[aria-label="外观与界面设置"], [data-testid="theme-menu-button"]', { timeout: 5000 })
     await page.locator('[data-testid="easy-mode-switch"]').click()
-    await page.waitForTimeout(1200)
-    // 代码对话模式下 ChatArea 走 stacked; 极简密度的 easy-session-context 不出现是预期,
-    // 核心断言是 URL 与 iframe 都不变.
-    assert.equal(page.url(), urlBefore, 'URL 不应变')
-    record('原地切极简 → URL 不变 (代码对话模式)', true, page.url().replace(BASE, ''))
-    const iframeAfterEasy = await page.locator('iframe').count()
-    assert.ok(iframeAfterEasy >= iframeCount, 'iframe 不应减少')
-    record('编辑器 iframe 保活 (数量不减)', true, `${iframeCount} → ${iframeAfterEasy}`)
+    await page.waitForTimeout(1500)
+    const urlEasy = page.url()
+    assert.ok(
+      urlEasy.includes('/easy_mode') && urlEasy.includes(`session=${target.session}`),
+      `文件编辑器布局下切极简仍应携带会话进 easy_mode, 实际: ${urlEasy}`,
+    )
+    record('文件编辑器布局切极简 → easy_mode 携带会话', true, urlEasy.replace(BASE, ''))
 
-    // 切回专业: 简易态保留完整顶栏，直接用外观菜单原地切回。
+    // 极简页打开右侧文件编辑栏, 验证能加载该项目的文件树 (工作区延续)
+    const filesToggle = page.locator('button[aria-label="展开文件编辑栏"]')
+    if (await filesToggle.count()) {
+      await filesToggle.first().click()
+      await page.waitForTimeout(2500)
+      const treeText = await page.evaluate(() => document.querySelector('[data-testid="easy-files-sidebar"]')?.innerText || '')
+      assert.ok(treeText.length > 10, `文件树应加载项目文件, 实际: ${treeText.slice(0, 50)}`)
+      record('极简文件编辑栏加载项目文件树', true, treeText.split('\n')[0]?.slice(0, 24))
+    } else {
+      record('极简文件编辑栏 (跳过: 当前项目无 bindPath)', true)
+    }
+
+    // 切回专业: 外观菜单切回, 回原 Issue 页并携带会话
     await page.click('[data-tour="top-theme-toggle"] > button')
     await page.locator('[data-testid="easy-mode-switch"]').click()
     await page.waitForSelector('[data-tour="session-chat-header"]')
     await page.waitForTimeout(2000)
-    assert.equal(page.url(), urlBefore)
-    record('切回专业 → URL 不变', true)
-    const iframeFinal = await page.locator('iframe').count()
-    assert.ok(iframeFinal >= iframeCount)
-    record('编辑器 iframe 仍保活', true, `${iframeFinal} 个`)
+    assert.ok(
+      page.url().includes(`/i/${target.issue}`) && page.url().includes(`session=${target.session}`),
+      `切回应回原 Issue 携带会话, 实际: ${page.url()}`,
+    )
+    record('切回专业 → 回原 Issue 页并携带会话', true, page.url().replace(BASE, ''))
   }
 } catch (err) {
   record('执行中断', false, String(err).slice(0, 300))

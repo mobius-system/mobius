@@ -1,14 +1,14 @@
 /**
- * 会话内极简/专业原地切换端到端验证.
+ * 极简/专业切换的会话状态延续端到端验证.
  *
- * 核心断言: 在 Issue 会话页内切换简易模式开关时 —
- *   1. URL 完全不变 (不导航)
- *   2. ChatArea 不卸载重挂 (输入草稿保留 = 组件状态未丢)
- *   3. 呈现切换为极简 (easy-session-context 出现) / 切回专业 (session-chat-header 出现)
- *   4. localStorage 的全局 layout_mode 不被改动 (会话内只动 session-density)
- *   5. 刷新后密度保持
+ * 契约更新 (2026-11-04): 开关不再原地切换, 而是 setLayoutMode + 携带当前会话
+ * 导航到对方页面 (标准 ↔ /u/:user/easy_mode?session=). 因此验证点变为 —
+ *   1. 切简易: URL = easy_mode 且带 session; layout_mode 写为 easy_mode
+ *   2. 输入草稿跨页面保留 (per-session input-drafts, 换页不丢)
+ *   3. 刷新后保持简易
+ *   4. 切回专业: 回到原 Issue 页且仍选中会话; layout_mode 写回 normal_mode; 草稿仍在
  *
- * 运行: node /tmp/in-session-e2e.mjs
+ * 运行: node tests/easy-in-session-density.test.mjs
  */
 import assert from 'node:assert/strict'
 import { chromium } from '/app/mobius/frontend/node_modules/playwright/index.mjs'
@@ -26,7 +26,7 @@ const page = await context.newPage()
 page.setDefaultTimeout(20000)
 
 const loginResp = await page.request.post(`${BASE}/api/auth/login`, {
-  data: { username: 'admin', password: 'admin' },
+  data: { username: 'yiteam-admin', password: 'yiteam-admin' },
 })
 assert.equal(loginResp.status(), 200)
 const { token } = await loginResp.json()
@@ -59,7 +59,7 @@ try {
   }
   assert.ok(target, '需要一个有会话的 Issue 用于测试')
 
-  const pageUrl = `${BASE}/u/admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
+  const pageUrl = `${BASE}/u/yiteam-admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
   await page.goto(pageUrl)
   // 等专业模式会话头出现 (currentSession 已就绪)
   await page.waitForSelector('[data-tour="session-chat-header"]')
@@ -75,29 +75,28 @@ try {
   await sw.waitFor({ state: 'visible' })
   record('会话页外观菜单内可见简易模式开关', true)
 
-  // --- 切到极简 ---
+  // --- 切到极简: 导航到 easy_mode 并携带会话 ---
   await sw.click()
   await page.waitForSelector('[data-testid="easy-session-context"]', { state: 'attached' })
   const urlAfterOn = page.url()
-  assert.ok(urlAfterOn.includes(`/i/${target.issue}`) && urlAfterOn.includes(`session=${target.session}`), 'URL 不应变化')
-  record('切换极简 → URL 保持原会话页不变', true, urlAfterOn.replace(BASE, ''))
-  const headerGone = (await page.locator('[data-tour="session-chat-header"]').count()) === 0
-  record('专业会话头隐藏, 极简上下文栏出现', headerGone)
+  assert.ok(
+    urlAfterOn.includes('/easy_mode') && urlAfterOn.includes(`session=${target.session}`),
+    `应导航到 easy_mode 并携带会话, 实际: ${urlAfterOn}`,
+  )
+  record('切换极简 → 进入 easy_mode 并携带会话', true, urlAfterOn.replace(BASE, ''))
 
+  // 草稿走 per-session input-drafts, 跨页面导航后应回填
+  await page.waitForTimeout(600)
   const draftKept = await page.evaluate(() => {
-    const ta = document.querySelector('.mobius-chat-input textarea')
+    const ta = document.querySelector('.easy-session-chat-input textarea, .mobius-chat-input textarea')
     return ta ? ta.value : null
   })
-  assert.equal(draftKept, 'DRAFT-KEEP-123', '输入草稿应保留 (组件未重挂)')
-  record('输入草稿保留 → ChatArea 未卸载重挂', true)
+  assert.equal(draftKept, 'DRAFT-KEEP-123', '输入草稿应跨页面保留')
+  record('输入草稿跨页面保留 (per-session input-drafts)', true)
 
   const layoutModeAfter = await page.evaluate(() => window.localStorage.getItem('layout_mode'))
-  assert.equal(layoutModeAfter, 'normal_mode', '全局 layout_mode 不应被改动')
-  record('全局 layout_mode 保持 normal_mode (仅切呈现密度)', true)
-
-  const density = await page.evaluate(() => window.localStorage.getItem('mobius:ui:session-density'))
-  assert.equal(density, 'easy')
-  record('session-density 已写入 easy', true)
+  assert.equal(layoutModeAfter, 'easy_mode', '全局 layout_mode 应写入 easy_mode')
+  record('全局 layout_mode 写为 easy_mode', true)
 
   // --- 刷新后保持极简 ---
   await page.reload()
@@ -109,11 +108,17 @@ try {
   await page.locator('[data-testid="easy-mode-switch"]').click()
   await page.waitForSelector('[data-tour="session-chat-header"]', { state: 'attached' })
   const urlAfterOff = page.url()
-  assert.ok(urlAfterOff.includes(`/i/${target.issue}`) && urlAfterOff.includes(`session=${target.session}`))
-  record('切回专业 → URL 仍保持原会话页不变', true, urlAfterOff.replace(BASE, ''))
-  const densityAfter = await page.evaluate(() => window.localStorage.getItem('mobius:ui:session-density'))
-  assert.equal(densityAfter, 'professional')
-  record('session-density 更新为 professional', true)
+  assert.ok(
+    urlAfterOff.includes(`/i/${target.issue}`) && urlAfterOff.includes(`session=${target.session}`),
+    `切回应回到原 Issue 页并携带会话, 实际: ${urlAfterOff}`,
+  )
+  record('切回专业 → 回原 Issue 页并携带会话', true, urlAfterOff.replace(BASE, ''))
+  const layoutModeOff = await page.evaluate(() => window.localStorage.getItem('layout_mode'))
+  assert.equal(layoutModeOff, 'normal_mode', '切回后 layout_mode 应写回 normal_mode')
+  record('全局 layout_mode 写回 normal_mode', true)
+  const draftBack = await page.evaluate(() => document.querySelector('.mobius-chat-input textarea')?.value || '')
+  assert.equal(draftBack, 'DRAFT-KEEP-123', '切回后草稿仍在')
+  record('切回专业后草稿仍在', true)
 
   // --- 代码对话工作区不被破坏: 切到编辑器布局后再原地切密度, 编辑器应保活 ---
   // (编辑器布局只在有 bindPath 的项目可用; 若不可用则跳过)

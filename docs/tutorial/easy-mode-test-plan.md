@@ -17,7 +17,7 @@ node tests/easy-welcome-capabilities.test.mjs   # 欢迎页五项能力清单
 node tests/easy-runtime-device.test.mjs         # 运行设备切换 + 文件树跟随
 node tests/easy-devices-panel.test.mjs          # 跨设备面板 CRUD
 node tests/easy-mode-switching.test.mjs         # 模式切换
-node tests/easy-route-state.test.mjs            # URL/路由状态
+npx tsx tests/easy-route-state.test.mjs         # URL/路由状态 (导入 .ts 服务, 需 tsx)
 node tests/easy-toggle-entry.test.mjs           # 模式入口
 node tests/easy-workspace-keepalive.test.mjs    # 工作区保活
 node tests/easy-in-session-density.test.mjs     # 会话内密度
@@ -171,3 +171,4 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | 日期 | 内容 |
 |---|---|
 | 2026-11-04 | 初版：汇总欢迎页/执行页/跨设备/移动端/桌面/权限六大区，含 8 个自动化测试入口与 70+ 手工用例 |
+| 2026-11-04 | 审计并修复 5 个过时浏览器测试：登录凭据改 yiteam-admin；「切换=原地不变 URL」契约更新为「导航并携带会话」；顶栏新建/搜索/可视化在简易态按设计收起；VSCode 三栏布局收敛为文件编辑栏 |

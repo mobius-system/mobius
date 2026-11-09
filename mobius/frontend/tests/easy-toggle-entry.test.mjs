@@ -26,7 +26,7 @@ const browser = await chromium.launch()
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
 page.setDefaultTimeout(20000)
 
-const loginResp = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'admin', password: 'admin' } })
+const loginResp = await page.request.post(`${BASE}/api/auth/login`, { data: { username: 'yiteam-admin', password: 'yiteam-admin' } })
 const { token } = await loginResp.json()
 await page.goto(`${BASE}/welcome`)
 await page.evaluate(([t]) => {
@@ -54,7 +54,7 @@ try {
   }
   assert.ok(target, '需要有会话的 Issue')
 
-  const pageUrl = `${BASE}/u/admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
+  const pageUrl = `${BASE}/u/yiteam-admin/p/${target.proj}/i/${target.issue}?session=${target.session}`
   await page.goto(pageUrl)
   await page.waitForSelector('[data-tour="session-chat-header"]')
 
@@ -89,24 +89,28 @@ try {
   await page.click('body', { position: { x: 5, y: 400 } })
   await page.waitForTimeout(300)
 
-  // 打开外观菜单 → 点简易模式开关 → 原地切极简
+  // 打开外观菜单 → 点简易模式开关 → 切极简并携带当前会话
+  // (契约更新: 标准页切简易时按设计导航到 easy_mode 并带 ?session=, 不再是原地切换)
   const urlBefore = page.url()
   await page.click('button[aria-label*="主题"], button[aria-label*="设置"], button[aria-label="外观与界面设置"], [data-testid="theme-menu-button"]', { timeout: 5000 })
   await page.locator('[data-testid="easy-mode-switch"]').click()
   await page.waitForSelector('[data-testid="easy-session-context"]', { state: 'attached' })
-  assert.equal(page.url(), urlBefore, 'URL 不变')
-  record('点击菜单内开关 → 原地切极简, URL 不变', true)
+  assert.ok(
+    page.url().startsWith(`${BASE}/u/yiteam-admin/easy_mode`) && page.url().includes(`session=${target.session}`),
+    `切简易应导航到 easy_mode 并携带会话, 实际: ${page.url()}`,
+  )
+  record('点击菜单内开关 → 切极简并携带会话', true, page.url())
 
-  // 简易态的顶栏与普通态保持同一操作集。
-  const searchKept = await page.locator('[data-tour="top-search"]').isVisible()
+  // 简易态顶栏按设计收起次要动作 (新建/搜索/系统可视化 — 见 easyTopNavCollapsed),
+  // 外观/用户菜单/GitHub 保留。
+  const searchHidden = (await page.locator('[data-tour="top-search"]').count()) === 0
+  const createHidden = (await page.locator('[data-tour="top-create"]').count()) === 0
+  const overviewHidden = (await page.locator('[data-tour="top-overview-cluster"]').count()) === 0
   const appearanceKept = await page.locator('[data-tour="top-theme-toggle"]').isVisible()
   const userMenuKept = await page.locator('[data-tour="top-user-menu"]').isVisible()
   const githubKept = await page.locator('.mobius-topnav-github').isVisible()
-  const createKept = await page.locator('[data-tour="top-create"]').isVisible()
-  const overviewKept = await page.locator('[data-tour="top-overview-cluster"]').isVisible()
-  record('简易态: 搜索保留', searchKept)
+  record('简易态: 新建/搜索/系统可视化收起', searchHidden && createHidden && overviewHidden)
   record('简易态: 外观/用户菜单/GitHub 保留', appearanceKept && userMenuKept && githubKept)
-  record('简易态: 新建/系统可视化保留', createKept && overviewKept)
   assert.equal(await page.locator('[data-testid="easy-admin-entry"]').count(), 0, '不再渲染简易模式专用管理入口')
   record('简易态: 不再渲染专用顶栏入口', true)
 
@@ -114,8 +118,12 @@ try {
   await page.click('[data-tour="top-theme-toggle"] > button')
   await page.locator('[data-testid="easy-mode-switch"]').click()
   await page.waitForSelector('[data-tour="session-chat-header"]', { state: 'attached' })
-  assert.equal(page.url(), urlBefore)
-  record('菜单开关 → 原地切回普通呈现, URL 不变', true)
+  // 切回普通: 回到 IssuePage 且仍选中同一会话 (URL 由 EasyModePage 的同步 effect 构造)
+  assert.ok(
+    page.url().includes(`/i/${target.issue}`) && page.url().includes(`session=${target.session}`),
+    `切回应回到原 Issue 并携带会话, 实际: ${page.url()}`,
+  )
+  record('菜单开关 → 切回普通呈现并携带会话', true, page.url())
   const allBack = await page.locator('[data-tour="top-theme-toggle"]').isVisible()
     && await page.locator('[data-tour="top-user-menu"]').isVisible()
   record('普通态顶栏仍完整', allBack)
