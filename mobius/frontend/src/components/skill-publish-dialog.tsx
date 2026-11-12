@@ -75,7 +75,7 @@ export function SkillPublishDialog({
   const [name, setName] = useState(String(skill?.name || ''))
   const [slug, setSlug] = useState(String(defaultSlug))
   const [version, setVersion] = useState(String(market?.version || '1.0.0'))
-  const [license, setLicense] = useState(String(market?.license || ''))
+  const [license, setLicense] = useState(String(market?.license || 'MIT'))
   const [summary, setSummary] = useState(String(skill?.description || ''))
   const [categories, setCategories] = useState<string[]>(() => {
     const existing = Array.isArray(market?.categories)

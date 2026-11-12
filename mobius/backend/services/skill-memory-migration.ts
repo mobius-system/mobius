@@ -192,6 +192,8 @@ function shapeInventorySkill(sk: any, user: any, project?: any): any {
     owner_id: sk.owner_id,
     name: sk.name,
     description: sk.description || '',
+    // 技能市场来源/投稿状态, 管理中心列表显示来源徽标.
+    market: sk.market || null,
     body_length: (sk.body || '').length,
     created_by: sk.created_by,
     created_at: sk.created_at,

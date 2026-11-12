@@ -87,6 +87,7 @@ import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 import { closeMobileSheet } from '../services/mobile-sheet'
+import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
 
 type AdminTmuxContext = {
   session_id: string
@@ -5859,6 +5860,8 @@ type MigrationInventoryItem = {
   visibility?: string | null
   can_manage?: boolean
   project_id?: string | null
+  /** 技能市场来源/投稿状态 */
+  market?: any
 }
 
 type MigrationProjectScope = {
@@ -6254,6 +6257,19 @@ function MigrationManageTab() {
             <span className="truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>
               {item.name}
             </span>
+            {kind === 'skill' && (() => {
+              const badge = skillMarketBadge(item.market)
+              if (badge) {
+                return (
+                  <span
+                    className="rounded px-1 py-px text-[length:var(--fs-xs)]"
+                    style={MARKET_TONE_STYLE[badge.tone]}
+                    title={item.market?.suite?.path || item.market?.submission_error || undefined}
+                  >{badge.label}</span>
+                )
+              }
+              return <span className="rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+            })()}
             {!canManage && (
               <span
                 className="rounded px-1 py-px text-[length:var(--fs-xs)]"

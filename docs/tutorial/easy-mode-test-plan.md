@@ -169,7 +169,7 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK11 | 新建 Skill 弹窗 | 常规模式新建 Skill 弹窗内有「从技能市场导入」 |
 | MK12 | 欢迎页单入口 | 保留「记忆和技能 n/n」单按钮；弹窗内用 Tab 切换 Skill / Memory，不拆成两个按钮 |
 | MK13 | Skill 弹窗市场入口 | 欢迎页 Skill 弹窗右上角「技能市场」可打开市场 |
-| MK14 | 执行页双入口 | 会话输入区常驻 `Skill` / `Memory` 两个按钮，点击打开会话 Skill/Memory 弹窗 |
+| MK14 | 执行页单入口 | 会话输入区保留一个「记忆和技能」按钮，弹窗内用 Tab 切换 Skill / Memory |
 | MK15 | 导入后会话可用 | 导入的技能出现在欢迎页/会话 Skill 选择弹窗中，可勾选注入 |
 | MK16 | 移动端 | 市场详情为底部弹层，导入按钮与关闭动画沿用统一规范 |
 | MK17 | 套件成员 | 详情列出成员 path/slug/version；不可用成员标红并禁用安装 |
@@ -182,6 +182,8 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK24 | 发布 slug | 从市场导入的技能默认 slug 加 `-mobius` 后缀；冲突时提示换 slug，不显示 `[object Object]` |
 | MK25 | 会话来源徽标 | 会话 Skill 弹窗显示 `来自市场 vX` / `来自套件 · 名称` / `未发布` / 投稿状态 |
 | MK26 | 悬停复制 | 鼠标悬停用户消息不再把正文替换成时间；正文可选中复制，时间只放在 title 提示 |
+| MK27 | 发布默认值 | 许可证默认 `MIT`；manifest 自动补齐 1-16 分类与 1-32 capabilities |
+| MK28 | 管理中心来源 | 管理中心 Skill 列表同样显示 `来自市场 / 来自套件 / 未发布 / 投稿状态` |
 
 ---
 

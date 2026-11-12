@@ -212,6 +212,14 @@ export type SkillMarketBadge = {
   tone: 'green' | 'amber' | 'red' | 'purple' | 'muted'
 }
 
+export const MARKET_TONE_STYLE: Record<SkillMarketBadge['tone'], { color: string; background: string }> = {
+  green: { color: '#10b981', background: 'rgba(16,185,129,.12)' },
+  amber: { color: '#f59e0b', background: 'rgba(245,158,11,.12)' },
+  red: { color: '#ef4444', background: 'rgba(239,68,68,.12)' },
+  purple: { color: '#a855f7', background: 'rgba(168,85,247,.12)' },
+  muted: { color: 'var(--text-muted)', background: 'rgba(148,163,184,.12)' },
+}
+
 /**
  * 技能列表/会话 Skill 面板统一来源徽标:
  *   待审核 / 已发布 / 已驳回 / 提交失败

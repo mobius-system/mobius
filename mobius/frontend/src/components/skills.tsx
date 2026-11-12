@@ -2,19 +2,11 @@ import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { Copy, Eye, Lock, Store, Trash2, Upload } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
-import { skillMarketBadge, type SkillMarketBadge } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
 import { HelpHint } from './project-page/help-hint'
-const MARKET_TONE_STYLE: Record<SkillMarketBadge['tone'], { color: string; background: string }> = {
-  green: { color: '#10b981', background: 'rgba(16,185,129,.12)' },
-  amber: { color: '#f59e0b', background: 'rgba(245,158,11,.12)' },
-  red: { color: '#ef4444', background: 'rgba(239,68,68,.12)' },
-  purple: { color: '#a855f7', background: 'rgba(168,85,247,.12)' },
-  muted: { color: 'var(--text-muted)', background: 'rgba(148,163,184,.12)' },
-}
-
 // 市场面板按需加载: 技能管理在极简模式/用户中心/项目设置都会出现, 不能把市场整包带进首屏.
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 const SkillPublishDialog = lazy(() => import('./skill-publish-dialog').then(module => ({ default: module.SkillPublishDialog })))

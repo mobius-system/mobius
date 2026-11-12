@@ -123,6 +123,12 @@ export async function publishSkill(input: PublishInput) {
     .filter(Boolean)
     .slice(0, 16);
   if (categories.length === 0) categories.push('research');
+  // 市场要求 capabilities 必填 1-32 个; 导入技能沿用原能力, 本地技能至少用 slug 占位.
+  const capabilities = (Array.isArray(existingMeta.capabilities) ? existingMeta.capabilities : [])
+    .map((value: any) => String(value || '').trim())
+    .filter(Boolean)
+    .slice(0, 32);
+  if (capabilities.length === 0) capabilities.push(slug);
   const manifest = buildManifest({
     slug,
     name,
@@ -130,7 +136,7 @@ export async function publishSkill(input: PublishInput) {
     summary,
     license,
     categories,
-    capabilities: Array.isArray(existingMeta.capabilities) ? existingMeta.capabilities : [],
+    capabilities,
   });
 
   const workDir = makeWorkDir();
