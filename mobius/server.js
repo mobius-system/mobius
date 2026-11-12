@@ -88,6 +88,7 @@ const { router: sessionsRoutes, issueScoped: sessionsUnderIssue } = require('./b
 const { router: multiagentCommunicationRoutes } = require('./backend/routes/multiagent-communication');
 const { router: researchesRoutes, projectScoped: researchesUnderProject, researchScoped: sessionsUnderResearch, blackboardRouter, graphRouter } = require('./backend/routes/researches');
 const { router: skillsRoutes, projectScoped: skillsUnderProject } = require('./backend/routes/skills');
+const { router: skillMarketRoutes } = require('./backend/routes/skill-market');
 const { router: memoriesRoutes, projectScoped: memoriesUnderProject } = require('./backend/routes/memories');
 const searchRoutes = require('./backend/routes/search');
 const filesRoutes = require('./backend/routes/files');
@@ -144,6 +145,7 @@ app.use('/api/session-jobs', require('./backend/routes/session-jobs').router);
 app.use('/api/internal/session-reminders', require('./backend/routes/session-reminders').router);
 app.use('/api/search', searchRoutes);
 app.use('/api/skills', skillsRoutes);
+app.use('/api/skill-market', skillMarketRoutes);
 app.use('/api/memories', memoryJsonParser, memoriesRoutes);
 app.use('/api/admin/designer-eye', designerEyeRoutes);
 app.use('/api/admin', adminRoutes);

@@ -76,6 +76,8 @@ const RenameSessionModal = lazyWithRetry(() => import('../components/modals').th
 const GlobalCreateRoot = lazyWithRetry(() => import('../components/global-create').then(module => ({ default: module.GlobalCreateRoot })))
 const MemoriesManager = lazyWithRetry(() => import('../components/memories').then(module => ({ default: module.MemoriesManager })))
 const SkillsManager = lazyWithRetry(() => import('../components/skills').then(module => ({ default: module.SkillsManager })))
+const SkillMarketPanel = lazyWithRetry(() => import('../components/skill-market-panel').then(module => ({ default: module.SkillMarketPanel })))
+const SkillMarketModal = lazyWithRetry(() => import('../components/skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 // 侧栏搜索按钮与常规模式顶栏同一个弹窗, 按需下载, 不占简易模式首屏体积
 // The sidebar search button reuses the regular-mode top-bar dialog, loaded on demand
 const SearchModal = lazyWithRetry(() => import('../components/search-modal').then(module => ({ default: module.SearchModal })))
@@ -263,8 +265,14 @@ export default function EasyModePage() {
   const [projectSuccessToast, setProjectSuccessToast] = useState<{ name: string } | null>(null)
   const [collapsedSessionGroups, setCollapsedSessionGroups] = useState<Set<string>>(() => new Set())
   const [searchOpen, setSearchOpen] = useState(false)
+  // 欢迎页打开市场时用弹窗, 不切走面板 —— 切走会卸载欢迎页并丢掉正在写的提示词.
+  const [marketModalOpen, setMarketModalOpen] = useState(false)
+  // 导入技能后重挂配置条, 让它重新拉取 Skill/Memory 列表 (配置条内部按挂载拉一次).
+  const [skillRefreshKey, setSkillRefreshKey] = useState(0)
   const [sessionListMode, setSessionListMode] = useState<SessionListMode>(readListMode)
-  const [contextTab, setContextTab] = useState<'skills' | 'memories'>('skills')
+  const [contextTab, setContextTab] = useState<'skills' | 'memories' | 'market'>(() => (
+    search.get('tab') === 'market' ? 'market' : search.get('tab') === 'memories' ? 'memories' : 'skills'
+  ))
   const projectFilterButtonRef = useRef<HTMLButtonElement | null>(null)
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null)
   const messageSentRefreshTimerRef = useRef<number | null>(null)
@@ -873,7 +881,17 @@ export default function EasyModePage() {
     const next = new URLSearchParams(search)
     if (panel === 'sessions') next.delete('panel')
     else next.set('panel', panel)
+    if (panel !== 'context') next.delete('tab')
     setSearch(next)
+  }
+
+  const selectContextTab = (tab: 'skills' | 'memories' | 'market') => {
+    setContextTab(tab)
+    const next = new URLSearchParams(search)
+    next.set('panel', 'context')
+    if (tab === 'skills') next.delete('tab')
+    else next.set('tab', tab)
+    setSearch(next, { replace: true })
   }
 
   const toggleListMode = () => {
@@ -1105,10 +1123,18 @@ export default function EasyModePage() {
         ) : activePanel === 'context' ? (
           <main className="easy-content easy-content--context" data-testid="easy-context-panel">
             <div className="easy-content-header"><BrainCircuit className="h-5 w-5" /><div><h1>记忆与技能</h1><p>管理新会话默认可用的个人上下文</p></div></div>
-            <div className="easy-context-tabs"><button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => setContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button><button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => setContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button></div>
+            <div className="easy-context-tabs">
+              <button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => selectContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button>
+              <button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => selectContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button>
+              <button type="button" className={contextTab === 'market' ? 'is-active' : ''} onClick={() => selectContextTab('market')} data-testid="easy-context-market-tab"><Boxes className="h-3.5 w-3.5" />技能市场</button>
+            </div>
             <div className="easy-context-body">
               <Suspense fallback={<Loading text="正在加载..." />}>
-                {contextTab === 'skills' ? <SkillsManager scope="user" /> : <MemoriesManager scope="user" />}
+                {contextTab === 'skills'
+                  ? <SkillsManager scope="user" onOpenMarket={() => selectContextTab('market')} />
+                  : contextTab === 'memories'
+                    ? <MemoriesManager scope="user" />
+                    : <SkillMarketPanel />}
               </Suspense>
             </div>
           </main>
@@ -1182,6 +1208,7 @@ export default function EasyModePage() {
                   onToggleWelcomeVoice={welcomeVoice.toggleVoiceRecording}
                   toolbar={
                     <EasySessionConfigBar
+                      key={skillRefreshKey}
                       selection={welcomeSelection}
                       onChange={next => {
                         const restored = !next.createProject && welcomeSelection.createProject
@@ -1192,6 +1219,7 @@ export default function EasyModePage() {
                       projects={projects}
                       dark={theme !== 'light'}
                       onCreateProject={() => setCreateKind('project')}
+                      onOpenMarket={() => setMarketModalOpen(true)}
                     />
                   }
                 />
@@ -1288,6 +1316,11 @@ export default function EasyModePage() {
       {searchOpen && (
         <Suspense fallback={null}>
           <SearchModal onClose={() => setSearchOpen(false)} onNavigate={navigate} projectId={effectiveProject || null} />
+        </Suspense>
+      )}
+      {marketModalOpen && (
+        <Suspense fallback={null}>
+          <SkillMarketModal onClose={() => { setMarketModalOpen(false); setSkillRefreshKey(key => key + 1) }} />
         </Suspense>
       )}
       {deletingSession && (

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
+import { ArrowUp, Brain, ChevronDown, Clock, Mic, Paperclip, Plus, Puzzle, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
 import { SessionModelDropdown } from './quick-create-session'
 import { useSessionModelOptions, promptBackendKeyForOption, PROMPT_BACKEND_LABEL } from './session-model-picker'
 import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-menu'
@@ -413,7 +413,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
         <div className="easy-session-input-left flex min-w-0 items-center gap-3">
           {/* 欢迎页: 配置条 (项目下拉 = 设备中枢选择, + SkillMemoryPicker) */}
           {props.toolbar && props.mode === 'create_session_mode' && (
-            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden easy-session-config-bar">{props.toolbar}</div>
+            <div className="flex min-w-0 items-center gap-1 overflow-hidden easy-session-config-bar sm:gap-1.5">{props.toolbar}</div>
           )}
           {/* 会话内: 工具菜单按钮 (Plus 简化) - 用户参考图用 + 替代 Wrench, 后续在 EasyModePage 顶栏的会话工具展开完整 6 类 */}
           {/* 会话内: 工具菜单按钮 (Wrench) - 弹出 6 类小工具 (切换会话/项目/语言 + 注入 Skill/Memory/Git) */}
@@ -443,6 +443,38 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               hasSession={!!follow.sessionId}
               hasProject={!!follow.currentProjectId}
             />
+          )}
+          {/* 会话内把 Skill / Memory 两个入口常驻在输入区: 不再只藏在工具菜单二级里.
+              点击复用现有的「当前会话 Skill / Memory」弹窗; 工具菜单里的同名项保留为别名. */}
+          {follow && follow.onInjectSkill && (
+            <button
+              type="button"
+              onClick={follow.onInjectSkill}
+              disabled={!follow.sessionId}
+              data-testid="easy-session-skill-entry"
+              title="Skill（查看/注入当前会话）"
+              aria-label="Skill"
+              className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40"
+              style={{ color: '#60a5fa' }}
+            >
+              <Puzzle className="h-4 w-4" strokeWidth={1.9} />
+              <span className="hidden sm:inline">Skill</span>
+            </button>
+          )}
+          {follow && follow.onInjectMemory && (
+            <button
+              type="button"
+              onClick={follow.onInjectMemory}
+              disabled={!follow.sessionId}
+              data-testid="easy-session-memory-entry"
+              title="Memory（查看/注入当前会话）"
+              aria-label="Memory"
+              className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40"
+              style={{ color: '#a855f7' }}
+            >
+              <Brain className="h-4 w-4" strokeWidth={1.9} />
+              <span className="hidden sm:inline">Memory</span>
+            </button>
           )}
         </div>
         {/* 右侧: 模型切换 | 附件上传 (Paperclip) | 语音 | 加急 | 发送/终止 (合并, 蓝色圆形 Codex 风格)

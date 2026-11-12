@@ -4,7 +4,7 @@ import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
-import { SkillMarketLink } from './skill-market-link'
+const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 import { ButtonVisibilitySwitchList, type VisibilityOption, UnifiedButton, useUnifiedButtonGroup } from './unified-button-group'
 
 const TimeConsumePanel = lazy(() => import('./time-consume-panel'))
@@ -390,6 +390,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
   const [ghHint, setGhHint] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [marketOpen, setMarketOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const reset = () => { setName(''); setBody(''); setGhName(''); setGhHint(''); setErr('') }
@@ -458,6 +459,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
   }
 
   return (
+    <>
     <div className="space-y-1.5 rounded-lg border p-2" style={{ borderColor: 'var(--border-color-strong)', background: 'rgba(255,255,255,0.02)' }}>
       <div className="flex flex-wrap items-center gap-1">
         {isSkill ? (
@@ -468,7 +470,11 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
         ) : (
           <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>写一条 Memory 或上传文件</span>
         )}
-        {isSkill && <SkillMarketLink className="ml-auto" />}
+        {isSkill && (
+          <button type="button" onClick={() => setMarketOpen(true)} className="ml-auto text-[length:var(--fs-xs)] text-emerald-400 hover:underline" data-testid="session-skill-market-import">
+            从技能市场导入
+          </button>
+        )}
         <button type="button" onClick={() => { reset(); setOpen(false) }} className={`${isSkill ? '' : 'ml-auto'} text-[length:var(--fs-xs)] hover:underline`} style={{ color: 'var(--text-muted)' }}>收起</button>
       </div>
 
@@ -556,6 +562,12 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
           : '作为用户级添加 (对你所有任务可用). 添加后在下方列表点「追加」即可注入当前会话, 对后续对话生效.'}
       </div>
     </div>
+    {marketOpen && (
+      <Suspense fallback={null}>
+        <SkillMarketModal onClose={() => { setMarketOpen(false); onAdded() }} />
+      </Suspense>
+    )}
+    </>
   )
 }
 

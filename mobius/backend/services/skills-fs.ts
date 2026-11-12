@@ -120,6 +120,7 @@ function shapeUser(sk: any, userId: any): any {
     created_by: userId,
     created_at: sk.created_at,
     updated_at: sk.updated_at,
+    market: readMarketMeta(path.join(userDefaultDir(userId), sk.dirName)),
   };
 }
 function shapeProject(sk: any, userId: any, projectId: any): any {
@@ -134,6 +135,7 @@ function shapeProject(sk: any, userId: any, projectId: any): any {
     created_by: userId,
     created_at: sk.created_at,
     updated_at: sk.updated_at,
+    market: readMarketMeta(path.join(userProjectDir(userId, projectId), sk.dirName)),
   };
 }
 function shapeBuiltin(sk: any): any {
@@ -898,6 +900,138 @@ async function install({ userId, projectId, skillName }: any): Promise<any> {
   return { ok: true, skill: shaped, stdout: result.stdout };
 }
 
+// =====================================================================
+// 技能市场 (MedBuddy) 接入: 本地来源旁路文件与导入.
+// 只新增出入口, 不改 SKILL.md 存储/编辑方式; .mobius-market.json 不被 loader 读取.
+// =====================================================================
+const MARKET_META_FILE = '.mobius-market.json';
+
+function readMarketMeta(dir: string): any | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, MARKET_META_FILE), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function marketDirName(value: any, fallback: string): string {
+  const cleaned = String(value || '')
+    .trim()
+    .replace(/[^\w一-鿿.-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return (cleaned || fallback || 'market-skill').slice(0, 80);
+}
+
+/**
+ * 把市场解包后的技能目录安装到用户级/项目级.
+ * 冲突策略:
+ *   skip      默认, 已存在同名 → 返回 code=exists
+ *   overwrite 仅覆盖同一市场来源 (sidecar provider/slug 相同), 不覆盖手写技能
+ *   rename    自动追加 -2, -3 …
+ */
+function installFromMarket({
+  userId, scope = 'user', projectId, sourceDir, desiredDirName, conflict = 'skip', meta = {},
+}: any): any {
+  if (!userId) return { ok: false, error: '缺少用户' };
+  if (!sourceDir || !fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
+    return { ok: false, error: '技能包缺少 SKILL.md' };
+  }
+  if (scope === 'project' && !projectId) return { ok: false, error: '缺少项目 id' };
+  const parent = scope === 'project' ? userProjectDir(userId, projectId) : userDefaultDir(userId);
+  ensureDir(parent);
+
+  let dirName = marketDirName(desiredDirName || meta?.slug || meta?.name, 'market-skill');
+  let destDir = path.join(parent, dirName);
+  if (fs.existsSync(destDir)) {
+    const existingMeta = readMarketMeta(destDir);
+    const sameSource = existingMeta?.provider === 'medbuddy'
+      && !!meta?.slug
+      && existingMeta?.slug === meta.slug;
+    if (conflict === 'overwrite' && sameSource) {
+      fs.rmSync(destDir, { recursive: true, force: true });
+    } else if (conflict === 'rename') {
+      let index = 2;
+      while (fs.existsSync(path.join(parent, `${dirName}-${index}`)) && index < 1000) index += 1;
+      dirName = `${dirName}-${index}`;
+      destDir = path.join(parent, dirName);
+    } else {
+      return { ok: false, code: 'exists', error: '同名技能已存在' };
+    }
+  }
+
+  try {
+    fs.cpSync(sourceDir, destDir, { recursive: true, force: true, dereference: false });
+    fs.writeFileSync(
+      path.join(destDir, MARKET_META_FILE),
+      `${JSON.stringify(meta, null, 2)}\n`,
+      'utf8',
+    );
+  } catch (error: any) {
+    try { fs.rmSync(destDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    return { ok: false, error: `安装失败: ${error?.message || error}` };
+  }
+
+  const skill = readSkillFromDir(destDir);
+  if (!skill) {
+    try { fs.rmSync(destDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    return { ok: false, error: 'SKILL.md 解析失败' };
+  }
+  return {
+    ok: true,
+    dirName,
+    market: readMarketMeta(destDir),
+    skill: scope === 'project'
+      ? shapeProject(skill, userId, projectId)
+      : shapeUser(skill, userId),
+  };
+}
+
+/** 用户级技能的市场来源映射: skillId → sidecar. */
+function listMarketMetaForUser(userId: any): any[] {
+  return listSkillDirs(userDefaultDir(userId))
+    .map(dir => {
+      const meta = readMarketMeta(dir);
+      if (!meta) return null;
+      const skill = readSkillFromDir(dir);
+      return {
+        id: encodeUserId(userId, path.basename(dir)),
+        dirName: path.basename(dir),
+        name: skill?.name || path.basename(dir),
+        market: meta,
+      };
+    })
+    .filter(Boolean);
+}
+
+/** 更新市场来源旁路文件 (导入记录 / 投稿幂等键 / 审核状态). */
+function updateMarketMeta(id: any, patch: any): any {
+  const dir = getSourceDir(id);
+  if (!dir || !fs.existsSync(dir)) return { ok: false, error: '技能目录不存在' };
+  const resolved = path.resolve(dir);
+  const rootResolved = path.resolve(ROOT) + path.sep;
+  if (!resolved.startsWith(rootResolved)) return { ok: false, error: '技能路径非法' };
+  const current = readMarketMeta(resolved) || {};
+  const next = { ...current, ...(patch || {}), updated_at: new Date().toISOString() };
+  try {
+    fs.writeFileSync(path.join(resolved, MARKET_META_FILE), `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  } catch (error: any) {
+    return { ok: false, error: `写入来源信息失败: ${error?.message || error}` };
+  }
+  return { ok: true, market: next };
+}
+
+/** 读取任意 skill 的源目录 (发布打包用); 越界/符号链接由调用方校验. */
+function readSkillBundle(id: any): any | null {
+  const sourceDir = getSourceDir(id);
+  if (!sourceDir) return null;
+  const resolved = path.resolve(sourceDir);
+  const rootResolved = path.resolve(ROOT) + path.sep;
+  if (!resolved.startsWith(rootResolved)) return null;
+  if (!fs.existsSync(resolved)) return null;
+  if (!fs.existsSync(path.join(resolved, 'SKILL.md'))) return null;
+  return { dir: resolved, meta: readMarketMeta(resolved) };
+}
+
 export {
   ROOT,
   BUILTIN_ROOT,
@@ -916,4 +1050,9 @@ export {
   parseSkillId,
   getSourceDir,
   moveSkill,
+  installFromMarket,
+  listMarketMetaForUser,
+  readSkillBundle,
+  readMarketMeta,
+  updateMarketMeta,
 };

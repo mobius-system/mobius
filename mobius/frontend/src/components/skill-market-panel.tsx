@@ -1,0 +1,498 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Loader2,
+  Package,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Store,
+  X,
+} from 'lucide-react'
+import { closeMobileSheet } from '../services/mobile-sheet'
+import {
+  formatMarketBytes,
+  getSkillMarketArtifact,
+  getSkillMarketConfig,
+  importSkillMarketArtifact,
+  listInstalledMarketSkills,
+  listSkillMarketItems,
+  type ImportConflict,
+  type InstalledMarketSkill,
+  type MarketArtifact,
+  type MarketConfig,
+  type MarketKind,
+} from '../services/skill-market'
+
+const PAGE_SIZE = 20
+const SEARCH_DEBOUNCE_MS = 300
+
+function artifactKey(item: MarketArtifact) {
+  return `${item.kind}:${item.slug}:${item.version}`
+}
+
+function PublisherLabel({ item }: { item: MarketArtifact }) {
+  return (
+    <span className="truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+      {item.publisher?.alias || '未知发布者'}
+    </span>
+  )
+}
+
+function StatusChip({ installed, revoked }: { installed?: InstalledMarketSkill; revoked?: boolean }) {
+  if (revoked) {
+    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(239,68,68,.12)', color: '#ef4444' }}>版本已撤销</span>
+  }
+  if (installed) {
+    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(16,185,129,.12)', color: '#10b981' }}>已导入 v{installed.market.version}</span>
+  }
+  return null
+}
+
+export function SkillMarketPanel() {
+  const [config, setConfig] = useState<MarketConfig | null>(null)
+  const [kind, setKind] = useState<MarketKind>('skill')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [items, setItems] = useState<MarketArtifact[]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [installed, setInstalled] = useState<Map<string, InstalledMarketSkill>>(new Map())
+  const [selected, setSelected] = useState<MarketArtifact | null>(null)
+  const [notice, setNotice] = useState('')
+  const requestIdRef = useRef(0)
+
+  const installedBySlug = useMemo(() => {
+    const map = new Map<string, InstalledMarketSkill>()
+    installed.forEach(item => map.set(item.market.slug, item))
+    return map
+  }, [installed])
+
+  const refreshInstalled = useCallback(() => {
+    listInstalledMarketSkills()
+      .then(result => {
+        const map = new Map<string, InstalledMarketSkill>()
+        for (const item of result.items || []) map.set(item.id, item)
+        setInstalled(map)
+      })
+      .catch(() => { /* 本地映射失败不阻塞市场浏览 */ })
+  }, [])
+
+  useEffect(() => {
+    getSkillMarketConfig()
+      .then(setConfig)
+      .catch(() => setConfig({
+        configured: false,
+        provider: 'medbuddy',
+        display_name: 'MedBuddy 技能市场',
+        api_base: '',
+        client_id: '',
+        market_url: 'https://medbuddy.me/',
+      }))
+    refreshInstalled()
+  }, [refreshInstalled])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  const loadFirstPage = useCallback(async (nextKind: MarketKind, nextQuery: string) => {
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
+    setLoading(true)
+    setError('')
+    try {
+      const page = await listSkillMarketItems({ kind: nextKind, q: nextQuery, limit: PAGE_SIZE })
+      if (requestIdRef.current !== requestId) return
+      setItems(page.items || [])
+      setCursor(page.next_cursor || null)
+    } catch (err: any) {
+      if (requestIdRef.current !== requestId) return
+      setItems([])
+      setCursor(null)
+      setError(err?.message || '技能市场加载失败')
+    } finally {
+      if (requestIdRef.current === requestId) setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!config?.configured) return
+    loadFirstPage(kind, debouncedQuery)
+  }, [kind, debouncedQuery, config?.configured, loadFirstPage])
+
+  const loadMore = async () => {
+    if (!cursor || loadingMore) return
+    setLoadingMore(true)
+    setError('')
+    try {
+      const page = await listSkillMarketItems({ kind, q: debouncedQuery, cursor, limit: PAGE_SIZE })
+      setItems(current => {
+        const seen = new Set(current.map(artifactKey))
+        return [...current, ...(page.items || []).filter(item => !seen.has(artifactKey(item)))]
+      })
+      setCursor(page.next_cursor || null)
+    } catch (err: any) {
+      setError(err?.message || '加载更多失败')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  if (!config) {
+    return (
+      <div data-testid="skill-market-panel" className="flex items-center justify-center gap-2 py-12 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+        <Loader2 className="h-4 w-4 animate-spin" /> 正在连接技能市场…
+      </div>
+    )
+  }
+
+  if (!config.configured) {
+    return (
+      <div data-testid="skill-market-panel" className="rounded-xl border p-6 text-center" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }}>
+        <Store className="mx-auto h-8 w-8" style={{ color: 'var(--text-muted)' }} />
+        <strong className="mt-3 block text-[length:var(--fs-lg)]" style={{ color: 'var(--text-primary)' }}>技能市场尚未接入</strong>
+        <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>请管理员在服务端配置 MedBuddy 技能市场应用密钥。</p>
+      </div>
+    )
+  }
+
+  return (
+    <div data-testid="skill-market-panel" className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex rounded-lg border p-0.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+          {([['skill', '技能'], ['suite', '套件']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => { setKind(value); setItems([]); setCursor(null) }}
+              className="rounded-md px-3 py-1 text-[length:var(--fs-sm)] transition-colors"
+              style={kind === value ? { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' } : { color: 'var(--text-muted)' }}
+              data-testid={`skill-market-kind-${value}`}
+            >{label}</button>
+          ))}
+        </div>
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+          <input
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder="搜索技能名称、摘要或标识"
+            aria-label="搜索技能市场"
+            data-testid="skill-market-search"
+            className="h-8 w-full rounded-lg border pl-8 pr-2 text-[length:var(--fs-sm)] focus:outline-none"
+            style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)' }}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => { refreshInstalled(); loadFirstPage(kind, debouncedQuery) }}
+          disabled={loading}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
+          style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+          title="刷新市场"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          刷新
+        </button>
+        {config && (
+          <button
+            type="button"
+            onClick={() => window.open(config.market_url, '_blank', 'noopener,noreferrer')}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+            style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+            title="在浏览器打开 MedBuddy 技能市场"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            市场主页
+          </button>
+        )}
+      </div>
+
+      {notice && (
+        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+          <CheckCircle2 className="h-4 w-4" /> {notice}
+        </div>
+      )}
+      {error && (
+        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+          <AlertCircle className="h-4 w-4 flex-shrink-0" /> {error}
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+            <Loader2 className="h-4 w-4 animate-spin" /> 正在加载技能市场…
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-12 text-center" style={{ color: 'var(--text-muted)' }}>
+            <Package className="h-8 w-8" />
+            <span className="text-[length:var(--fs-sm)]">{debouncedQuery ? '没有匹配的技能' : kind === 'suite' ? '暂无公开套件' : '暂无公开技能'}</span>
+          </div>
+        ) : items.map(item => {
+          const installedItem = installedBySlug.get(item.slug)
+          const upToDate = installedItem && installedItem.market.version === item.version
+          return (
+            <button
+              key={artifactKey(item)}
+              type="button"
+              onClick={() => setSelected(item)}
+              data-testid={`skill-market-card-${item.slug}`}
+              className="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+              style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }}
+            >
+              <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: kind === 'suite' ? 'rgba(168,85,247,.12)' : 'rgba(59,130,246,.12)', color: kind === 'suite' ? '#a855f7' : '#60a5fa' }}>
+                {kind === 'suite' ? <Package className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <strong className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{item.name}</strong>
+                  <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{item.version}</span>
+                  <StatusChip installed={installedItem} />
+                </span>
+                <span className="mt-1 block line-clamp-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{item.summary}</span>
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                  <PublisherLabel item={item} />
+                  <span>{item.license || '未声明许可'}</span>
+                  <span>{formatMarketBytes(item.sizeBytes)}</span>
+                  {upToDate && <span style={{ color: '#10b981' }}>已是最新</span>}
+                </span>
+              </span>
+              <ArrowUpRight className="mt-1 h-4 w-4 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+            </button>
+          )
+        })}
+        {cursor && !loading && (
+          <div className="flex justify-center py-2">
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
+              style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+              data-testid="skill-market-load-more"
+            >
+              {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              加载更多
+            </button>
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <SkillMarketDetailModal
+          artifact={selected}
+          installed={installedBySlug.get(selected.slug)}
+          onClose={() => setSelected(null)}
+          onImported={(name) => {
+            refreshInstalled()
+            setSelected(null)
+            setNotice(`已导入「${name}」到我的技能`)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function SkillMarketDetailModal({
+  artifact,
+  installed,
+  onClose,
+  onImported,
+}: {
+  artifact: MarketArtifact
+  installed?: InstalledMarketSkill
+  onClose: () => void
+  onImported: (name: string) => void
+}) {
+  const [detail, setDetail] = useState<MarketArtifact>(artifact)
+  const [conflict, setConflict] = useState<ImportConflict>('skip')
+  const [importing, setImporting] = useState(false)
+  const [error, setError] = useState('')
+  const [installing, setInstalling] = useState(false)
+
+  useEffect(() => {
+    setDetail(artifact)
+    if (artifact.kind === 'suite') {
+      getSkillMarketArtifact(artifact.kind, artifact.slug, artifact.version).then(setDetail).catch(() => {})
+    }
+  }, [artifact])
+
+  // 下载 → 验签 → 解包 → 入库 的进度文案; 后端是单次请求, 这里按时间推进展示,
+  // 不给用户一个「无反应」的按钮.
+  useEffect(() => {
+    if (!importing) { setInstalling(false); return }
+    const timers = [
+      window.setTimeout(() => setInstalling(true), 900),
+    ]
+    return () => timers.forEach(timer => window.clearTimeout(timer))
+  }, [importing])
+
+  const doImport = async () => {
+    setImporting(true)
+    setError('')
+    try {
+      const result = await importSkillMarketArtifact({
+        kind: detail.kind,
+        slug: detail.slug,
+        version: detail.version,
+        scope: 'user',
+        conflict,
+      })
+      onImported(result?.skill?.name || detail.name)
+    } catch (err: any) {
+      const message = err?.message || '导入失败'
+      setError(conflict === 'skip' && /已存在|exists/i.test(message)
+        ? '同名技能已存在，请选择「重命名」或「覆盖同来源技能」后重试'
+        : message)
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const close = () => closeMobileSheet(onClose)
+  const members = (detail.entries || []).filter(entry => entry.kind === 'skill')
+
+  return createPortal(
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能详情" data-testid="skill-market-detail">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能详情" onClick={close} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(760px,calc(100vh-32px))] w-[min(660px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{detail.name}</h3>
+              <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{detail.version}</span>
+              <StatusChip installed={installed} />
+            </div>
+            <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{detail.summary || '暂无摘要'}</p>
+          </div>
+          <button type="button" onClick={close} className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }} aria-label="关闭">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[length:var(--fs-sm)]">
+            <div><dt style={{ color: 'var(--text-muted)' }}>标识 (slug)</dt><dd className="font-mono break-all" style={{ color: 'var(--text-primary)' }}>{detail.slug}</dd></div>
+            <div><dt style={{ color: 'var(--text-muted)' }}>发布者</dt><dd style={{ color: 'var(--text-primary)' }}>{detail.publisher?.alias || '未知'} · {detail.publisher?.channel || '-'}</dd></div>
+            <div><dt style={{ color: 'var(--text-muted)' }}>许可证</dt><dd style={{ color: 'var(--text-primary)' }}>{detail.license || '未声明'}</dd></div>
+            <div><dt style={{ color: 'var(--text-muted)' }}>大小</dt><dd style={{ color: 'var(--text-primary)' }}>{formatMarketBytes(detail.sizeBytes)}</dd></div>
+            <div className="col-span-2"><dt style={{ color: 'var(--text-muted)' }}>SHA-256</dt><dd className="font-mono break-all text-[length:var(--fs-xs)]" style={{ color: 'var(--text-secondary)' }}>{detail.sha256}</dd></div>
+            {detail.kind === 'suite' && (
+              <div className="col-span-2"><dt style={{ color: 'var(--text-muted)' }}>套件成员</dt><dd style={{ color: 'var(--text-primary)' }}>{members.length} 个技能{members.some(member => member.available === false) ? '（含不可用成员）' : ''}</dd></div>
+            )}
+          </dl>
+
+          {detail.kind === 'suite' && members.length > 0 && (
+            <div className="mt-3 max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
+              {members.map(member => (
+                <div key={member.path} className="flex items-center justify-between gap-2 text-[length:var(--fs-xs)]">
+                  <span className="truncate font-mono" style={{ color: 'var(--text-secondary)' }}>{member.path}</span>
+                  <span className="flex-shrink-0" style={{ color: member.available === false ? '#ef4444' : 'var(--text-muted)' }}>{member.slug}@{member.version}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {detail.kind === 'skill' ? (
+            <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--input-bg)' }}>
+              <label className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>同名技能处理</label>
+              <select
+                value={conflict}
+                onChange={event => setConflict(event.target.value as ImportConflict)}
+                disabled={importing}
+                className="mt-1 h-8 w-full rounded-md border px-2 text-[length:var(--fs-sm)]"
+                style={{ borderColor: 'var(--input-border)', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                data-testid="skill-market-conflict"
+              >
+                <option value="skip">同名时跳过（默认）</option>
+                <option value="rename">同名时自动重命名</option>
+                <option value="overwrite">覆盖同一市场来源的旧版本</option>
+              </select>
+              <p className="mt-2 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                导入会先校验市场签名与 SHA-256，通过后写入「我的技能」。内部编辑方式不变。
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
+              套件导入将在下一阶段支持；当前可先浏览成员技能。
+            </div>
+          )}
+
+          {error && (
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
+            </div>
+          )}
+        </div>
+
+        <footer className="flex items-center justify-between gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <button
+            type="button"
+            onClick={() => window.open('https://medbuddy.me/', '_blank', 'noopener,noreferrer')}
+            className="inline-flex items-center gap-1.5 text-[length:var(--fs-sm)] hover:underline"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> 在市场查看
+          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={close} disabled={importing} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+            <button
+              type="button"
+              onClick={doImport}
+              disabled={importing || detail.kind !== 'skill'}
+              data-testid="skill-market-import"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white transition-colors disabled:opacity-50"
+              style={{ background: '#2563eb' }}
+            >
+              {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              {importing ? (installing ? '正在验签并解包…' : '正在下载…') : '导入到我的技能'}
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** 常规模式/技能管理弹窗里使用的市场模态框. */
+export function SkillMarketModal({ onClose }: { onClose: () => void }) {
+  const close = () => closeMobileSheet(onClose)
+  return createPortal(
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能市场">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能市场" onClick={close} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(760px,calc(100vh-32px))] w-[min(920px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <header className="flex items-center justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex items-center gap-2">
+            <Store className="h-4 w-4 text-blue-400" />
+            <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>技能市场</h3>
+          </div>
+          <button type="button" onClick={close} className="flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }} aria-label="关闭技能市场">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col p-4">
+          <SkillMarketPanel />
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}

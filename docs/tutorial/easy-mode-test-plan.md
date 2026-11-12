@@ -22,6 +22,7 @@ node tests/easy-toggle-entry.test.mjs           # 模式入口
 node tests/easy-workspace-keepalive.test.mjs    # 工作区保活
 node tests/easy-in-session-density.test.mjs     # 会话内密度
 node tests/input-drag-drop-attachment.test.mjs  # 输入框拖拽附件（含三键规则）
+node tests/easy-skill-market.test.mjs           # 技能市场接入（浏览/导入/会话入口）
 ```
 
 后端相关：
@@ -148,6 +149,32 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 
 ---
 
+## 六·五、技能市场（MedBuddy，2026-11-12 新增）
+
+> 入口：左栏底部「记忆与技能」→「技能市场」Tab；深链 `?panel=context&tab=market`。
+> 常规模式 / 项目设置 / 新建 Skill 弹窗也复用同一市场组件。
+
+| # | 用例 | 预期 |
+|---|---|---|
+| MK1 | 市场入口 | 左栏「记忆与技能」→ 三 Tab：技能 / 记忆 / 技能市场；市场 Tab 可用 |
+| MK2 | 深链 | 直接打开 `?panel=context&tab=market` 落在市场 Tab |
+| MK3 | 列表 | 卡片显示名称、摘要、版本、发布者、许可证、大小；「加载更多」按游标翻页 |
+| MK4 | 搜索 | 输入关键词 300ms 后重新请求；切换技能/套件时清空游标与列表 |
+| MK5 | 详情 | 展示 slug / 发布者 / 许可证 / 大小 / SHA-256；套件显示成员与可用性 |
+| MK6 | 导入 | 选择同名策略（跳过/重命名/覆盖同来源）→ 下载 → 验签 → 解包 → 入库；成功后列表出现「已导入 vX」 |
+| MK7 | 验签失败 | 摘要或签名不符时拒绝导入，不写入技能库，给出错误提示 |
+| MK8 | 市场不可达 | 列表报错但本地技能管理不受影响；未配置密钥时显示「尚未接入」 |
+| MK9 | 套件 | 可浏览、可看成员；导入按钮禁用并提示下一阶段支持 |
+| MK10 | 技能管理入口 | 「技能」Tab 顶部「技能市场」可打开；「添加」面板「从技能市场导入」可打开 |
+| MK11 | 新建 Skill 弹窗 | 常规模式新建 Skill 弹窗内有「从技能市场导入」 |
+| MK12 | 欢迎页双入口 | 输入框工具条是 `Skill n/n` 与 `Memory n/n` 两个独立按钮，不再有「记忆和技能」单按钮 |
+| MK13 | Skill 弹窗市场入口 | 欢迎页 Skill 弹窗右上角「技能市场」可打开市场 |
+| MK14 | 执行页双入口 | 会话输入区常驻 `Skill` / `Memory` 两个按钮，点击打开会话 Skill/Memory 弹窗 |
+| MK15 | 导入后会话可用 | 导入的技能出现在欢迎页/会话 Skill 选择弹窗中，可勾选注入 |
+| MK16 | 移动端 | 市场详情为底部弹层，导入按钮与关闭动画沿用统一规范 |
+
+---
+
 ## 七、数据与权限
 
 | # | 用例 | 预期 |
@@ -172,3 +199,4 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 |---|---|
 | 2026-11-04 | 初版：汇总欢迎页/执行页/跨设备/移动端/桌面/权限六大区，含 8 个自动化测试入口与 70+ 手工用例 |
 | 2026-11-04 | 审计并修复 5 个过时浏览器测试：登录凭据改 yiteam-admin；「切换=原地不变 URL」契约更新为「导航并携带会话」；顶栏新建/搜索/可视化在简易态按设计收起；VSCode 三栏布局收敛为文件编辑栏 |
+| 2026-11-12 | 接入 MedBuddy 技能市场：新增市场 Tab/面板/验签导入；欢迎页 Skill/Memory 拆双入口；执行页常驻 Skill/Memory 入口；新增 `tests/easy-skill-market.test.mjs` 与 MK1-MK16 |

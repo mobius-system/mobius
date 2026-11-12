@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -85,7 +85,7 @@ import { InlineWebTerminal } from './web-terminal-modal'
 import { PrimaryActionButton } from './primary-action-button'
 import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
-import { SkillMarketLink } from './skill-market-link'
+const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 
 type AdminTmuxContext = {
   session_id: string
@@ -6627,6 +6627,7 @@ function MigrationItemEditModal({
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [marketOpen, setMarketOpen] = useState(false)
 
   useEffect(() => {
     if (!item || kind !== 'memory') return
@@ -6680,6 +6681,7 @@ function MigrationItemEditModal({
   }
 
   return (
+    <>
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
         className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
@@ -6690,7 +6692,11 @@ function MigrationItemEditModal({
             {isCreate ? `新建 ${kind === 'memory' ? 'Memory' : 'Skill'}` : `编辑 ${kind === 'memory' ? 'Memory' : 'Skill'}`}
           </h4>
           <div className="flex items-center gap-2">
-            {isCreate && kind === 'skill' && <SkillMarketLink />}
+            {isCreate && kind === 'skill' && (
+              <button type="button" onClick={() => setMarketOpen(true)} className="inline-flex items-center gap-1 rounded border border-emerald-500/30 px-2.5 py-1 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10">
+                从技能市场导入
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -6762,6 +6768,12 @@ function MigrationItemEditModal({
         </div>
       </div>
     </div>
+    {marketOpen && (
+      <Suspense fallback={null}>
+        <SkillMarketModal onClose={() => { setMarketOpen(false); onSaved() }} />
+      </Suspense>
+    )}
+    </>
   )
 }
 

@@ -1,0 +1,158 @@
+import { api } from '../store'
+
+export type MarketKind = 'skill' | 'suite'
+
+export type MarketPublisher = { alias: string; channel: string }
+
+export type MarketArtifact = {
+  kind: MarketKind
+  slug: string
+  version: string
+  name: string
+  summary: string
+  license: string
+  publisher: MarketPublisher
+  sha256: string
+  sizeBytes: number
+  downloadPath: string
+  entries?: Array<{
+    kind: 'folder' | 'skill'
+    path: string
+    slug?: string
+    version?: string
+    sha256?: string
+    available?: boolean
+  }>
+}
+
+export type MarketPage = {
+  kind: MarketKind
+  items: MarketArtifact[]
+  next_cursor: string | null
+}
+
+export type MarketConfig = {
+  configured: boolean
+  provider: string
+  display_name: string
+  api_base: string
+  client_id: string
+  market_url: string
+}
+
+export type InstalledMarketSkill = {
+  id: string
+  dirName: string
+  name: string
+  market: {
+    provider: string
+    slug: string
+    version: string
+    sha256?: string
+    imported_at?: string
+    submission_id?: string | null
+    submission_status?: string | null
+    [key: string]: unknown
+  }
+}
+
+export type ImportConflict = 'skip' | 'overwrite' | 'rename'
+
+export function getSkillMarketConfig() {
+  return api('/api/skill-market/config') as Promise<MarketConfig>
+}
+
+export function listSkillMarketItems(params: {
+  kind: MarketKind
+  q?: string
+  publisher?: string
+  cursor?: string | null
+  limit?: number
+}) {
+  const query = new URLSearchParams()
+  query.set('kind', params.kind)
+  if (params.q) query.set('q', params.q)
+  if (params.publisher) query.set('publisher', params.publisher)
+  if (params.cursor) query.set('cursor', params.cursor)
+  query.set('limit', String(params.limit || 20))
+  return api(`/api/skill-market/items?${query.toString()}`) as Promise<MarketPage>
+}
+
+export function getSkillMarketArtifact(kind: MarketKind, slug: string, version: string) {
+  return api(`/api/skill-market/items/${kind}/${encodeURIComponent(slug)}/versions/${encodeURIComponent(version)}`) as Promise<MarketArtifact>
+}
+
+export function importSkillMarketArtifact(params: {
+  kind: MarketKind
+  slug: string
+  version: string
+  scope?: 'user' | 'project'
+  projectId?: string
+  conflict?: ImportConflict
+}) {
+  return api('/api/skill-market/import', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind: params.kind,
+      slug: params.slug,
+      version: params.version,
+      scope: params.scope || 'user',
+      project_id: params.projectId,
+      conflict: params.conflict || 'skip',
+    }),
+  }) as Promise<{ skill: any; market: any; detail: MarketArtifact }>
+}
+
+export function listInstalledMarketSkills() {
+  return api('/api/skill-market/installed') as Promise<{ items: InstalledMarketSkill[] }>
+}
+
+export type MarketSubmission = {
+  submissionId: string
+  kind: 'skill' | 'suite'
+  slug: string
+  version: string
+  publisher: MarketPublisher
+  status: 'pending_review' | 'published' | 'rejected'
+  artifact?: MarketArtifact
+  rejection?: { code: string; message: string }
+}
+
+export function publishSkillToMarket(params: {
+  skillId: string
+  slug: string
+  version: string
+  license: string
+  name?: string
+  summary?: string
+}) {
+  return api('/api/skill-market/publish', {
+    method: 'POST',
+    body: JSON.stringify({
+      skill_id: params.skillId,
+      slug: params.slug,
+      version: params.version,
+      license: params.license,
+      name: params.name,
+      summary: params.summary,
+    }),
+  }) as Promise<{ submission: MarketSubmission; manifest: any; sha256: string; idempotency_key: string }>
+}
+
+export function getMarketSubmission(submissionId: string) {
+  return api(`/api/skill-market/submissions/${encodeURIComponent(submissionId)}`) as Promise<MarketSubmission>
+}
+
+export function refreshSkillMarketSubmission(skillId: string) {
+  return api('/api/skill-market/publish/status', {
+    method: 'POST',
+    body: JSON.stringify({ skill_id: skillId }),
+  }) as Promise<{ submission: MarketSubmission | null; market: any }>
+}
+
+export function formatMarketBytes(bytes?: number) {
+  const value = Number(bytes) || 0
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+  if (value >= 1024) return `${Math.round(value / 1024)} KB`
+  return `${value} B`
+}

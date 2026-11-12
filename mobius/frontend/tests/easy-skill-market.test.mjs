@@ -1,0 +1,90 @@
+/**
+ * 极简模式「技能市场」接入的契约测试 (issue 2026-11-12).
+ *
+ * 锁住:
+ *   1. 后端市场路由存在: 配置 / 目录 / 详情 / 导入 / 已导入映射;
+ *   2. 下载必须走 SHA-256 + Ed25519 验签后才解包;
+ *   3. 极简模式上下文面板有「技能市场」Tab, 且支持 ?panel=context&tab=market 深链;
+ *   4. 欢迎页 Skill / Memory 是两个独立入口, 不再合并成「记忆和技能」单按钮;
+ *   5. 执行页输入区有常驻 Skill / Memory 入口;
+ *   6. 市场入口同时覆盖 SkillManager 的「添加」与新建 Skill 弹窗.
+ *
+ * 运行: node tests/easy-skill-market.test.mjs
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.join(here, '..', '..')
+const read = relativePath => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8')
+const readFrontend = relativePath => fs.readFileSync(path.join(here, '..', relativePath), 'utf8')
+
+const route = read('backend/routes/skill-market.ts')
+const download = read('backend/services/skill-market/download.ts')
+const verify = read('backend/services/skill-market/verify.ts')
+const install = read('backend/services/skill-market/install.ts')
+const publish = read('backend/services/skill-market/publish.ts')
+const publishDialog = readFrontend('src/components/skill-publish-dialog.tsx')
+const skillsFs = read('backend/services/skills-fs.ts')
+const server = read('server.js')
+const page = readFrontend('src/pages/EasyModePage.tsx')
+const configBar = readFrontend('src/components/easy-session-config-bar.tsx')
+const picker = readFrontend('src/components/global-create.tsx')
+const chatInput = readFrontend('src/components/easy-session-chat-input.tsx')
+const skillsManager = readFrontend('src/components/skills.tsx')
+const panels = readFrontend('src/components/panels.tsx')
+const panel = readFrontend('src/components/skill-market-panel.tsx')
+const service = readFrontend('src/services/skill-market.ts')
+
+// ---- 后端 ----
+assert.match(server, /app\.use\('\/api\/skill-market', skillMarketRoutes\)/, '后端必须挂载 /api/skill-market')
+for (const routePath of ['/config', '/items', '/import', '/installed', '/publish', '/submissions/:id', '/publish/status']) {
+  assert.ok(route.includes(`'${routePath}'`), `缺少市场路由 ${routePath}`)
+}
+assert.match(route, /listCatalog/, '目录路由要接市场目录服务')
+assert.match(route, /importMarketSkill/, '导入路由要接安装服务')
+assert.match(route, /canContributeProjectContext/, '项目级导入必须校验项目写权限')
+
+assert.match(download, /x-content-sha256/, '下载后必须比对市场 SHA-256 响应头')
+assert.match(download, /x-nutshell-signature/, '下载后必须校验市场签名')
+assert.match(download, /assertSignature/, '必须调用签名校验')
+assert.match(verify, /ed25519/i, '签名算法必须是 Ed25519')
+assert.match(verify, /nutshell\.skill-signature\.v1/, '技能签名 schema 固定')
+assert.match(verify, /nutshell\.skill-collection-signature\.v1/, '套件签名 schema 固定')
+assert.match(install, /extractZipSecure/, '验签后必须安全解包')
+assert.match(install, /assertSafeTree/, '解包后必须校验符号链接/大小')
+assert.match(install, /Skills\.installFromMarket/, '必须复用 skills-fs 的安装入口')
+assert.match(skillsFs, /\.mobius-market\.json/, '导入技能必须写来源旁路文件')
+assert.match(publish, /nutshell\.skill-manifest\.v2/, '发布必须生成市场 manifest')
+assert.match(publish, /skills\/submissions/, '发布必须调用市场投稿接口')
+assert.match(publish, /Idempotency-Key/, '发布必须带幂等键')
+assert.match(publish, /sha256Hex/, '发布必须计算最终 ZIP 摘要')
+
+// ---- 前端 ----
+for (const endpoint of ['/api/skill-market/config', '/api/skill-market/items', '/api/skill-market/import', '/api/skill-market/installed']) {
+  assert.ok(service.includes(endpoint), `前端服务缺少 ${endpoint}`)
+}
+assert.match(page, /tab=market|'market'/, '极简模式要支持技能市场 Tab')
+assert.match(page, /SkillMarketPanel/, '上下文面板要渲染技能市场')
+assert.match(page, /easy-context-market-tab/, '技能市场 Tab 要有稳定测试入口')
+assert.match(page, /SkillMarketModal/, '欢迎页打开市场要用弹窗, 不能卸载欢迎页')
+
+assert.match(panel, /skill-market-import/, '详情弹窗要有导入按钮')
+assert.match(panel, /skill-market-conflict/, '导入要能选择同名处理策略')
+assert.match(panel, /下载 → 验签|验签|正在验签/, '导入过程要提示下载/验签')
+
+assert.doesNotMatch(configBar, /singleTrigger/, '欢迎页 Skill / Memory 必须是两个独立入口')
+assert.match(configBar, /onOpenMarket=\{onOpenMarket\}/, '欢迎页 Skill 弹窗要能进入技能市场')
+assert.match(picker, /技能市场/, 'Skill 弹窗要有技能市场入口')
+assert.match(chatInput, /easy-session-skill-entry/, '执行页输入区要有常驻 Skill 入口')
+assert.match(chatInput, /easy-session-memory-entry/, '执行页输入区要有常驻 Memory 入口')
+assert.match(skillsManager, /skill-market|SkillMarketModal/, '技能管理要能打开市场')
+assert.match(skillsManager, /从技能市场导入/, '新建 Skill 要支持从技能市场导入')
+assert.match(skillsManager, /SkillPublishDialog/, '技能管理要能打开发布弹窗')
+assert.match(publishDialog, /skill-publish-submit/, '发布弹窗要有提交按钮')
+assert.match(publishDialog, /pending_review/, '发布弹窗要展示审核状态')
+assert.match(panels, /从技能市场导入/, '新建 Skill 弹窗要支持从技能市场导入')
+
+console.log('技能市场接入契约测试通过')

@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Copy, Eye, Lock, Trash2, Upload } from 'lucide-react'
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { Copy, Eye, Lock, Store, Trash2, Upload } from 'lucide-react'
 import { api } from '../store'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
 import { HelpHint } from './project-page/help-hint'
-import { SkillMarketLink } from './skill-market-link'
+// 市场面板按需加载: 技能管理在极简模式/用户中心/项目设置都会出现, 不能把市场整包带进首屏.
+const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+const SkillPublishDialog = lazy(() => import('./skill-publish-dialog').then(module => ({ default: module.SkillPublishDialog })))
 
 // =====================================================================
 // normalizeGithubSkillInput — 把用户从网站/文档直接复制的"安装命令"或"仓库 URL"
@@ -73,7 +75,7 @@ export function normalizeGithubSkillInput(raw: string): string {
 // 存储: protected_data/skills/user=<userId>/{default_project|project=<projectId>}/<skill-dir>/SKILL.md
 // 添加: 输入 skill 标识符, 后端在对应目录执行 `npx --yes skills add <name>`
 // =====================================================================
-export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project'; projectId?: string }) {
+export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user' | 'project'; projectId?: string; onOpenMarket?: () => void }) {
   const [skills, setSkills] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
@@ -90,6 +92,12 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
   const [moving, setMoving] = useState<any | null>(null)
   const [accessing, setAccessing] = useState<any | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [marketOpen, setMarketOpen] = useState(false)
+  const [publishingSkill, setPublishingSkill] = useState<any | null>(null)
+  const openMarket = useCallback(() => {
+    if (onOpenMarket) onOpenMarket()
+    else setMarketOpen(true)
+  }, [onOpenMarket])
   const [fileImporting, setFileImporting] = useState(false)
   const [fileImportInfo, setFileImportInfo] = useState('')
   const skillFileInputRef = useRef<HTMLInputElement | null>(null)
@@ -271,6 +279,13 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
             <Upload className="w-3 h-3" strokeWidth={1.8} />
             {fileImporting ? '上传中...' : '上传文件'}
           </button>
+          <button onClick={openMarket}
+            data-tour="skill-market"
+            className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/20 transition-colors whitespace-nowrap inline-flex items-center gap-1"
+            title="浏览 MedBuddy 技能市场并导入技能">
+            <Store className="w-3 h-3" strokeWidth={1.8} />
+            技能市场
+          </button>
           <button onClick={() => setCopyOpen(true)}
             data-tour={copyTour}
             className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 border border-violet-500/20 transition-colors whitespace-nowrap"
@@ -302,7 +317,9 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
                 {label}
               </button>
             ))}
-            <SkillMarketLink className="ml-auto" />
+            <button type="button" onClick={openMarket} className="ml-auto text-[length:var(--fs-sm)] text-emerald-400 hover:underline" data-testid="skill-add-market-import">
+              从技能市场导入
+            </button>
           </div>
 
           {addMode === 'manual' ? (
@@ -435,6 +452,18 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
                     <span className="text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#60a5fa', background: 'rgba(96,165,250,0.08)' }}>
                       {visibilityLabel(sk.visibility, sk.scope)}
                     </span>
+                    {sk.market?.submission_status === 'pending_review' && (
+                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#f59e0b', background: 'rgba(245,158,11,.12)' }}>待审核</span>
+                    )}
+                    {sk.market?.submission_status === 'published' && (
+                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.12)' }}>已发布</span>
+                    )}
+                    {sk.market?.submission_status === 'rejected' && (
+                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#ef4444', background: 'rgba(239,68,68,.12)' }}>已驳回</span>
+                    )}
+                    {!sk.market?.submission_status && sk.market?.slug && (
+                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.10)' }}>来自市场 v{sk.market.version}</span>
+                    )}
                   </div>
                   {sk.description && (
                     <p className="text-[length:var(--fs-sm)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{sk.description}</p>
@@ -451,6 +480,14 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
                       className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
                       <Lock className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {scope === 'user' && sk.can_manage && (
+                    <button onClick={() => setPublishingSkill(sk)} title="发布到技能市场"
+                      data-testid="skill-publish-entry"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-emerald-500/10 hover:text-emerald-400"
+                      style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+                      <Store className="w-3.5 h-3.5" />
                     </button>
                   )}
                   <button onClick={() => setMoving(sk)} title={scope === 'user' ? '复制到项目级' : '复制到我的 / 其他项目'}
@@ -506,6 +543,18 @@ export function SkillsManager({ scope, projectId }: { scope: 'user' | 'project';
           onClose={() => setCopyOpen(false)}
           onCopied={refresh}
         />
+      )}
+
+      {marketOpen && (
+        <Suspense fallback={null}>
+          <SkillMarketModal onClose={() => { setMarketOpen(false); refresh() }} />
+        </Suspense>
+      )}
+
+      {publishingSkill && (
+        <Suspense fallback={null}>
+          <SkillPublishDialog skill={publishingSkill} onClose={() => setPublishingSkill(null)} onPublished={refresh} />
+        </Suspense>
       )}
     </div>
   )

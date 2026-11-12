@@ -519,6 +519,8 @@ export function SkillMemoryPicker({
   iconOnlyTrigger = false,
   emptySkillText = '该任务未启用 Skill',
   emptyMemoryText = '无可用 Memory',
+  onOpenMarket,
+  compact = false,
 }: {
   skills: PickItem[]
   memories: PickItem[]
@@ -539,6 +541,10 @@ export function SkillMemoryPicker({
   iconOnlyTrigger?: boolean
   emptySkillText?: string
   emptyMemoryText?: string
+  /** 打开技能市场 (Skill 弹窗右上角入口) */
+  onOpenMarket?: () => void
+  /** 紧凑高度: 用于极简模式欢迎页配置条 */
+  compact?: boolean
 }) {
   const [panel, setPanel] = useState<null | 'skill' | 'memory'>(null)
   const [q, setQ] = useState('')
@@ -569,11 +575,13 @@ export function SkillMemoryPicker({
 
   const close = () => { setPanel(null); setQ('') }
 
-  const btnCls = "h-9 min-w-0 rounded-lg border px-2 text-[length:var(--fs-md)] flex items-center justify-between gap-2 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
+  const btnCls = compact
+    ? "h-7 min-w-0 rounded-lg border px-1.5 text-[length:var(--fs-2xs)] flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed sm:px-2 sm:text-[length:var(--fs-sm)]"
+    : "h-9 min-w-0 rounded-lg border px-2 text-[length:var(--fs-md)] flex items-center justify-between gap-2 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
 
   return (
     <>
-      <div className={singleTrigger ? '' : 'grid grid-cols-2 gap-2'}>
+      <div className={singleTrigger ? '' : 'grid grid-cols-2 gap-1 sm:gap-2'}>
         {singleTrigger ? (
           <button type="button" onClick={() => setPanel('skill')} disabled={disabled}
             title="选择注入本次会话的 Skill 与 Memory"
@@ -606,19 +614,19 @@ export function SkillMemoryPicker({
           <>
             <button type="button" onClick={() => setPanel('skill')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
-              <span className="flex items-center gap-1.5 truncate">
-                <span style={{ color: '#60a5fa' }}><Lock className="w-3 h-3" /></span>
+              <span className="flex items-center gap-1 whitespace-nowrap">
+                <span className="hidden sm:inline" style={{ color: '#60a5fa' }}><Lock className="w-3 h-3" /></span>
                 Skill
               </span>
-              <span className="text-[length:var(--fs-sm)] tabular-nums" style={{ color: 'var(--text-muted)' }}>{enabledSkillCount}/{skills.length}</span>
+              <span className="hidden text-[length:var(--fs-sm)] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>{enabledSkillCount}/{skills.length}</span>
             </button>
             <button type="button" onClick={() => setPanel('memory')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
-              <span className="flex items-center gap-1.5 truncate">
-                <span style={{ color: '#a855f7' }}><Eye className="w-3 h-3" /></span>
+              <span className="flex items-center gap-1 whitespace-nowrap">
+                <span className="hidden sm:inline" style={{ color: '#a855f7' }}><Eye className="w-3 h-3" /></span>
                 Memory
               </span>
-              <span className="text-[length:var(--fs-sm)] tabular-nums" style={{ color: 'var(--text-muted)' }}>{enabledMemoryCount}/{memories.length}</span>
+              <span className="hidden text-[length:var(--fs-sm)] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>{enabledMemoryCount}/{memories.length}</span>
             </button>
           </>
         )}
@@ -654,9 +662,19 @@ export function SkillMemoryPicker({
                   {panel === 'skill' ? `${enabledSkillCount}/${skills.length} 已启用 · 取消勾选的将不注入 Agent 上下文` : `${enabledMemoryCount}/${memories.length} 已启用 · 取消勾选的将不注入 Agent 上下文`}
                 </div>
               </div>
-              <button type="button" onClick={close} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex flex-shrink-0 items-center gap-1">
+                {panel === 'skill' && onOpenMarket && (
+                  <button type="button" onClick={() => { close(); onOpenMarket() }}
+                    className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                    style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                    data-testid="skill-picker-market-entry">
+                    技能市场
+                  </button>
+                )}
+                <button type="button" onClick={close} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="px-3 pt-3 flex items-center gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 h-8" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>

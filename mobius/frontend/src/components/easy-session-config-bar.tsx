@@ -123,13 +123,15 @@ export function EasySessionModeTabs({ selection, onChange }: {
   )
 }
 
-export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject }: {
+export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject, onOpenMarket }: {
   selection: EasySessionSelection
   onChange: (next: EasySessionSelection) => void
   projects: ProjectLite[]
   dark: boolean
   /** 打开「新建项目」弹窗 (项目选择器的 + 入口) */
   onCreateProject: () => void
+  /** 打开技能市场 (Skill 弹窗入口) */
+  onOpenMarket?: () => void
 }) {
   const [pathPickerOpen, setPathPickerOpen] = useState(false)
   const [projectIssues, setProjectIssues] = useState<any[]>([])
@@ -344,9 +346,12 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
         </>
       )}
       {/* 模型选择已移至输入框右下的模型 pill (EasySessionModelPill), 语言默认 zh 不再展示 */}
+      {/* 欢迎页把 Skill / Memory 拆成两个明确入口 (issue 2026-11-12): 不再合并成
+          「记忆和技能」一个按钮 —— 用户要能一眼看到这两个能力各自在哪. */}
       <SkillMemoryPicker
-        singleTrigger
         dark={dark}
+        compact
+        onOpenMarket={onOpenMarket}
         skills={availSkills}
         memories={availMemories}
         excludedSkills={new Set(selection.excludedSkills)}

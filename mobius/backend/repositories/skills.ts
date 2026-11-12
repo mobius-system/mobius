@@ -18,6 +18,11 @@ const Skills = {
   importLocal: skillsFs.importFromLocalPath,
   copyToScope: skillsFs.copyToScope,
   move: skillsFs.moveSkill,
+  installFromMarket: skillsFs.installFromMarket,
+  listMarketMetaForUser: skillsFs.listMarketMetaForUser,
+  readSkillBundle: skillsFs.readSkillBundle,
+  readMarketMeta: skillsFs.readMarketMeta,
+  updateMarketMeta: skillsFs.updateMarketMeta,
 };
 
 export { Skills };
