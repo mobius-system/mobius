@@ -7,7 +7,7 @@
 // =====================================================================
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BookMarked, Database, Eye, FileDiff, GitBranch, Library, MonitorCheck, Puzzle, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
+import { BookMarked, Database, Eye, FileDiff, GitBranch, MonitorCheck, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
 
@@ -33,9 +33,9 @@ export type EasyToolMenuProps = {
   language?: 'zh' | 'en'
   /** 切换语言回调 */
   onChangeLanguage?: (next: 'zh' | 'en') => void
-  /** 打开 skill 注入弹窗 */
+  /** 打开 skill 注入弹窗 (已由输入区「记忆和技能」单入口承接, 保留字段兼容旧调用方) */
   onInjectSkill?: () => void
-  /** 打开 memory 注入弹窗 */
+  /** 打开 memory 注入弹窗 (同上) */
   onInjectMemory?: () => void
   /** 打开 git 注入弹窗 (查看当前项目 Git 仓库) */
   onInjectGit?: () => void
@@ -247,28 +247,8 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
               />
             ) : null}
             <div className="my-1 border-t" style={{ borderColor: 'var(--border-color)' }} />
-            {/* 8. 注入 Skill — 沿用 AdvancedSessionActions 的禁用规则: !hasSession 禁用 */}
-            {props.onInjectSkill ? (
-              <ToolItem
-                icon={<Puzzle className="h-3.5 w-3.5" strokeWidth={2} />}
-                label="注入 Skill"
-                tooltip={props.hasSession ? '向当前会话注入 Skill' : '需要先打开一个会话'}
-                disabled={!props.hasSession}
-                onClick={() => { setOpen(false); props.onInjectSkill?.() }}
-                isDark={isDark}
-              />
-            ) : null}
-            {/* 6. 注入 Memory — 沿用 AdvancedSessionActions 的禁用规则: !hasSession 禁用 */}
-            {props.onInjectMemory ? (
-              <ToolItem
-                icon={<Library className="h-3.5 w-3.5" strokeWidth={2} />}
-                label="注入 Memory"
-                tooltip={props.hasSession ? '向当前会话注入 Memory' : '需要先打开一个会话'}
-                disabled={!props.hasSession}
-                onClick={() => { setOpen(false); props.onInjectMemory?.() }}
-                isDark={isDark}
-              />
-            ) : null}
+            {/* Skill/Memory 统一走输入区的「记忆和技能」单入口, 工具菜单不再重复放
+                「注入 Skill / 注入 Memory」两项. */}
             {/* 11. 注入 Git — 沿用 AdvancedSessionActions 的禁用规则: !hasSession || !hasProject 禁用 */}
             {props.onInjectGit ? (
               <ToolItem

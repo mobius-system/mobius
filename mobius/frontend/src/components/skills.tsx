@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
-import { Copy, Eye, Lock, Store, Trash2, Upload } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { AlertCircle, Copy, Eye, Loader2, Lock, Store, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
-import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite } from '../services/skill-market'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
@@ -96,6 +97,10 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
   const [copyOpen, setCopyOpen] = useState(false)
   const [marketOpen, setMarketOpen] = useState(false)
   const [publishingSkill, setPublishingSkill] = useState<any | null>(null)
+  // 套件成员删除: 让用户选择「仅删这一个」还是「卸载整个套件」.
+  const [suiteDeleteSkill, setSuiteDeleteSkill] = useState<any | null>(null)
+  const [suiteDeleteBusy, setSuiteDeleteBusy] = useState(false)
+  const [suiteDeleteError, setSuiteDeleteError] = useState('')
   const openMarket = useCallback(() => {
     if (onOpenMarket) onOpenMarket()
     else setMarketOpen(true)
@@ -237,9 +242,53 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
     }
   }
 
-  const handleDelete = async (id: string) => {
+  /** 技能所属的套件列表 (sidecar 的 suite/suites). */
+  const suitesOfSkill = (skill: any) => {
+    const market = skill?.market
+    const list = Array.isArray(market?.suites) && market.suites.length > 0
+      ? market.suites
+      : (market?.suite ? [market.suite] : [])
+    return list.filter((suite: any) => suite && suite.slug)
+  }
+
+  const deleteSkillOnly = async (skill: any) => {
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      await api(`${baseUrl}/${skill.id}`, { method: 'DELETE' })
+      setSuiteDeleteSkill(null)
+      refresh()
+    } catch (e: any) {
+      setSuiteDeleteError(e?.message || '删除失败')
+    } finally {
+      setSuiteDeleteBusy(false)
+    }
+  }
+
+  const uninstallSuiteFromSkill = async (suite: any) => {
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      const result = await uninstallSkillMarketSuite(String(suite.slug))
+      setSuiteDeleteSkill(null)
+      refresh()
+      alert(`已卸载套件「${suite.name || suite.slug}」，删除 ${result?.removed ?? 0} 个技能`)
+    } catch (e: any) {
+      setSuiteDeleteError(e?.message || '卸载套件失败')
+    } finally {
+      setSuiteDeleteBusy(false)
+    }
+  }
+
+  const handleDelete = async (skill: any) => {
+    const suites = suitesOfSkill(skill)
+    if (suites.length > 0) {
+      setSuiteDeleteError('')
+      setSuiteDeleteSkill(skill)
+      return
+    }
     if (!confirm('确定删除该 skill? (会移除其 SKILL.md 所在目录)')) return
-    try { await api(`${baseUrl}/${id}`, { method: 'DELETE' }); refresh() } catch (e: any) { alert(e?.message || '删除失败') }
+    try { await api(`${baseUrl}/${skill.id}`, { method: 'DELETE' }); refresh() } catch (e: any) { alert(e?.message || '删除失败') }
   }
 
   const title = scope === 'user' ? '用户级 Skill' : '项目级 Skill'
@@ -505,7 +554,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                     style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
                     <Copy className="w-3.5 h-3.5" />
                   </button>
-                  <button onClick={() => handleDelete(sk.id)} title="移除"
+                  <button onClick={() => handleDelete(sk)} title="移除"
                     className="h-7 w-7 inline-flex items-center justify-center rounded border hover:bg-red-500/10 hover:text-red-400 transition-colors" style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -565,6 +614,18 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         <Suspense fallback={null}>
           <SkillPublishDialog skill={publishingSkill} onClose={() => setPublishingSkill(null)} onPublished={refresh} />
         </Suspense>
+      )}
+
+      {suiteDeleteSkill && (
+        <SkillSuiteDeleteDialog
+          skill={suiteDeleteSkill}
+          suites={suitesOfSkill(suiteDeleteSkill)}
+          busy={suiteDeleteBusy}
+          error={suiteDeleteError}
+          onDeleteOnly={() => deleteSkillOnly(suiteDeleteSkill)}
+          onUninstallSuite={uninstallSuiteFromSkill}
+          onClose={() => { if (!suiteDeleteBusy) setSuiteDeleteSkill(null) }}
+        />
       )}
     </div>
   )
@@ -647,6 +708,100 @@ function SkillBodyViewer({ baseUrl, skillId, title, onClose, canEdit }: { baseUr
         </div>
       </div>
     </div>
+  )
+}
+
+// 套件成员删除确认: 明确区分「仅删这一个」与「卸载整个套件」.
+function SkillSuiteDeleteDialog({
+  skill,
+  suites,
+  busy,
+  error,
+  onDeleteOnly,
+  onUninstallSuite,
+  onClose,
+}: {
+  skill: any
+  suites: any[]
+  busy: boolean
+  error: string
+  onDeleteOnly: () => void
+  onUninstallSuite: (suite: any) => void
+  onClose: () => void
+}) {
+  const close = () => { if (!busy) closeMobileSheet(onClose) }
+  return createPortal(
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[120] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="删除套件技能" data-testid="skill-suite-delete-dialog">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭删除技能弹窗" onClick={close} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(680px,calc(100vh-32px))] w-[min(540px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-1.5 text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <Trash2 className="h-4 w-4 text-red-400" /> 删除技能
+            </h3>
+            <p className="mt-0.5 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{skill.name}</p>
+          </div>
+          <button type="button" onClick={close} disabled={busy} className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }} aria-label="关闭">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <p className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+            这个技能属于以下套件：
+          </p>
+          <div className="mt-2 space-y-1 rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
+            {suites.map(suite => (
+              <div key={suite.slug} className="flex items-center justify-between gap-2 text-[length:var(--fs-xs)]">
+                <span className="truncate" style={{ color: 'var(--text-primary)' }}>{suite.name || suite.slug}</span>
+                <span className="flex-shrink-0" style={{ color: 'var(--text-muted)' }}>v{suite.version}{suite.path ? ` · ${suite.path}` : ''}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>仅删除这个技能</strong>：套件中的其他技能保留，并从套件成员中移除它。
+          </p>
+          <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>卸载整个套件</strong>：删除该套件安装的全部技能，不能恢复。
+          </p>
+          {error && (
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <button type="button" onClick={close} disabled={busy} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+          <button
+            type="button"
+            onClick={onDeleteOnly}
+            disabled={busy}
+            data-testid="delete-suite-skill-only"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--fs-sm)] font-medium transition-colors hover:bg-red-500/10 disabled:opacity-50"
+            style={{ borderColor: 'rgba(239,68,68,.35)', color: '#ef4444' }}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            仅删除这个技能
+          </button>
+          {suites.map(suite => (
+            <button
+              key={suite.slug}
+              type="button"
+              onClick={() => onUninstallSuite(suite)}
+              disabled={busy}
+              data-testid={`uninstall-suite-from-skill-${suite.slug}`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white transition-colors disabled:opacity-50"
+              style={{ background: '#dc2626' }}
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              卸载套件「{suite.name || suite.slug}」
+            </button>
+          ))}
+        </footer>
+      </div>
+    </div>,
+    document.body,
   )
 }
 

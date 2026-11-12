@@ -46,6 +46,7 @@ import {
   uniqStringList,
   withContextAccess,
 } from '../services/access-control';
+import { removeSkillFromAllSuiteRecords } from '../services/skill-market/suites';
 
 const skillUpload = multer({
   dest: path.join(UPLOAD_DIR, 'skill-imports'),
@@ -572,6 +573,7 @@ router.delete('/:id', auth, (req: express.Request, res: express.Response) => {
     return;
   }
   Skills.delete(sk.id);
+  removeSkillFromAllSuiteRecords(sk.id);
   res.json({ ok: true });
 });
 
@@ -841,6 +843,7 @@ projectScoped.delete('/:id', auth, (req: express.Request, res: express.Response)
     return;
   }
   Skills.delete(sk.id);
+  removeSkillFromAllSuiteRecords(sk.id);
   res.json({ ok: true });
 });
 
@@ -924,11 +927,13 @@ projectScoped.post('/:id/cancel-upgrade', auth, (req: express.Request, res: expr
       return;
     }
     Skills.delete(sk.id);
+  removeSkillFromAllSuiteRecords(sk.id);
     res.json({ ok: true, mode: 'restored', skill: shapeSkill(result.skill, user) });
     return;
   }
 
   Skills.delete(sk.id);
+  removeSkillFromAllSuiteRecords(sk.id);
   res.json({ ok: true, mode: 'removed', skill: userOriginal ? shapeSkill(userOriginal, user) : null });
 });
 

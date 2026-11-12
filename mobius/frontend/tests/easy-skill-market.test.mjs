@@ -102,6 +102,8 @@ assert.match(panel, /detail-uninstall-suite/, '套件详情也要能直接卸载
 assert.match(configBar, /singleTrigger/, '欢迎页保留「记忆和技能」单入口')
 assert.match(configBar, /onOpenMarket=\{onOpenMarket\}/, '欢迎页 Skill 弹窗要能进入技能市场')
 assert.match(picker, /技能市场/, 'Skill 弹窗要有技能市场入口')
+const toolMenu = readFrontend('src/components/easy-session-tool-menu.tsx')
+assert.doesNotMatch(toolMenu, /注入 Skill|注入 Memory/, '工具菜单不应重复 Skill/Memory 注入项')
 assert.match(chatInput, /easy-session-skill-memory-entry/, '执行页输入区要有「记忆和技能」单入口')
 assert.match(chatInput, /记忆和技能/, '执行页单入口文案应为「记忆和技能」')
 assert.doesNotMatch(chatInput, /easy-session-skill-entry|easy-session-memory-entry/, '执行页不应再拆成两个入口')

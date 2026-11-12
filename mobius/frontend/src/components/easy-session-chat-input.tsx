@@ -431,7 +431,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             <div className="flex min-w-0 items-center gap-1 overflow-hidden easy-session-config-bar sm:gap-1.5">{props.toolbar}</div>
           )}
           {/* 会话内: 工具菜单按钮 (Plus 简化) - 用户参考图用 + 替代 Wrench, 后续在 EasyModePage 顶栏的会话工具展开完整 6 类 */}
-          {/* 会话内: 工具菜单按钮 (Wrench) - 弹出 6 类小工具 (切换会话/项目/语言 + 注入 Skill/Memory/Git) */}
+          {/* 会话内: 工具菜单按钮 (Wrench) - 切换会话/项目/语言 + Git 等; Skill/Memory 不在这里重复 */}
           {follow && (
             <EasySessionToolMenu
               isDark={isDark}
@@ -440,8 +440,6 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               onSwitchSession={follow.onSwitchSession}
               language={follow.language}
               onChangeLanguage={follow.onChangeLanguage}
-              onInjectSkill={follow.onInjectSkill}
-              onInjectMemory={follow.onInjectMemory}
               onInjectGit={follow.onInjectGit}
               onOpenFileChanges={follow.onOpenFileChanges}
               onOpenBashCommands={follow.onOpenBashCommands}

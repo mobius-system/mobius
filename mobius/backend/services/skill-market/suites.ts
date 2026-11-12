@@ -73,3 +73,25 @@ export function deleteSuiteRecord(userId: string, slug: string): void {
   const file = path.join(safeUserDir(userId), `${safeSlug(slug)}.json`);
   try { fs.rmSync(file, { force: true }); } catch { /* best effort */ }
 }
+
+/**
+ * 单个技能被删除后, 从所有套件记录里摘掉它; 套件成员清空时删除套件记录.
+ * 用于普通「删除技能」入口, 避免套件卡片仍显示一个已不存在的技能.
+ */
+export function removeSkillFromAllSuiteRecords(skillId: string): string[] {
+  if (!skillId || !fs.existsSync(ROOT)) return [];
+  const touched: string[] = [];
+  for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith('user=')) continue;
+    const userId = entry.name.slice(5);
+    for (const record of listSuiteRecords(userId)) {
+      const before = record.members.length;
+      const members = record.members.filter(member => member.skill_id !== skillId);
+      if (members.length === before) continue;
+      if (members.length === 0) deleteSuiteRecord(userId, record.slug);
+      else saveSuiteRecord(userId, { ...record, members });
+      touched.push(`${userId}/${record.slug}`);
+    }
+  }
+  return touched;
+}
