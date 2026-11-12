@@ -120,6 +120,9 @@ assert.match(publishDialog, /skill-publish-category-/, '分类要有稳定测试
 assert.match(publishDialog, /slug_conflict/, 'slug 冲突要给出可读提示')
 assert.match(service, /skillMarketBadge/, '来源徽标逻辑要统一')
 assert.match(skillsManager, /skillMarketBadge/, '技能列表要用统一来源徽标')
+assert.match(skillsManager, /skillGroups/, '套件成员要按套件分组展示')
+assert.match(skillsManager, /suite-group-/, '套件分组头要有折叠入口')
+assert.match(skillsManager, /skill-row--suite-member/, '套件成员要缩进到套件分组下')
 assert.match(sessionWelcome, /skillMarketBadge/, '会话 Skill 面板要显示来源徽标')
 // 用户消息悬停不能被时间替换 (会导致闪烁且无法复制).
 assert.doesNotMatch(entryCard, /group-hover\/preview:hidden/, '悬停不得隐藏用户消息正文')
