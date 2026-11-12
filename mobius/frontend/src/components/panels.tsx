@@ -86,6 +86,7 @@ import { PrimaryActionButton } from './primary-action-button'
 import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+import { closeMobileSheet } from '../services/mobile-sheet'
 
 type AdminTmuxContext = {
   session_id: string
@@ -6682,9 +6683,9 @@ function MigrationItemEditModal({
 
   return (
     <>
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex max-h-[88vh] w-full max-w-2xl flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -6822,9 +6823,9 @@ function MigrationItemAccessModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -6911,9 +6912,9 @@ function MigrationBatchAccessModal({
     { value: 'public', label: '公开', description: '所有登录用户可见' },
   ]
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -7004,9 +7005,9 @@ function MigrationMoveTargetModal({
     : (item?.name ?? kindLabel)
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">

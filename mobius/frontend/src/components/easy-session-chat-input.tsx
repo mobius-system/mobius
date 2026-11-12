@@ -211,7 +211,20 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
   const baseInputHeight = 110
   const baseTextAreaHeight = 56
   // 移动端欢迎页底行换行成两行 (配置条一行 + 动作键一行), 非文本区高度要多出一行
-  const mobileBottomRowExtra = isMobile && isCreateMode ? 40 : 0
+  // 移动端配置条在窄屏会换行 (项目/任务 + Skill/Memory), 真实行高由 ResizeObserver 量出来,
+  // 不再写死 40px —— 否则 320-390px 宽时 Skill/Memory 会被裁掉.
+  const inputRowRef = useRef<HTMLDivElement | null>(null)
+  const [inputRowHeight, setInputRowHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = inputRowRef.current
+    if (!el) return
+    const update = () => setInputRowHeight(el.getBoundingClientRect().height)
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    update()
+    return () => observer.disconnect()
+  }, [isCreateMode, isMobile])
+  const mobileBottomRowExtra = isMobile && isCreateMode ? Math.max(0, Math.round(inputRowHeight) - 40) : 0
   const chromeHeight = baseInputHeight - baseTextAreaHeight + mobileBottomRowExtra
   const maxInputHeight = baseInputHeight * 3
   const [textAreaHeight, setTextAreaHeight] = useState(baseTextAreaHeight)
@@ -408,7 +421,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             右侧: 模型切换 (文字+chevron) | 语音 | 发送 (蓝色圆形, 运行时变红色停止)
             注意: 此行不能 overflow-hidden — 语音/终止按钮的脉冲光晕 (box-shadow) 需要溢出显示;
             长文案裁切由内部各子容器自身的 overflow-hidden 负责 (config-bar / hint 行)。 */}
-      <div className="easy-session-input-row absolute bottom-0 left-0 right-0 flex h-10 min-w-0 items-center justify-between gap-2 px-3 pb-1.5">
+      <div ref={inputRowRef} className="easy-session-input-row absolute bottom-0 left-0 right-0 flex h-10 min-w-0 items-center justify-between gap-2 px-3 pb-1.5">
         {/* 左侧: 配置条 (欢迎页: 项目/任务/Skill·Memory) — 设备中枢选择 + Skill/Memory 注入 */}
         <div className="easy-session-input-left flex min-w-0 items-center gap-3">
           {/* 欢迎页: 配置条 (项目下拉 = 设备中枢选择, + SkillMemoryPicker) */}

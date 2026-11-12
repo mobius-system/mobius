@@ -7913,6 +7913,12 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
   [data-mode="create_session_mode"] .easy-session-input-left {
     width: 100%;
   }
+  /* 窄屏时配置条自身允许换行: 项目/任务在一行, Skill/Memory 自动落到下一行,
+     不再把 Memory 裁成「Memc」. 行高由 easy-session-chat-input 的 ResizeObserver 回填. */
+  [data-mode="create_session_mode"] .easy-session-config-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
 }
 
 /* ===== 弹窗交互规范 (issue 2026-10-23, impeccable) =====

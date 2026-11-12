@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { Copy, Eye, Lock, Store, Trash2, Upload } from 'lucide-react'
 import { api } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
@@ -464,6 +465,13 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                     {!sk.market?.submission_status && sk.market?.slug && (
                       <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.10)' }}>来自市场 v{sk.market.version}</span>
                     )}
+                    {!sk.market && (
+                      <span
+                        className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
+                        style={{ color: 'var(--text-muted)', background: 'rgba(148,163,184,.10)' }}
+                        title={scope === 'user' ? '尚未发布到技能市场' : '项目级技能，复制到「我的」后可发布'}
+                      >未发布</span>
+                    )}
                   </div>
                   {sk.description && (
                     <p className="text-[length:var(--fs-sm)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{sk.description}</p>
@@ -591,9 +599,9 @@ function SkillBodyViewer({ baseUrl, skillId, title, onClose, canEdit }: { baseUr
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div className="relative w-[760px] max-h-[80vh] rounded-2xl shadow-2xl flex flex-col"
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭 SKILL.md" onClick={() => closeMobileSheet(onClose)} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(760px,calc(100vh-32px))] w-[min(760px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
@@ -606,7 +614,7 @@ function SkillBodyViewer({ baseUrl, skillId, title, onClose, canEdit }: { baseUr
                 编辑
               </button>
             )}
-            <button onClick={onClose} className="p-1 rounded hover:bg-[var(--bg-hover)] transition-colors" style={{ color: 'var(--text-muted)' }}>
+            <button onClick={() => closeMobileSheet(onClose)} className="p-1 rounded hover:bg-[var(--bg-hover)] transition-colors" style={{ color: 'var(--text-muted)' }}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           </div>
