@@ -331,6 +331,8 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
     return groups
   }, [skills])
 
+  const suiteCount = skillGroups.filter(group => group.suite).length
+
   const toggleSuite = (slug: string) => {
     setCollapsedSuites(previous => {
       const next = new Set(previous)
@@ -340,92 +342,79 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
     })
   }
 
-  const renderSkillRow = (sk: any, nested = false) => (
-    <div key={sk.id} data-testid={`skill-row-${sk.id}`} className={`p-3 bg-[var(--bg-card)] rounded-lg hover:bg-[var(--bg-card-hover)] transition-colors${nested ? ' skill-row--suite-member' : ''}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-[180px] flex-[1_1_180px]">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
-            <span className="min-w-32 max-w-full flex-[1_1_8rem] text-[length:var(--fs-lg)] font-medium leading-5 break-words truncate" style={{ color: 'var(--text-primary)' }}>{sk.name}</span>
-            {typeof sk.body_length === 'number' && (
-              <span className="text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: 'var(--text-muted)', background: 'rgba(255,255,255,0.04)' }}>
-                {sk.body_length} 字符
-              </span>
+  const renderSkillRow = (sk: any, nested = false) => {
+    const badge = skillMarketBadge(sk.market)
+    const suitePath = String(sk.market?.suite?.path || '')
+    const folder = suitePath.includes('/') ? suitePath.slice(0, suitePath.lastIndexOf('/')) : ''
+    return (
+      <div
+        key={sk.id}
+        data-testid={`skill-row-${sk.id}`}
+        className={`group/skill flex items-start gap-3 py-2.5 pr-1 transition-colors hover:bg-[var(--bg-card-hover)] ${nested ? 'pl-10 skill-row--suite-member' : 'pl-1'}`}
+      >
+        <span
+          className={`mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full ${nested ? 'bg-[#a855f7]' : 'bg-[var(--text-muted)]'}`}
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{sk.name}</span>
+            {nested && folder && (
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted} title={suitePath}>{folder}</span>
             )}
-            <span className="text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#60a5fa', background: 'rgba(96,165,250,0.08)' }}>
-              {visibilityLabel(sk.visibility, sk.scope)}
+            {!nested && badge && (
+              <span
+                className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]"
+                style={MARKET_TONE_STYLE[badge.tone]}
+                title={sk.market?.submission_error || undefined}
+              >{badge.label}</span>
+            )}
+            {!nested && !badge && sk.scope !== 'builtin' && (
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+            )}
+            <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+              {visibilityLabel(sk.visibility, sk.scope)}{typeof sk.body_length === 'number' ? ` · ${sk.body_length} 字符` : ''}
             </span>
-            {(() => {
-              const badge = skillMarketBadge(sk.market)
-              if (badge) {
-                // 已经在套件分组内, 不再重复套件名; 改为显示成员在套件里的目录层级.
-                if (nested && badge.tone === 'purple') {
-                  const path = String(sk.market?.suite?.path || '')
-                  const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-                  if (!folder) return null
-                  return (
-                    <span
-                      className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
-                      style={MARKET_TONE_STYLE.muted}
-                      title={path}
-                    >{folder}</span>
-                  )
-                }
-                return (
-                  <span
-                    className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
-                    style={MARKET_TONE_STYLE[badge.tone]}
-                    title={sk.market?.suite?.path || sk.market?.submission_error || undefined}
-                  >{badge.label}</span>
-                )
-              }
-              if (sk.scope === 'builtin') return null
-              return (
-                <span
-                  className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
-                  style={MARKET_TONE_STYLE.muted}
-                  title={scope === 'user' ? '尚未发布到技能市场' : '项目级技能，复制到「我的」后可发布'}
-                >未发布</span>
-              )
-            })()}
           </div>
           {sk.description && (
-            <p className="text-[length:var(--fs-sm)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{sk.description}</p>
+            <p className="mt-0.5 line-clamp-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{sk.description}</p>
           )}
         </div>
-        <div className="ml-auto flex flex-[0_1_auto] flex-wrap items-center justify-end gap-1">
-          <button onClick={() => setViewing(sk)} title="查看 SKILL.md"
-            className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+        <div className="flex flex-shrink-0 items-center gap-0.5 pt-0.5 transition-opacity md:opacity-40 md:group-hover/skill:opacity-100 md:group-focus-within/skill:opacity-100">
+          <button onClick={() => setViewing(sk)} title="查看 SKILL.md" aria-label={`查看 ${sk.name}`}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--text-muted)' }}>
             <Eye className="w-3.5 h-3.5" />
           </button>
           {sk.can_manage && scope !== 'project' && (
-            <button onClick={() => setAccessing(sk)} title="设置可见性和指定用户"
-              className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+            <button onClick={() => setAccessing(sk)} title="设置可见性和指定用户" aria-label={`设置 ${sk.name} 的可见性`}
+              className="hidden h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
+              style={{ color: 'var(--text-muted)' }}>
               <Lock className="w-3.5 h-3.5" />
             </button>
           )}
           {scope === 'user' && sk.can_manage && (
-            <button onClick={() => setPublishingSkill(sk)} title="发布到技能市场"
+            <button onClick={() => setPublishingSkill(sk)} title="发布到技能市场" aria-label={`发布 ${sk.name}`}
               data-testid="skill-publish-entry"
-              className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-emerald-500/10 hover:text-emerald-400"
-              style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-emerald-500/10 hover:text-emerald-400"
+              style={{ color: 'var(--text-muted)' }}>
               <Store className="w-3.5 h-3.5" />
             </button>
           )}
-          <button onClick={() => setMoving(sk)} title={scope === 'user' ? '复制到项目级' : '复制到我的 / 其他项目'}
-            className="h-7 w-7 inline-flex items-center justify-center rounded border transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+          <button onClick={() => setMoving(sk)} title={scope === 'user' ? '复制到项目级' : '复制到我的 / 其他项目'} aria-label={`复制 ${sk.name}`}
+            className="hidden h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
+            style={{ color: 'var(--text-muted)' }}>
             <Copy className="w-3.5 h-3.5" />
           </button>
-          <button onClick={() => handleDelete(sk)} title="移除"
-            className="h-7 w-7 inline-flex items-center justify-center rounded border hover:bg-red-500/10 hover:text-red-400 transition-colors" style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>
+          <button onClick={() => handleDelete(sk)} title="移除" aria-label={`删除 ${sk.name}`}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-red-500/10 hover:text-red-400"
+            style={{ color: 'var(--text-muted)' }}>
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div data-tour={managerTour} className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl p-4">
@@ -433,6 +422,11 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         <div className="flex items-center gap-1.5 min-w-0">
           <h3 className="text-[length:var(--fs-lg)] font-semibold whitespace-nowrap flex-shrink-0" style={{ color: 'var(--text-primary)' }}>{title}</h3>
           <HelpHint text={desc} />
+          {skills.length > 0 && (
+            <span className="whitespace-nowrap text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+              {skills.length} 个技能{suiteCount > 0 ? ` · ${suiteCount} 个套件` : ''}
+            </span>
+          )}
         </div>
         <div className="flex min-w-0 flex-wrap justify-end gap-1">
           <input
@@ -610,38 +604,60 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         <div className="text-[length:var(--fs-md)] py-4 text-center" style={{ color: 'var(--text-muted)' }}>暂无 skill, 点击右上角添加</div>
       ) : (
         <div className="space-y-2">
-          {skillGroups.map(group => (
-            <div key={group.key} className="space-y-1">
-              {group.suite ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => toggleSuite(group.suite.slug)}
-                    data-testid={`suite-group-${group.suite.slug}`}
-                    aria-expanded={!collapsedSuites.has(group.suite.slug)}
-                    className="flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
-                    style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}
-                  >
-                    {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
-                    <Package className="h-4 w-4 flex-shrink-0" style={{ color: '#a855f7' }} />
-                    <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {group.suite.name || group.suite.slug}
-                    </span>
-                    <span className="flex-shrink-0 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-                      v{group.suite.version || ''} · {group.skills.length} 个技能
-                    </span>
-                  </button>
-                  {!collapsedSuites.has(group.suite.slug) && (
-                    <div className="ml-3 space-y-2 border-l pl-2" style={{ borderColor: 'var(--border-color)' }}>
-                      {group.skills.map(sk => renderSkillRow(sk, true))}
-                    </div>
-                  )}
-                </>
-              ) : (
-                group.skills.map(sk => renderSkillRow(sk, false))
-              )}
-            </div>
-          ))}
+          {skillGroups.map((group, groupIndex) => {
+            const collapsed = group.suite ? collapsedSuites.has(group.suite.slug) : false
+            return (
+              <div
+                key={group.key}
+                className={groupIndex > 0 ? 'border-t' : undefined}
+                style={groupIndex > 0 ? { borderColor: 'var(--border-color)' } : undefined}
+              >
+                {group.suite ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleSuite(group.suite.slug)}
+                      data-testid={`suite-group-${group.suite.slug}`}
+                      aria-expanded={!collapsed}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                      style={{ background: 'color-mix(in srgb, #a855f7 7%, transparent)' }}
+                    >
+                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
+                        <Package className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                          <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
+                        </span>
+                        <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                          {group.skills.length} 个技能 · {collapsed ? '已收起' : '点击收起'}
+                        </span>
+                      </span>
+                      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md" style={{ color: 'var(--text-muted)' }}>
+                        {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </span>
+                    </button>
+                    {!collapsed && (
+                      <div className="pb-1" style={{ borderTop: '1px solid var(--border-color)' }}>
+                        {group.skills.map((sk, memberIndex) => (
+                          <div
+                            key={sk.id}
+                            className={memberIndex > 0 ? 'border-t' : undefined}
+                            style={memberIndex > 0 ? { borderColor: 'var(--border-color)' } : undefined}
+                          >
+                            {renderSkillRow(sk, true)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  group.skills.map(sk => renderSkillRow(sk, false))
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
 
