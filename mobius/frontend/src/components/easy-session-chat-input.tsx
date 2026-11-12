@@ -423,7 +423,9 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             长文案裁切由内部各子容器自身的 overflow-hidden 负责 (config-bar / hint 行)。 */}
       <div ref={inputRowRef} className="easy-session-input-row absolute bottom-0 left-0 right-0 flex h-10 min-w-0 items-center justify-between gap-2 px-3 pb-1.5">
         {/* 左侧: 配置条 (欢迎页: 项目/任务/Skill·Memory) — 设备中枢选择 + Skill/Memory 注入 */}
-        <div className="easy-session-input-left flex min-w-0 items-center gap-3">
+        {/* 会话内左侧只有工具菜单 + 记忆和技能, 固定宽度, 不允许被右侧模型 pill 挤到
+            溢出重叠; 欢迎页的配置条仍需 min-w-0 参与收缩/换行. */}
+        <div className={`easy-session-input-left flex items-center ${follow ? 'flex-shrink-0 gap-1 sm:gap-3' : 'min-w-0 gap-3'}`}>
           {/* 欢迎页: 配置条 (项目下拉 = 设备中枢选择, + SkillMemoryPicker) */}
           {props.toolbar && props.mode === 'create_session_mode' && (
             <div className="flex min-w-0 items-center gap-1 overflow-hidden easy-session-config-bar sm:gap-1.5">{props.toolbar}</div>
@@ -467,7 +469,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               data-testid="easy-session-skill-memory-entry"
               title="记忆和技能（打开会话 Skill / Memory）"
               aria-label="记忆和技能"
-              className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-2 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40"
+              className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40 sm:px-2"
               style={{ color: 'var(--text-secondary)' }}
             >
               <Brain className="h-4 w-4" strokeWidth={1.9} />
