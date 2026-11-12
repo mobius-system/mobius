@@ -432,6 +432,61 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 
 ---
 
+## 11.5 套件导入实现方案（M3）
+
+市场套件不是「一个包含全部技能的 ZIP」：套件 ZIP 只含 `COLLECTION.json` 与各目录的
+`FOLDER.md`，成员技能要按 `entries[].path/slug/version/sha256` 逐个从技能下载接口获取。
+
+**后端 `importSuite` 流程**：
+
+1. `downloadVerifiedArtifact({kind:'suite'})`：下载套件 ZIP，校验 SHA-256，按
+   `nutshell.skill-collection-signature.v1` 验签，并复核详情 `entries` 与包内
+   `COLLECTION.json` 的成员固定值一致（`download.ts` 已实现）。
+2. 解析 `entries`：`available === false` 时**中止安装**并列出受影响成员（市场规则要求停止）。
+3. 解压套件 ZIP（`unzip_utf8.py` 已支持中文目录），读取 `COLLECTION.json` 和每级
+   `FOLDER.md`，作为套件展示元数据保存，不写入技能正文。
+4. 依次对每个 `kind=skill` 成员：
+   - `downloadVerifiedArtifact({kind:'skill', slug, version})` → 独立验签 + 摘要校验；
+   - 解压并定位 `SKILL.md`；
+   - 安装到目标 scope（用户级/项目级）。
+5. **落盘布局（推荐）**：成员技能平铺安装为普通技能，目录名用
+   `<suite-slug>__<folder-path>__<member-slug>` 避免冲突；每个成员的
+   `.mobius-market.json` 增加 `suite: {slug, version, path, folder_md}`。
+   这样现有技能发现、会话注入、编辑链路完全不需要改。
+6. **原子性**：所有成员先下载/验签到暂存目录，全部成功后再统一移动到技能库；
+   任一失败则清理暂存并回滚，避免「装了一半的套件」。
+7. **去重**：同一成员技能被多个套件引用时，按 `slug+version+sha256` 复用已有安装，
+   在 sidecar 的 `suites` 数组里追加成员关系。
+8. **本地套件记录**：`/data/protected_data/skill-market/suites/user=<uid>/<slug>.json`
+   保存版本、成员清单、安装后的 skillId、FOLDER.md 内容，供「已安装套件」展示与卸载。
+
+**接口**：
+
+- `POST /api/skill-market/import-suite`
+  body `{ slug, version, scope: 'user'|'project', project_id?, conflict }`
+  → `{ suite, installed: [...], skipped: [...], members: [...] }`
+- `GET /api/skill-market/suites/installed` → 当前用户的套件记录
+- `DELETE /api/skill-market/suites/:slug`（可选）→ 卸载该套件安装的成员（需确认）
+
+**前端**：
+
+- 套件详情弹窗：目录树 + 成员可用性 + 「安装套件」；进度按成员显示 `3/6`。
+- 导入完成后：成员技能带「来自套件 · <套件名>」徽标；技能列表可按套件分组/折叠。
+- 卸载：在「已安装套件」卡片上提供，二次确认后删除该套件安装的成员（用户手动改过的成员跳过并提示）。
+
+**验证**：
+
+- 用真实公开套件 `academic-talk@1.1.0`（6 个成员）做一次测试用户导入：
+  套件验签、每个成员验签、中文目录解压、成员 `available=false` 中止、冲突/回滚。
+- 新增 `tests/easy-suite-import.test.mjs` 契约测试；在测试文档补 S1-S6 用例。
+
+**风险**：
+
+- 成员数量多时逐个下载耗时；需要顺序下载 + 进度提示，避免并发打爆市场。
+- 套件目录语义在 Mobius 中没有对应概念，MVP 用平铺 + 元数据，不新增技能树层级。
+
+---
+
 ## 12. 涉及文件清单（供评审）
 
 **前端（新增）**
