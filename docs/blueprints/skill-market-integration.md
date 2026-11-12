@@ -260,6 +260,9 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 
 1. 默认 `slug = safeSlug(skill.name)`，`version` 用户填写（默认 `1.0.0`）；
    `license` 用户填写（必填）；`name/summary` 取技能元数据（为空时要求补全）。
+   **`categories` 必填 1-16 个**（市场合法词表：research / medicine / writing /
+   presentations / literature / grants / citations / review / chemistry / databases）；
+   从市场导入的技能默认 slug 加 `-mobius` 后缀，避免与其他发布者的全局 slug 冲突。
 2. 目录结构：ZIP 根目录 `manifest.json` + `SKILL.md` + 附带文件。
    `manifest.json.publisher = "mobius"`，`slug/version` 与 metadata 一致。
 3. 计算**最终 ZIP 原始字节**的小写十六进制 SHA-256。

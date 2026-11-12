@@ -2,10 +2,19 @@ import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { Copy, Eye, Lock, Store, Trash2, Upload } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
+import { skillMarketBadge, type SkillMarketBadge } from '../services/skill-market'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
 import { HelpHint } from './project-page/help-hint'
+const MARKET_TONE_STYLE: Record<SkillMarketBadge['tone'], { color: string; background: string }> = {
+  green: { color: '#10b981', background: 'rgba(16,185,129,.12)' },
+  amber: { color: '#f59e0b', background: 'rgba(245,158,11,.12)' },
+  red: { color: '#ef4444', background: 'rgba(239,68,68,.12)' },
+  purple: { color: '#a855f7', background: 'rgba(168,85,247,.12)' },
+  muted: { color: 'var(--text-muted)', background: 'rgba(148,163,184,.12)' },
+}
+
 // 市场面板按需加载: 技能管理在极简模式/用户中心/项目设置都会出现, 不能把市场整包带进首屏.
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 const SkillPublishDialog = lazy(() => import('./skill-publish-dialog').then(module => ({ default: module.SkillPublishDialog })))
@@ -453,28 +462,26 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                     <span className="text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#60a5fa', background: 'rgba(96,165,250,0.08)' }}>
                       {visibilityLabel(sk.visibility, sk.scope)}
                     </span>
-                    {sk.market?.submission_status === 'pending_review' && (
-                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#f59e0b', background: 'rgba(245,158,11,.12)' }}>待审核</span>
-                    )}
-                    {sk.market?.submission_status === 'published' && (
-                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.12)' }}>已发布</span>
-                    )}
-                    {sk.market?.submission_status === 'rejected' && (
-                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#ef4444', background: 'rgba(239,68,68,.12)' }}>已驳回</span>
-                    )}
-                    {!sk.market?.submission_status && sk.market?.slug && !sk.market?.suite && (
-                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.10)' }}>来自市场 v{sk.market.version}</span>
-                    )}
-                    {!sk.market?.submission_status && sk.market?.suite && (
-                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" title={`套件 ${sk.market.suite.slug} 的成员：${sk.market.suite.path}`} style={{ color: '#a855f7', background: 'rgba(168,85,247,.10)' }}>来自套件 · {sk.market.suite.name || sk.market.suite.slug}</span>
-                    )}
-                    {!sk.market && (
-                      <span
-                        className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
-                        style={{ color: 'var(--text-muted)', background: 'rgba(148,163,184,.10)' }}
-                        title={scope === 'user' ? '尚未发布到技能市场' : '项目级技能，复制到「我的」后可发布'}
-                      >未发布</span>
-                    )}
+                    {(() => {
+                      const badge = skillMarketBadge(sk.market)
+                      if (badge) {
+                        return (
+                          <span
+                            className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
+                            style={MARKET_TONE_STYLE[badge.tone]}
+                            title={sk.market?.suite?.path || sk.market?.submission_error || undefined}
+                          >{badge.label}</span>
+                        )
+                      }
+                      if (sk.scope === 'builtin') return null
+                      return (
+                        <span
+                          className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap"
+                          style={MARKET_TONE_STYLE.muted}
+                          title={scope === 'user' ? '尚未发布到技能市场' : '项目级技能，复制到「我的」后可发布'}
+                        >未发布</span>
+                      )
+                    })()}
                   </div>
                   {sk.description && (
                     <p className="text-[length:var(--fs-sm)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{sk.description}</p>

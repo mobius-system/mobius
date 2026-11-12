@@ -125,6 +125,7 @@ export function publishSkillToMarket(params: {
   license: string
   name?: string
   summary?: string
+  categories?: string[]
 }) {
   return api('/api/skill-market/publish', {
     method: 'POST',
@@ -135,6 +136,7 @@ export function publishSkillToMarket(params: {
       license: params.license,
       name: params.name,
       summary: params.summary,
+      categories: params.categories,
     }),
   }) as Promise<{ submission: MarketSubmission; manifest: any; sha256: string; idempotency_key: string }>
 }
@@ -203,6 +205,30 @@ export function uninstallSkillMarketSuite(slug: string) {
     removed: number
     skipped: string[]
   }>
+}
+
+export type SkillMarketBadge = {
+  label: string
+  tone: 'green' | 'amber' | 'red' | 'purple' | 'muted'
+}
+
+/**
+ * 技能列表/会话 Skill 面板统一来源徽标:
+ *   待审核 / 已发布 / 已驳回 / 提交失败
+ *   来自套件 · 名称
+ *   来自市场 vX (仅导入技能, 必须有 origin/imported_at, 避免投稿失败被误判)
+ * 本地技能返回 null, 由调用方显示「未发布」.
+ */
+export function skillMarketBadge(market: any): SkillMarketBadge | null {
+  if (!market) return null
+  const status = String(market.submission_status || '')
+  if (status === 'pending_review' || status === 'submitting') return { label: '待审核', tone: 'amber' }
+  if (status === 'published') return { label: '已发布', tone: 'green' }
+  if (status === 'rejected') return { label: '已驳回', tone: 'red' }
+  if (status === 'error') return { label: '提交失败', tone: 'red' }
+  if (market.suite) return { label: `来自套件 · ${market.suite.name || market.suite.slug || '套件'}`, tone: 'purple' }
+  if (market.origin === 'skill' || market.imported_at) return { label: `来自市场 v${market.version || ''}`.trim(), tone: 'green' }
+  return null
 }
 
 export function formatMarketBytes(bytes?: number) {

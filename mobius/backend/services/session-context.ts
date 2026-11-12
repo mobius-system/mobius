@@ -97,6 +97,8 @@ function compactSkillForSnapshot(sk: any): any {
     research_role: sk.research_role || '',
     dirName: sk.dirName || (parsed ? parsed.dirName : null),
     body: sk.body || '',
+    // 技能来源/投稿状态: 会话 Skill 面板要显示「来自市场 / 来自套件 / 未发布」.
+    market: sk.market || null,
   };
 }
 
@@ -298,6 +300,8 @@ function shapeSkillForContext(s: any): any {
     dirName: parsed ? parsed.dirName : null,
     // 项目级 skill 的贡献者 (升级/安装人) — 供前端标记「由我升级, 可取消」
     contributor_id: s.scope === 'project' ? (s.created_by || null) : null,
+    // 技能来源/投稿状态: 会话 Skill 面板显示「来自市场 / 来自套件 / 未发布」.
+    market: s.market || null,
   };
 }
 

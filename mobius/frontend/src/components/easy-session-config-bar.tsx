@@ -346,11 +346,11 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
         </>
       )}
       {/* 模型选择已移至输入框右下的模型 pill (EasySessionModelPill), 语言默认 zh 不再展示 */}
-      {/* 欢迎页把 Skill / Memory 拆成两个明确入口 (issue 2026-11-12): 不再合并成
-          「记忆和技能」一个按钮 —— 用户要能一眼看到这两个能力各自在哪. */}
+      {/* 欢迎页保留原「记忆和技能」单入口: 弹窗内用 Tab 切换 Skill / Memory,
+          Skill Tab 内提供技能市场入口. 用户要求不拆成两个按钮 (issue 2026-11-12). */}
       <SkillMemoryPicker
+        singleTrigger
         dark={dark}
-        compact
         onOpenMarket={onOpenMarket}
         skills={availSkills}
         memories={availMemories}

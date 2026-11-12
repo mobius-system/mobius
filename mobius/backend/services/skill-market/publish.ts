@@ -117,13 +117,19 @@ export async function publishSkill(input: PublishInput) {
   const name = String(input.name || skill.name || '').trim() || slug;
   const summary = String(input.summary || skill.description || name).trim().slice(0, 2000);
   const existingMeta = bundle.meta || {};
+  // 市场要求 categories 必填 1-16 个; 未提供时给一个合法默认值, 避免 422.
+  const categories = (Array.isArray(input.categories) ? input.categories : [])
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .slice(0, 16);
+  if (categories.length === 0) categories.push('research');
   const manifest = buildManifest({
     slug,
     name,
     version,
     summary,
     license,
-    categories: Array.isArray(input.categories) ? input.categories : [],
+    categories,
     capabilities: Array.isArray(existingMeta.capabilities) ? existingMeta.capabilities : [],
   });
 
@@ -157,13 +163,15 @@ export async function publishSkill(input: PublishInput) {
       : idempotencyKey(slug, version, sha256);
 
     // 发送前先持久化, 进程中断后重试仍沿用同一幂等键.
+    // 注意: 不要把投稿 slug/version/sha256 写到顶层的市场来源字段 —— 本地技能
+    // 投稿失败时会被误判为「来自市场」。来源身份只用导入时写入的 origin/slug/version.
     Skills.updateMarketMeta(input.skillId, {
-      provider: 'medbuddy',
-      slug,
-      version,
-      sha256,
-      submission_key: key,
+      categories,
+      submission_provider: 'medbuddy',
+      submission_slug: slug,
+      submission_version: version,
       submission_sha256: sha256,
+      submission_key: key,
       submission_status: 'submitting',
       submission_submitted_at: new Date().toISOString(),
     });

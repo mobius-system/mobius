@@ -4,7 +4,16 @@ import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
+import { skillMarketBadge, type SkillMarketBadge } from '../services/skill-market'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+
+const MARKET_TONE_STYLE: Record<SkillMarketBadge['tone'], { color: string; background: string }> = {
+  green: { color: '#10b981', background: 'rgba(16,185,129,.12)' },
+  amber: { color: '#f59e0b', background: 'rgba(245,158,11,.12)' },
+  red: { color: '#ef4444', background: 'rgba(239,68,68,.12)' },
+  purple: { color: '#a855f7', background: 'rgba(168,85,247,.12)' },
+  muted: { color: 'var(--text-muted)', background: 'rgba(148,163,184,.12)' },
+}
 import { ButtonVisibilitySwitchList, type VisibilityOption, UnifiedButton, useUnifiedButtonGroup } from './unified-button-group'
 
 const TimeConsumePanel = lazy(() => import('./time-consume-panel'))
@@ -298,6 +307,15 @@ type EditorItem = {
   scope: Scope
   body?: string
   enabled?: boolean
+  /** 技能市场来源/投稿状态 (本地技能为 null) */
+  market?: {
+    slug?: string
+    version?: string
+    submission_status?: string
+    submission_error?: string
+    suite?: { slug?: string; name?: string; path?: string } | null
+    [key: string]: unknown
+  } | null
 }
 
 interface SelectionSnapshotResponse {
@@ -1063,6 +1081,25 @@ export function SessionSkillMemoryEditor({
                         }}>
                         {scopeStyle.label}
                       </span>
+                      {(() => {
+                        const badge = skillMarketBadge(it.market)
+                        if (badge) {
+                          return (
+                            <span
+                              className="max-w-[12rem] flex-shrink-0 truncate rounded px-1 py-px text-[length:var(--fs-2xs)]"
+                              style={MARKET_TONE_STYLE[badge.tone]}
+                              title={it.market?.suite?.path || it.market?.submission_error || undefined}
+                            >{badge.label}</span>
+                          )
+                        }
+                        if (kind !== 'skill' || it.scope === 'builtin') return null
+                        return (
+                          <span
+                            className="flex-shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]"
+                            style={MARKET_TONE_STYLE.muted}
+                          >未发布</span>
+                        )
+                      })()}
                     </div>
                     {it.description && (
                       <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{it.description}</div>

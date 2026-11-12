@@ -11,6 +11,34 @@ import {
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const VERSION_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 
+// 市场当前使用的分类词表 (从公开技能 manifest 统计); 必填 1-16 个.
+const MARKET_CATEGORIES = [
+  { value: 'research', label: '研究' },
+  { value: 'medicine', label: '医学' },
+  { value: 'writing', label: '写作' },
+  { value: 'presentations', label: '演示' },
+  { value: 'literature', label: '文献' },
+  { value: 'grants', label: '基金' },
+  { value: 'citations', label: '引用' },
+  { value: 'review', label: '审阅' },
+  { value: 'chemistry', label: '化学' },
+  { value: 'databases', label: '数据库' },
+] as const
+
+function guessCategory(text: string): string {
+  const value = text.toLowerCase()
+  if (/医学|medicine|临床|医疗|clinical/.test(value)) return 'medicine'
+  if (/化学|chemistry|分子|material/.test(value)) return 'chemistry'
+  if (/演示|幻灯片|slide|presentation|答辩/.test(value)) return 'presentations'
+  if (/文献|literature|paper|论文|综述/.test(value)) return 'literature'
+  if (/写作|writing|文稿|编辑/.test(value)) return 'writing'
+  if (/引用|citation|参考文献/.test(value)) return 'citations'
+  if (/基金|grant|申请/.test(value)) return 'grants'
+  if (/数据库|database|sql|数据/.test(value)) return 'databases'
+  if (/审阅|review|评审/.test(value)) return 'review'
+  return 'research'
+}
+
 function slugify(value: string) {
   return value
     .toLowerCase()
@@ -38,11 +66,24 @@ export function SkillPublishDialog({
   onPublished?: () => void
 }) {
   const market = skill?.market || null
+  const importedSlug = String(market?.slug || '')
+  const importedPublisher = String(market?.publisher?.alias || '')
+  // 从市场导入的技能 slug 已被原发布者占用; 默认加 -mobius 后缀, 避免直接 409.
+  const defaultSlug = importedSlug && importedPublisher && importedPublisher !== 'mobius'
+    ? `${importedSlug}-mobius`
+    : importedSlug || slugify(String(skill?.name || ''))
   const [name, setName] = useState(String(skill?.name || ''))
-  const [slug, setSlug] = useState(String(market?.slug || slugify(String(skill?.name || ''))))
+  const [slug, setSlug] = useState(String(defaultSlug))
   const [version, setVersion] = useState(String(market?.version || '1.0.0'))
   const [license, setLicense] = useState(String(market?.license || ''))
   const [summary, setSummary] = useState(String(skill?.description || ''))
+  const [categories, setCategories] = useState<string[]>(() => {
+    const existing = Array.isArray(market?.categories)
+      ? market.categories.map(String).filter((value: string) => MARKET_CATEGORIES.some(item => item.value === value))
+      : []
+    if (existing.length > 0) return existing.slice(0, 16)
+    return [guessCategory(`${skill?.name || ''} ${skill?.description || ''}`)]
+  })
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -66,6 +107,10 @@ export function SkillPublishDialog({
       setError('请填写许可证（例如 MIT、CC-BY-4.0）')
       return
     }
+    if (categories.length === 0) {
+      setError('请至少选择一个分类')
+      return
+    }
     setSubmitting(true)
     try {
       const result = await publishSkillToMarket({
@@ -75,12 +120,23 @@ export function SkillPublishDialog({
         license: license.trim(),
         name: name.trim() || undefined,
         summary: summary.trim() || undefined,
+        categories,
       })
       setSubmission(result.submission)
       setStatus(result.submission?.status || 'pending_review')
       onPublished?.()
     } catch (err: any) {
-      setError(err?.message || '提交失败')
+      const code = String(err?.code || '')
+      const message = String(err?.message || '提交失败')
+      if (code === 'slug_conflict' || /slug_conflict|slug.*冲突/i.test(message)) {
+        setError('技能标识 (slug) 已被市场占用，请换一个，例如在末尾加 -mobius 或你自己的前缀')
+      } else if (code === 'version_conflict' || /version_conflict/i.test(message)) {
+        setError('该版本已存在，请升级版本号后重试')
+      } else if (code === 'idempotency_conflict') {
+        setError('同一幂等键提交了不同内容，请修改版本号后重试')
+      } else {
+        setError(message)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -146,6 +202,30 @@ export function SkillPublishDialog({
                 style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)' }} />
               <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>小写字母、数字、短横线；市场内全局唯一。</span>
             </label>
+
+            <div className="grid gap-1">
+              <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>分类（必选，1-16 个）</span>
+              <div className="flex flex-wrap gap-1.5">
+                {MARKET_CATEGORIES.map(item => {
+                  const active = categories.includes(item.value)
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => setCategories(previous => active
+                        ? previous.filter(value => value !== item.value)
+                        : previous.length >= 16 ? previous : [...previous, item.value])}
+                      disabled={submitting}
+                      data-testid={`skill-publish-category-${item.value}`}
+                      className="rounded-full border px-2.5 py-1 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50"
+                      style={active
+                        ? { borderColor: 'rgba(96,165,250,.6)', background: 'rgba(59,130,246,.16)', color: '#60a5fa' }
+                        : { borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}
+                    >{item.label}</button>
+                  )
+                })}
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1">

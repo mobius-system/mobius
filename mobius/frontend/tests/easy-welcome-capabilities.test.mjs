@@ -72,10 +72,10 @@ assert.doesNotMatch(
   /iconOnlyTrigger/,
   'skill & memory 不能只留一个没字的光图标',
 )
-assert.doesNotMatch(
+assert.match(
   barSource,
-  /singleTrigger/,
-  'Skill / Memory 必须拆成两个独立入口, 不能合并成一个「记忆和技能」按钮',
+  /<SkillMemoryPicker[\s\S]{0,120}singleTrigger/,
+  '欢迎页保留「记忆和技能」单入口, 弹窗内用 Tab 切换 Skill / Memory',
 )
 assert.match(
   barSource,
@@ -84,8 +84,8 @@ assert.match(
 )
 assert.match(
   createSource,
-  /'Skill'[\s\S]{0,200}'Memory'|Skill 选择[\s\S]{0,200}Memory 选择/,
-  'SkillMemoryPicker 要分别渲染 Skill 与 Memory 两个入口',
+  /Skill 选择[\s\S]{0,200}Memory 选择/,
+  'SkillMemoryPicker 弹窗内仍要区分 Skill 与 Memory',
 )
 // ④ 运行中枢: 在模型左侧 (输入框右下), 与会话页同款图标, 与模型紧挨着 (gap-1.5)
 assert.match(

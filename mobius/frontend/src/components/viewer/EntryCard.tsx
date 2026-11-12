@@ -516,11 +516,15 @@ function JsonEntryCardInner({ entry, lineNo, forceOpen = false, searchHighlighte
         {/* 精简模式展开时正文已渲染完整摘要 (headerSummary.full), header 顶部 short 与之重复 → 隐藏;
             折叠态或 code/field/plan/image 等其它模式仍保留 short 作预览.
             任务工具卡用 effectiveHeaderSummary (累积快照的 "计划 · X/N · 标题"). */}
-        {/* 悬停摘要行时用该条目时间替换摘要文字, 平时只显示摘要且时间不占位 */}
-        {/* Hovering the preview line swaps the summary text for the entry time; idle keeps only the summary */}
-        <span className={`jsonl-entry-summary-preview ${easyOpener ? 'jsonl-entry-summary-preview--easy-opener' : ''} text-[var(--text-muted)] ${easyOpener ? 'flex-1' : 'truncate flex-1'}`}>
-          {hoverTs && <span className="jsonl-entry-summary-meta hidden whitespace-nowrap font-normal text-[var(--text-muted)] group-hover/preview:inline">{hoverTs}</span>}
-          {!(open && mode === 'compact') && <span className={hoverTs ? 'group-hover/preview:hidden' : undefined}>{easyOpener ? effectiveHeaderSummary.full : effectiveHeaderSummary.short}</span>}
+        {/* 摘要行不再在悬停时替换成时间: 用户消息的正文可能只在这里显示,
+            悬停换字会闪烁且无法选中/复制. 时间改为原生 title 提示, 不改变文本.
+            Hovering no longer swaps the summary for the timestamp (it made user
+            messages flicker and unselectable); the time stays in the title. */}
+        <span
+          className={`jsonl-entry-summary-preview ${easyOpener ? 'jsonl-entry-summary-preview--easy-opener select-text' : 'truncate flex-1 select-text'} text-[var(--text-muted)]`}
+          title={hoverTs || undefined}
+        >
+          {!(open && mode === 'compact') && <span>{easyOpener ? effectiveHeaderSummary.full : effectiveHeaderSummary.short}</span>}
         </span>
       </summary>
       {hasHeaderAction && (

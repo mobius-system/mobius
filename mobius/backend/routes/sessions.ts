@@ -1733,6 +1733,8 @@ function stripBodies(snapshot: any) {
     // 列表不带正文: 正文由 GET /:id/context-item 按需读取.
     body: '',
     enabled: s.enabled !== false,
+    // 技能来源/投稿状态, 供会话 Skill 面板显示徽标.
+    market: s.market || null,
   });
   const mapMemory = (m: any) => ({
     id: m.id,

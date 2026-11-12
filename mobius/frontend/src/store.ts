@@ -623,11 +623,18 @@ export async function api(path: string, options?: RequestInit) {
     headers,
   })
   const data = await res.json().catch(() => ({}))
+  // 后端错误体有两种形态: {error:"文本"} 与 {error:{code,message}}.
+  // 直接 new Error(object) 会显示成 [object Object], 这里统一提取可读文案.
+  const rawError = data?.error
+  const errorMessage = rawError && typeof rawError === 'object'
+    ? String(rawError.message || rawError.code || '请求失败')
+    : (typeof rawError === 'string' && rawError ? rawError : `HTTP ${res.status}`)
+  const errorCode = data?.code || (rawError && typeof rawError === 'object' ? rawError.code : undefined)
   if (res.status === 401 && path !== '/api/auth/login') {
     localStorage.removeItem('cc-token')
     window.location.href = '/'
-    throw new ApiError(data?.error || 'Unauthorized', res.status, path, data?.code)
+    throw new ApiError(errorMessage || 'Unauthorized', res.status, path, errorCode)
   }
-  if (!res.ok) throw new ApiError(data?.error || `HTTP ${res.status}`, res.status, path, data?.code)
+  if (!res.ok) throw new ApiError(errorMessage, res.status, path, errorCode)
   return data
 }
