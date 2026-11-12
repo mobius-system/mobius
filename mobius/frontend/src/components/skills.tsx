@@ -628,6 +628,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                          <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
                           <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
                         </span>
                         <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
