@@ -70,6 +70,8 @@ function shape(row: SkillRow): SkillRow {
     access: row.access,
     can_manage: !!row.can_manage,
     hidden: !!row.hidden,
+    // 技能市场来源/投稿状态 (来自 .mobius-market.json); 本地技能为 null.
+    market: row.market || null,
   };
 }
 

@@ -26,6 +26,8 @@ const download = read('backend/services/skill-market/download.ts')
 const verify = read('backend/services/skill-market/verify.ts')
 const install = read('backend/services/skill-market/install.ts')
 const publish = read('backend/services/skill-market/publish.ts')
+const installSuite = read('backend/services/skill-market/install-suite.ts')
+const suitesStore = read('backend/services/skill-market/suites.ts')
 const publishDialog = readFrontend('src/components/skill-publish-dialog.tsx')
 const skillsFs = read('backend/services/skills-fs.ts')
 const server = read('server.js')
@@ -40,7 +42,7 @@ const service = readFrontend('src/services/skill-market.ts')
 
 // ---- 后端 ----
 assert.match(server, /app\.use\('\/api\/skill-market', skillMarketRoutes\)/, '后端必须挂载 /api/skill-market')
-for (const routePath of ['/config', '/items', '/import', '/installed', '/publish', '/submissions/:id', '/publish/status']) {
+for (const routePath of ['/config', '/items', '/import', '/import-suite', '/installed', '/suites/installed', '/suites/:slug', '/publish', '/submissions/:id', '/publish/status']) {
   assert.ok(route.includes(`'${routePath}'`), `缺少市场路由 ${routePath}`)
 }
 assert.match(route, /listCatalog/, '目录路由要接市场目录服务')
@@ -62,8 +64,16 @@ assert.match(publish, /skills\/submissions/, '发布必须调用市场投稿接�
 assert.match(publish, /Idempotency-Key/, '发布必须带幂等键')
 assert.match(publish, /sha256Hex/, '发布必须计算最终 ZIP 摘要')
 
+// ---- 套件安装 ----
+assert.match(installSuite, /downloadVerifiedArtifact/, '套件安装必须先下载并验签套件 ZIP')
+assert.match(installSuite, /suite_member_unavailable/, '成员不可用时必须中止安装')
+assert.match(installSuite, /Skills\.installFromMarket/, '成员技能必须复用 skills-fs 安装入口')
+assert.match(installSuite, /createdSkillIds[\s\S]*Skills\.delete/, '安装失败必须回滚已创建成员')
+assert.match(installSuite, /saveSuiteRecord/, '安装成功必须保存套件记录')
+assert.match(suitesStore, /listSuiteRecords/, '要有已安装套件列表')
+
 // ---- 前端 ----
-for (const endpoint of ['/api/skill-market/config', '/api/skill-market/items', '/api/skill-market/import', '/api/skill-market/installed']) {
+for (const endpoint of ['/api/skill-market/config', '/api/skill-market/items', '/api/skill-market/import', '/api/skill-market/import-suite', '/api/skill-market/suites/installed', '/api/skill-market/installed']) {
   assert.ok(service.includes(endpoint), `前端服务缺少 ${endpoint}`)
 }
 assert.match(page, /tab=market|'market'/, '极简模式要支持技能市场 Tab')
@@ -74,6 +84,9 @@ assert.match(page, /SkillMarketModal/, '欢迎页打开市场要用弹窗, 不�
 assert.match(panel, /skill-market-import/, '详情弹窗要有导入按钮')
 assert.match(panel, /skill-market-conflict/, '导入要能选择同名处理策略')
 assert.match(panel, /下载 → 验签|验签|正在验签/, '导入过程要提示下载/验签')
+assert.match(panel, /skill-suite-import/, '套件详情要有安装按钮')
+assert.match(panel, /installed-suites/, '要有已安装套件列表')
+assert.match(panel, /importSkillMarketSuite/, '套件安装要接后端接口')
 
 assert.doesNotMatch(configBar, /singleTrigger/, '欢迎页 Skill / Memory 必须是两个独立入口')
 assert.match(configBar, /onOpenMarket=\{onOpenMarket\}/, '欢迎页 Skill 弹窗要能进入技能市场')

@@ -13,6 +13,8 @@ import { getPublicMarketConfig } from '../services/skill-market/config';
 import { listCatalog, normalizeKind, getArtifact } from '../services/skill-market/catalog';
 import { importMarketSkill } from '../services/skill-market/install';
 import { publishSkill, getSubmission, refreshSkillSubmission } from '../services/skill-market/publish';
+import { importSuite, uninstallSuite } from '../services/skill-market/install-suite';
+import { listSuiteRecords } from '../services/skill-market/suites';
 import { errorPayload } from '../services/skill-market/errors';
 
 export const router = express.Router();
@@ -82,6 +84,50 @@ router.post('/import', auth, async (req, res) => {
       version: String(body.version || ''),
       conflict,
     });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 安装整套技能 (套件 ZIP + 逐个成员技能). */
+router.post('/import-suite', auth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const body = (req.body || {}) as any;
+    const scope = body.scope === 'project' ? 'project' : 'user';
+    const projectId = scope === 'project' ? String(body.project_id || '').trim() : '';
+    if (scope === 'project') {
+      const project = projectId ? Projects.findById(projectId) : null;
+      if (!project || !canContributeProjectContext(user, project)) {
+        res.status(403).json({ error: { code: 'project_forbidden', message: '无权向该项目安装套件' } });
+        return;
+      }
+    }
+    const result = await importSuite({
+      userId: String(user.id),
+      scope,
+      projectId,
+      slug: String(body.slug || ''),
+      version: String(body.version || ''),
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 当前用户已安装的套件. */
+router.get('/suites/installed', auth, (req, res) => {
+  const user = (req as any).user;
+  res.json({ items: listSuiteRecords(String(user.id)) });
+});
+
+/** 卸载套件安装的成员技能. */
+router.delete('/suites/:slug', auth, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const result = uninstallSuite({ userId: String(user.id), slug: String(req.params.slug) });
     res.json(result);
   } catch (error) {
     sendError(res, error);

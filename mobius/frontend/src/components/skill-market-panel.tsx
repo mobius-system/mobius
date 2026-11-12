@@ -20,10 +20,14 @@ import {
   getSkillMarketArtifact,
   getSkillMarketConfig,
   importSkillMarketArtifact,
+  importSkillMarketSuite,
   listInstalledMarketSkills,
+  listInstalledSkillMarketSuites,
   listSkillMarketItems,
+  uninstallSkillMarketSuite,
   type ImportConflict,
   type InstalledMarketSkill,
+  type InstalledSuite,
   type MarketArtifact,
   type MarketConfig,
   type MarketKind,
@@ -65,7 +69,9 @@ export function SkillMarketPanel() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [installed, setInstalled] = useState<Map<string, InstalledMarketSkill>>(new Map())
+  const [installedSuites, setInstalledSuites] = useState<InstalledSuite[]>([])
   const [selected, setSelected] = useState<MarketArtifact | null>(null)
+  const [uninstallingSlug, setUninstallingSlug] = useState('')
   const [notice, setNotice] = useState('')
   const requestIdRef = useRef(0)
 
@@ -75,6 +81,12 @@ export function SkillMarketPanel() {
     return map
   }, [installed])
 
+  const installedSuitesBySlug = useMemo(() => {
+    const map = new Map<string, InstalledSuite>()
+    installedSuites.forEach(item => map.set(item.slug, item))
+    return map
+  }, [installedSuites])
+
   const refreshInstalled = useCallback(() => {
     listInstalledMarketSkills()
       .then(result => {
@@ -83,6 +95,12 @@ export function SkillMarketPanel() {
         setInstalled(map)
       })
       .catch(() => { /* 本地映射失败不阻塞市场浏览 */ })
+  }, [])
+
+  const refreshInstalledSuites = useCallback(() => {
+    listInstalledSkillMarketSuites()
+      .then(result => setInstalledSuites(result.items || []))
+      .catch(() => { /* 套件记录失败不阻塞市场浏览 */ })
   }, [])
 
   useEffect(() => {
@@ -97,7 +115,8 @@ export function SkillMarketPanel() {
         market_url: 'https://medbuddy.me/',
       }))
     refreshInstalled()
-  }, [refreshInstalled])
+    refreshInstalledSuites()
+  }, [refreshInstalled, refreshInstalledSuites])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS)
@@ -153,6 +172,23 @@ export function SkillMarketPanel() {
     return () => window.clearTimeout(timer)
   }, [notice])
 
+  const handleUninstallSuite = async (suite: InstalledSuite) => {
+    const label = suite.name || suite.slug
+    if (!window.confirm(`卸载套件「${label}」？将删除通过该套件安装的技能。`)) return
+    setUninstallingSlug(suite.slug)
+    setError('')
+    try {
+      await uninstallSkillMarketSuite(suite.slug)
+      refreshInstalledSuites()
+      refreshInstalled()
+      setNotice(`已卸载套件「${label}」`)
+    } catch (err: any) {
+      setError(err?.message || '卸载套件失败')
+    } finally {
+      setUninstallingSlug('')
+    }
+  }
+
   if (!config) {
     return (
       <div data-testid="skill-market-panel" className="flex items-center justify-center gap-2 py-12 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
@@ -200,7 +236,7 @@ export function SkillMarketPanel() {
         </div>
         <button
           type="button"
-          onClick={() => { refreshInstalled(); loadFirstPage(kind, debouncedQuery) }}
+          onClick={() => { refreshInstalled(); refreshInstalledSuites(); loadFirstPage(kind, debouncedQuery) }}
           disabled={loading}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
           style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
@@ -234,6 +270,34 @@ export function SkillMarketPanel() {
         </div>
       )}
 
+      {kind === 'suite' && installedSuites.length > 0 && (
+        <div className="rounded-xl border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }} data-testid="installed-suites">
+          <div className="mb-2 flex items-center justify-between">
+            <strong className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>已安装套件</strong>
+            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{installedSuites.length}</span>
+          </div>
+          <div className="space-y-1">
+            {installedSuites.map(suite => (
+              <div key={suite.slug} className="flex items-center gap-2 rounded-lg border px-2 py-1.5" style={{ borderColor: 'var(--border-color)' }}>
+                <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#a855f7' }} />
+                <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>
+                  {suite.name || suite.slug}
+                  <span className="ml-2 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{suite.version} · {suite.members.length} 个技能</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleUninstallSuite(suite)}
+                  disabled={uninstallingSlug === suite.slug}
+                  className="flex-shrink-0 rounded border px-2 py-0.5 text-[length:var(--fs-xs)] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+                  data-testid={`uninstall-suite-${suite.slug}`}
+                >{uninstallingSlug === suite.slug ? '卸载中…' : '卸载'}</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
@@ -246,6 +310,7 @@ export function SkillMarketPanel() {
           </div>
         ) : items.map(item => {
           const installedItem = installedBySlug.get(item.slug)
+          const installedSuite = installedSuitesBySlug.get(item.slug)
           const upToDate = installedItem && installedItem.market.version === item.version
           return (
             <button
@@ -264,6 +329,11 @@ export function SkillMarketPanel() {
                   <strong className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{item.name}</strong>
                   <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{item.version}</span>
                   <StatusChip installed={installedItem} />
+                  {installedSuite && (
+                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#a855f7' }}>
+                      已安装 v{installedSuite.version} · {installedSuite.members.length} 个技能
+                    </span>
+                  )}
                 </span>
                 <span className="mt-1 block line-clamp-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{item.summary}</span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
@@ -298,11 +368,18 @@ export function SkillMarketPanel() {
         <SkillMarketDetailModal
           artifact={selected}
           installed={installedBySlug.get(selected.slug)}
+          installedSuite={installedSuitesBySlug.get(selected.slug)}
           onClose={() => setSelected(null)}
           onImported={(name) => {
             refreshInstalled()
             setSelected(null)
             setNotice(`已导入「${name}」到我的技能`)
+          }}
+          onSuiteInstalled={(suite) => {
+            refreshInstalled()
+            refreshInstalledSuites()
+            setSelected(null)
+            setNotice(`已安装套件「${suite.name || suite.slug}」（${suite.members.length} 个技能）`)
           }}
         />
       )}
@@ -313,17 +390,22 @@ export function SkillMarketPanel() {
 function SkillMarketDetailModal({
   artifact,
   installed,
+  installedSuite,
   onClose,
   onImported,
+  onSuiteInstalled,
 }: {
   artifact: MarketArtifact
   installed?: InstalledMarketSkill
+  installedSuite?: InstalledSuite
   onClose: () => void
   onImported: (name: string) => void
+  onSuiteInstalled: (suite: InstalledSuite) => void
 }) {
   const [detail, setDetail] = useState<MarketArtifact>(artifact)
   const [conflict, setConflict] = useState<ImportConflict>('skip')
   const [importing, setImporting] = useState(false)
+  const [installingSuite, setInstallingSuite] = useState(false)
   const [error, setError] = useState('')
   const [installing, setInstalling] = useState(false)
 
@@ -366,8 +448,26 @@ function SkillMarketDetailModal({
     }
   }
 
+  const doInstallSuite = async () => {
+    setInstallingSuite(true)
+    setError('')
+    try {
+      const result = await importSkillMarketSuite({
+        slug: detail.slug,
+        version: detail.version,
+        scope: 'user',
+      })
+      onSuiteInstalled(result.suite)
+    } catch (err: any) {
+      setError(err?.message || '套件安装失败')
+    } finally {
+      setInstallingSuite(false)
+    }
+  }
+
   const close = () => closeMobileSheet(onClose)
   const members = (detail.entries || []).filter(entry => entry.kind === 'skill')
+  const unavailableMembers = members.filter(member => member.available === false)
 
   return createPortal(
     <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能详情" data-testid="skill-market-detail">
@@ -379,6 +479,11 @@ function SkillMarketDetailModal({
               <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{detail.name}</h3>
               <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{detail.version}</span>
               <StatusChip installed={installed} />
+              {installedSuite && (
+                <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#a855f7' }}>
+                  已安装 v{installedSuite.version} · {installedSuite.members.length} 个技能
+                </span>
+              )}
             </div>
             <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{detail.summary || '暂无摘要'}</p>
           </div>
@@ -430,8 +535,15 @@ function SkillMarketDetailModal({
               </p>
             </div>
           ) : (
-            <div className="mt-4 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
-              套件导入将在下一阶段支持；当前可先浏览成员技能。
+            <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--input-bg)' }}>
+              <p className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+                安装到「我的技能」：{members.length} 个成员技能会逐个下载并验签，全部成功后才写入；任一失败会自动回滚。
+              </p>
+              {unavailableMembers.length > 0 && (
+                <p className="mt-2 text-[length:var(--fs-sm)]" style={{ color: '#ef4444' }}>
+                  有 {unavailableMembers.length} 个成员当前不可用，套件暂不能安装：{unavailableMembers.map(member => member.path || member.slug).join(', ')}
+                </p>
+              )}
             </div>
           )}
 
@@ -452,18 +564,32 @@ function SkillMarketDetailModal({
             <ExternalLink className="h-3.5 w-3.5" /> 在市场查看
           </button>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={close} disabled={importing} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
-            <button
-              type="button"
-              onClick={doImport}
-              disabled={importing || detail.kind !== 'skill'}
-              data-testid="skill-market-import"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white transition-colors disabled:opacity-50"
-              style={{ background: '#2563eb' }}
-            >
-              {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {importing ? (installing ? '正在验签并解包…' : '正在下载…') : '导入到我的技能'}
-            </button>
+            <button type="button" onClick={close} disabled={importing || installingSuite} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+            {detail.kind === 'suite' ? (
+              <button
+                type="button"
+                onClick={doInstallSuite}
+                disabled={installingSuite || members.length === 0 || unavailableMembers.length > 0}
+                data-testid="skill-suite-import"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white transition-colors disabled:opacity-50"
+                style={{ background: '#7c3aed' }}
+              >
+                {installingSuite ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                {installingSuite ? `正在安装 ${members.length} 个成员技能…` : `安装套件（${members.length} 个技能）`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={doImport}
+                disabled={importing}
+                data-testid="skill-market-import"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white transition-colors disabled:opacity-50"
+                style={{ background: '#2563eb' }}
+              >
+                {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                {importing ? (installing ? '正在验签并解包…' : '正在下载…') : '导入到我的技能'}
+              </button>
+            )}
           </div>
         </footer>
       </div>

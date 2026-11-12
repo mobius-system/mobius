@@ -462,8 +462,11 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                     {sk.market?.submission_status === 'rejected' && (
                       <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#ef4444', background: 'rgba(239,68,68,.12)' }}>已驳回</span>
                     )}
-                    {!sk.market?.submission_status && sk.market?.slug && (
+                    {!sk.market?.submission_status && sk.market?.slug && !sk.market?.suite && (
                       <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" style={{ color: '#10b981', background: 'rgba(16,185,129,.10)' }}>来自市场 v{sk.market.version}</span>
+                    )}
+                    {!sk.market?.submission_status && sk.market?.suite && (
+                      <span className="text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded whitespace-nowrap" title={`套件 ${sk.market.suite.slug} 的成员：${sk.market.suite.path}`} style={{ color: '#a855f7', background: 'rgba(168,85,247,.10)' }}>来自套件 · {sk.market.suite.name || sk.market.suite.slug}</span>
                     )}
                     {!sk.market && (
                       <span

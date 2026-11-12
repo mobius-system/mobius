@@ -150,6 +150,61 @@ export function refreshSkillMarketSubmission(skillId: string) {
   }) as Promise<{ submission: MarketSubmission | null; market: any }>
 }
 
+export type InstalledSuite = {
+  provider: 'medbuddy'
+  slug: string
+  version: string
+  name?: string
+  summary?: string
+  license?: string
+  installed_at: string
+  scope: 'user' | 'project'
+  project_id?: string
+  members: Array<{
+    path: string
+    slug: string
+    version: string
+    sha256: string
+    skill_id: string
+    dir_name: string
+    reused?: boolean
+  }>
+  folders?: Record<string, string>
+}
+
+export function importSkillMarketSuite(params: {
+  slug: string
+  version: string
+  scope?: 'user' | 'project'
+  projectId?: string
+}) {
+  return api('/api/skill-market/import-suite', {
+    method: 'POST',
+    body: JSON.stringify({
+      slug: params.slug,
+      version: params.version,
+      scope: params.scope || 'user',
+      project_id: params.projectId,
+    }),
+  }) as Promise<{
+    suite: InstalledSuite
+    members: InstalledSuite['members']
+    installed: InstalledSuite['members']
+    reused: InstalledSuite['members']
+  }>
+}
+
+export function listInstalledSkillMarketSuites() {
+  return api('/api/skill-market/suites/installed') as Promise<{ items: InstalledSuite[] }>
+}
+
+export function uninstallSkillMarketSuite(slug: string) {
+  return api(`/api/skill-market/suites/${encodeURIComponent(slug)}`, { method: 'DELETE' }) as Promise<{
+    removed: number
+    skipped: string[]
+  }>
+}
+
 export function formatMarketBytes(bytes?: number) {
   const value = Number(bytes) || 0
   if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
