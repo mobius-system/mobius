@@ -712,7 +712,7 @@ function SkillBodyViewer({ baseUrl, skillId, title, onClose, canEdit }: { baseUr
 }
 
 // 套件成员删除确认: 明确区分「仅删这一个」与「卸载整个套件」.
-function SkillSuiteDeleteDialog({
+export function SkillSuiteDeleteDialog({
   skill,
   suites,
   busy,

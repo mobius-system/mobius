@@ -191,7 +191,11 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
       body: JSON.stringify({ name: ' ', description: ' ', excluded_skill_ids: [], excluded_memory_ids: [], include_defaults: true, include_body: false, include_item_bodies: false }),
     }).then((p: any) => {
       if (!alive) return
-      const skills: PickItem[] = (p?.sources?.skills || []).map((s: any) => ({ id: s.id, name: s.name, description: s.description, scope: s.scope || 'project', dirName: s.dirName }))
+      const skills: PickItem[] = (p?.sources?.skills || []).map((s: any) => ({
+        id: s.id, name: s.name, description: s.description,
+        scope: s.scope || 'project', dirName: s.dirName,
+        market: s.market || null,
+      }))
       const memories: PickItem[] = (p?.sources?.memories || []).map((m: any) => ({ id: m.id, name: m.name, description: m.description, scope: m.scope || 'project' }))
       setAvailSkills(skills)
       setAvailMemories(memories)

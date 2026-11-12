@@ -2,7 +2,7 @@
 // 简易模式会话页: 输入框左侧的「会话工具」按钮 (issue 2026-10-13 改造).
 // 点击展开小弹窗, 包含 9 类工具 (3 个子菜单 + 6 个直执行):
 //   ▸ 子菜单: 切换会话 / 语言
-//   ▸ 直执行: 文件改动 / Bash 命令 / 终端 / 知识 / 注入 Skill/Memory/Git
+//   ▸ 直执行: 文件改动 / Bash 命令 / 终端 / 知识 / 注入 Git
 // 附件上传 (Paperclip) 已移至输入框右侧独立按钮.
 // =====================================================================
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -247,8 +247,7 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
               />
             ) : null}
             <div className="my-1 border-t" style={{ borderColor: 'var(--border-color)' }} />
-            {/* Skill/Memory 统一走输入区的「记忆和技能」单入口, 工具菜单不再重复放
-                「注入 Skill / 注入 Memory」两项. */}
+            {/* Skill/Memory 统一走输入区的「记忆和技能」单入口, 工具菜单不再重复放这两项. */}
             {/* 11. 注入 Git — 沿用 AdvancedSessionActions 的禁用规则: !hasSession || !hasProject 禁用 */}
             {props.onInjectGit ? (
               <ToolItem

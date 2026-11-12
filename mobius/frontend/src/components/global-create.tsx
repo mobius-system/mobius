@@ -20,6 +20,7 @@ import { readListCache, writeListCache } from '../services/list-swr-cache'
 import { PROJECTS_SCOPE, issuesScope, researchesScope } from '../services/warm-create-lists'
 import { fetchGlobalDefaultModel, resolveDefaultModelKey } from '../services/global-default-model'
 import { ErrBanner } from './error-banner'
+import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
 import { PcTaskModeSection } from './pc-task-mode-section'
 import { formatDefaultSessionName } from '../services/session-naming'
 import { projectHref } from '../services/project-url'
@@ -77,6 +78,8 @@ type PickItem = {
   scope: string
   research_role?: string
   dirName?: string | null
+  /** 技能市场来源/投稿状态 */
+  market?: any
 }
 export type { PickItem, SessionLanguage }
 const SCOPE_LABEL: Record<string, string> = { user: '用户级', project: '项目级', builtin: '内置', issue: '任务级' }
@@ -715,6 +718,20 @@ export function SkillMemoryPicker({
                           <span className="truncate text-[length:var(--fs-md)]" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{it.name}</span>
                           {it.research_role && <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>{it.research_role}</span>}
                           <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(168,85,247,0.15)', color: '#a855f7' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>
+                          {isSkill && (() => {
+                            const badge = skillMarketBadge(it.market)
+                            if (badge) {
+                              return (
+                                <span
+                                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-[length:var(--fs-2xs)]"
+                                  style={MARKET_TONE_STYLE[badge.tone]}
+                                  title={it.market?.suite?.path || it.market?.submission_error || undefined}
+                                >{badge.label}</span>
+                              )
+                            }
+                            if (it.scope === 'builtin') return null
+                            return <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+                          })()}
                         </div>
                         {it.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
                       </div>

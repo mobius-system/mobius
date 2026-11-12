@@ -87,7 +87,8 @@ import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 import { closeMobileSheet } from '../services/mobile-sheet'
-import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite } from '../services/skill-market'
+import { SkillSuiteDeleteDialog } from './skills'
 
 type AdminTmuxContext = {
   session_id: string
@@ -6047,6 +6048,10 @@ function MigrationManageTab() {
   const [creating, setCreating] = useState<{ kind: 'memory' | 'skill'; scope: 'user' | 'project'; project_id?: string } | null>(null)
   const [batchAccessOpen, setBatchAccessOpen] = useState(false)
   const [batchMoveOpen, setBatchMoveOpen] = useState(false)
+  // 套件成员删除: 与「我的技能」列表一致, 让用户选择仅删此技能或卸载整个套件.
+  const [suiteDeleteItem, setSuiteDeleteItem] = useState<MigrationInventoryItem | null>(null)
+  const [suiteDeleteBusy, setSuiteDeleteBusy] = useState(false)
+  const [suiteDeleteError, setSuiteDeleteError] = useState('')
 
   const refresh = async () => {
     setLoading(true)
@@ -6117,19 +6122,71 @@ function MigrationManageTab() {
     return all
   }, [inventory, selectedIds, ownProjects])
 
-  const handleDelete = async (kind: 'memory' | 'skill', id: string) => {
-    if (!window.confirm('确定删除该条目? 此操作不可撤销.')) return
+  const suitesOfItem = (item: MigrationInventoryItem) => {
+    const market = item.market
+    const list = Array.isArray(market?.suites) && market.suites.length > 0
+      ? market.suites
+      : (market?.suite ? [market.suite] : [])
+    return list.filter((suite: any) => suite && suite.slug)
+  }
+
+  const deleteUrlOf = (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+    if (kind === 'skill' && item.scope === 'project' && item.project_id) {
+      return `/api/projects/${encodeURIComponent(item.project_id)}/skills/${encodeURIComponent(item.id)}`
+    }
+    return `/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(item.id)}`
+  }
+
+  const deleteItem = async (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
     try {
-      await api(`/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      await api(deleteUrlOf(kind, item), { method: 'DELETE' })
       setNotice(`已删除 ${kind === 'memory' ? 'Memory' : 'Skill'}`)
       setSelectedIds((prev) => {
         const next = new Set(prev)
-        next.delete(id)
+        next.delete(item.id)
         return next
       })
       await refresh()
     } catch (e: any) {
       setError(e?.message || String(e))
+    }
+  }
+
+  const handleDelete = async (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+    if (kind === 'skill' && suitesOfItem(item).length > 0) {
+      setSuiteDeleteError('')
+      setSuiteDeleteItem(item)
+      return
+    }
+    if (!window.confirm('确定删除该条目? 此操作不可撤销.')) return
+    await deleteItem(kind, item)
+  }
+
+  const deleteSuiteSkillOnly = async () => {
+    if (!suiteDeleteItem) return
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      await deleteItem('skill', suiteDeleteItem)
+      setSuiteDeleteItem(null)
+    } finally {
+      setSuiteDeleteBusy(false)
+    }
+  }
+
+  const uninstallSuiteFromItem = async (suite: any) => {
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      const result = await uninstallSkillMarketSuite(String(suite.slug))
+      setNotice(`已卸载套件「${suite.name || suite.slug}」，删除 ${result?.removed ?? 0} 个技能`)
+      setSuiteDeleteItem(null)
+      setSelectedIds(new Set())
+      await refresh()
+    } catch (e: any) {
+      setSuiteDeleteError(e?.message || String(e))
+    } finally {
+      setSuiteDeleteBusy(false)
     }
   }
 
@@ -6149,12 +6206,16 @@ function MigrationManageTab() {
 
   const handleBatchDelete = async () => {
     if (selectedManageable.length === 0) return
-    if (!window.confirm(`将删除选中的 ${selectedManageable.length} 条, 此操作不可撤销, 是否继续?`)) return
+    const suiteMemberCount = selectedManageable.filter(({ kind, item }) => kind === 'skill' && suitesOfItem(item).length > 0).length
+    const suiteHint = suiteMemberCount > 0
+      ? `\n其中 ${suiteMemberCount} 个技能属于套件：只会删除这些技能并从套件成员中移除，不会删除整个套件。要整组删除请到「技能市场 → 套件」卸载。`
+      : ''
+    if (!window.confirm(`将删除选中的 ${selectedManageable.length} 条, 此操作不可撤销, 是否继续?${suiteHint}`)) return
     let ok = 0
     let fail = 0
-    await Promise.all(selectedManageable.map(async ({ kind, id }) => {
+    await Promise.all(selectedManageable.map(async ({ kind, item }) => {
       try {
-        await api(`/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+        await api(deleteUrlOf(kind, item), { method: 'DELETE' })
         ok += 1
       } catch {
         fail += 1
@@ -6312,7 +6373,7 @@ function MigrationManageTab() {
             <button
               type="button"
               title="删除"
-              onClick={() => handleDelete(kind, item.id)}
+              onClick={() => handleDelete(kind, item)}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-red-300 transition-colors hover:bg-red-500/10"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -6617,6 +6678,18 @@ function MigrationManageTab() {
           batchCount={selectedManageable.length}
           onClose={() => setBatchMoveOpen(false)}
           onConfirm={(targetScope, projectId) => handleBatchMove(targetScope, projectId)}
+        />
+      )}
+
+      {suiteDeleteItem && (
+        <SkillSuiteDeleteDialog
+          skill={suiteDeleteItem}
+          suites={suitesOfItem(suiteDeleteItem)}
+          busy={suiteDeleteBusy}
+          error={suiteDeleteError}
+          onDeleteOnly={deleteSuiteSkillOnly}
+          onUninstallSuite={uninstallSuiteFromItem}
+          onClose={() => { if (!suiteDeleteBusy) setSuiteDeleteItem(null) }}
         />
       )}
     </div>
