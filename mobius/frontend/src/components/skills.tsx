@@ -1,9 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ChevronDown, ChevronRight, Copy, Eye, Loader2, Lock, Package, Store, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, Copy, Download, Eye, Loader2, Lock, MoreHorizontal, Package, Store, Trash2, Upload, Users, X } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
-import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite } from '../services/skill-market'
+import {
+  MARKET_TONE_STYLE,
+  skillMarketBadge,
+  uninstallSkillMarketSuite,
+  copyInstalledSuite,
+  updateInstalledSuiteAccess,
+  exportInstalledSuite,
+} from '../services/skill-market'
+import { UserPicker } from './user-picker'
 import { ContextAccessModal } from './context-access'
 import { MoveScopeModal } from './modals'
 import { CopyFromCatalogModal } from './copy-catalog'
@@ -103,6 +111,14 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
   const [suiteDeleteError, setSuiteDeleteError] = useState('')
   // 套件成员在列表里折叠到套件头下, 默认展开.
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
+  // 套件级操作: 复制 / 权限 / 访客 / 导出 / 删除.
+  const [suiteMenu, setSuiteMenu] = useState<{ group: any; x: number; y: number } | null>(null)
+  const [suiteCopyGroup, setSuiteCopyGroup] = useState<any | null>(null)
+  const [suiteAccessTarget, setSuiteAccessTarget] = useState<{ group: any; mode: 'permission' | 'guests' } | null>(null)
+  const [suiteDeleteTarget, setSuiteDeleteTarget] = useState<any | null>(null)
+  const [suiteActionBusy, setSuiteActionBusy] = useState(false)
+  const [suiteActionError, setSuiteActionError] = useState('')
+  const [suiteNotice, setSuiteNotice] = useState('')
   const openMarket = useCallback(() => {
     if (onOpenMarket) onOpenMarket()
     else setMarketOpen(true)
@@ -293,6 +309,103 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
     try { await api(`${baseUrl}/${skill.id}`, { method: 'DELETE' }); refresh() } catch (e: any) { alert(e?.message || '删除失败') }
   }
 
+  useEffect(() => {
+    if (!suiteNotice) return
+    const timer = window.setTimeout(() => setSuiteNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [suiteNotice])
+
+  const sourceLocation = scope === 'project'
+    ? { scope, projectId }
+    : { scope, projectId: undefined }
+
+  const openSuiteMenu = (event: React.MouseEvent, group: any) => {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    setSuiteActionError('')
+    setSuiteMenu({
+      group,
+      x: Math.max(8, Math.min(rect.right, window.innerWidth - 200)),
+      y: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 260)),
+    })
+  }
+
+  const runSuiteCopy = async (target: { scope: 'user' | 'project'; projectId?: string; label: string }) => {
+    if (!suiteCopyGroup) return
+    setSuiteActionBusy(true)
+    setSuiteActionError('')
+    try {
+      const result = await copyInstalledSuite({
+        slug: suiteCopyGroup.suite.slug,
+        sourceScope: sourceLocation.scope,
+        sourceProjectId: sourceLocation.projectId,
+        targetScope: target.scope,
+        targetProjectId: target.projectId,
+      })
+      setSuiteCopyGroup(null)
+      refresh()
+      setSuiteNotice(`已复制套件「${suiteCopyGroup.suite.name || suiteCopyGroup.suite.slug}」到${target.label}（新增 ${result.copied}，复用 ${result.reused}）`)
+    } catch (error: any) {
+      setSuiteActionError(error?.message || '复制套件失败')
+    } finally {
+      setSuiteActionBusy(false)
+    }
+  }
+
+  const runSuiteAccess = async (visibility: string, allowUserIds: string[]) => {
+    if (!suiteAccessTarget) return
+    setSuiteActionBusy(true)
+    setSuiteActionError('')
+    try {
+      const result = await updateInstalledSuiteAccess({
+        slug: suiteAccessTarget.group.suite.slug,
+        scope: sourceLocation.scope,
+        projectId: sourceLocation.projectId,
+        visibility,
+        allowUserIds,
+      })
+      setSuiteAccessTarget(null)
+      refresh()
+      setSuiteNotice(`已更新 ${result.updated} 个技能权限${result.skipped.length ? `，跳过 ${result.skipped.length} 个无管理权限的成员` : ''}`)
+    } catch (error: any) {
+      setSuiteActionError(error?.message || '修改权限失败')
+    } finally {
+      setSuiteActionBusy(false)
+    }
+  }
+
+  const runSuiteExport = async (group: any) => {
+    setSuiteActionBusy(true)
+    setSuiteActionError('')
+    try {
+      await exportInstalledSuite({
+        slug: group.suite.slug,
+        scope: sourceLocation.scope,
+        projectId: sourceLocation.projectId,
+      })
+      setSuiteNotice(`已开始下载套件「${group.suite.name || group.suite.slug}」`)
+    } catch (error: any) {
+      setSuiteActionError(error?.message || '导出套件失败')
+    } finally {
+      setSuiteActionBusy(false)
+    }
+  }
+
+  const runSuiteDelete = async () => {
+    if (!suiteDeleteTarget) return
+    setSuiteActionBusy(true)
+    setSuiteActionError('')
+    try {
+      const result = await uninstallSkillMarketSuite(suiteDeleteTarget.suite.slug, sourceLocation)
+      setSuiteDeleteTarget(null)
+      refresh()
+      setSuiteNotice(`已卸载套件「${suiteDeleteTarget.suite.name || suiteDeleteTarget.suite.slug}」，删除 ${result.removed} 个技能`)
+    } catch (error: any) {
+      setSuiteActionError(error?.message || '卸载套件失败')
+    } finally {
+      setSuiteActionBusy(false)
+    }
+  }
+
   const title = scope === 'user' ? '用户级 Skill' : '项目级 Skill'
   const desc = scope === 'user'
     ? '可直接写入或粘贴 SKILL.md 内容，也可上传 .md / skill 压缩包，或从 GitHub 包安装。这些 Skill 在你创建的所有任务中默认可用'
@@ -466,6 +579,16 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         </div>
       </div>
       {/* <p className="text-[length:var(--fs-md)] mb-4" style={{ color: 'var(--text-muted)' }}>{desc}</p> */}
+      {suiteNotice && (
+        <div className="mb-3 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+          {suiteNotice}
+        </div>
+      )}
+      {suiteActionError && !suiteCopyGroup && !suiteAccessTarget && !suiteDeleteTarget && (
+        <div className="mb-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {suiteActionError}
+        </div>
+      )}
       {fileImportInfo && (
         <pre className="text-[length:var(--fs-sm)] text-amber-400 mb-3 whitespace-pre-wrap break-all max-h-24 overflow-auto">{fileImportInfo}</pre>
       )}
@@ -614,31 +737,46 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
               >
                 {group.suite ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => toggleSuite(group.suite.slug)}
-                      data-testid={`suite-group-${group.suite.slug}`}
-                      aria-expanded={!collapsed}
-                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                    <div
+                      className="flex items-center gap-1 rounded-lg transition-colors"
                       style={{ background: 'color-mix(in srgb, #a855f7 7%, transparent)' }}
                     >
-                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
-                        <Package className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
-                          <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
-                          <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSuite(group.suite.slug)}
+                        data-testid={`suite-group-${group.suite.slug}`}
+                        aria-expanded={!collapsed}
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left"
+                      >
+                        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
+                          <Package className="h-3.5 w-3.5" />
                         </span>
-                        <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-                          {group.skills.length} 个技能 · {collapsed ? '已收起' : '点击收起'}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                            <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
+                          </span>
+                          <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                            {group.skills.length} 个技能 · {collapsed ? '已收起' : '点击收起'}
+                          </span>
                         </span>
-                      </span>
-                      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md" style={{ color: 'var(--text-muted)' }}>
-                        {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                      </span>
-                    </button>
+                        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md" style={{ color: 'var(--text-muted)' }}>
+                          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); openSuiteMenu(event, group) }}
+                        data-testid={`suite-actions-${group.suite.slug}`}
+                        title="套件操作"
+                        aria-label="套件操作"
+                        className="mr-2 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </div>
                     {!collapsed && (
                       <div className="pb-1" style={{ borderTop: '1px solid var(--border-color)' }}>
                         {group.skills.map((sk, memberIndex) => (
@@ -722,6 +860,73 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
           onDeleteOnly={() => deleteSkillOnly(suiteDeleteSkill)}
           onUninstallSuite={uninstallSuiteFromSkill}
           onClose={() => { if (!suiteDeleteBusy) setSuiteDeleteSkill(null) }}
+        />
+      )}
+
+      {suiteMenu && createPortal(
+        <>
+          <div className="fixed inset-0 z-[119]" onClick={() => setSuiteMenu(null)} />
+          <div
+            className="fixed z-[120] w-44 overflow-hidden rounded-xl border shadow-2xl"
+            style={{ left: suiteMenu.x, top: suiteMenu.y, background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}
+            data-testid="suite-actions-menu"
+          >
+            <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); setSuiteActionError(''); setSuiteCopyGroup(group) }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-secondary)' }}>
+              <Copy className="h-3.5 w-3.5" /> 复制套件
+            </button>
+            <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); setSuiteActionError(''); setSuiteAccessTarget({ group, mode: 'permission' }) }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-secondary)' }}>
+              <Lock className="h-3.5 w-3.5" /> 修改权限
+            </button>
+            <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); setSuiteActionError(''); setSuiteAccessTarget({ group, mode: 'guests' }) }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-secondary)' }}>
+              <Users className="h-3.5 w-3.5" /> 访客管理
+            </button>
+            <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); runSuiteExport(group) }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-secondary)' }}>
+              <Download className="h-3.5 w-3.5" /> 导出套件
+            </button>
+            <div className="border-t" style={{ borderColor: 'var(--border-color)' }} />
+            <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); setSuiteActionError(''); setSuiteDeleteTarget(group) }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-red-500/10" style={{ color: '#ef4444' }}>
+              <Trash2 className="h-3.5 w-3.5" /> 删除套件
+            </button>
+          </div>
+        </>,
+        document.body,
+      )}
+
+      {suiteCopyGroup && (
+        <SuiteCopyDialog
+          group={suiteCopyGroup}
+          currentScope={scope}
+          currentProjectId={scope === 'project' ? projectId : undefined}
+          busy={suiteActionBusy}
+          error={suiteActionError}
+          onClose={() => { if (!suiteActionBusy) { setSuiteCopyGroup(null); setSuiteActionError('') } }}
+          onConfirm={runSuiteCopy}
+        />
+      )}
+
+      {suiteAccessTarget && (
+        <SuiteAccessDialog
+          group={suiteAccessTarget.group}
+          mode={suiteAccessTarget.mode}
+          busy={suiteActionBusy}
+          error={suiteActionError}
+          onClose={() => { if (!suiteActionBusy) { setSuiteAccessTarget(null); setSuiteActionError('') } }}
+          onConfirm={runSuiteAccess}
+        />
+      )}
+
+      {suiteDeleteTarget && (
+        <SuiteDeleteDialog
+          group={suiteDeleteTarget}
+          busy={suiteActionBusy}
+          error={suiteActionError}
+          onClose={() => { if (!suiteActionBusy) { setSuiteDeleteTarget(null); setSuiteActionError('') } }}
+          onConfirm={runSuiteDelete}
         />
       )}
     </div>
@@ -899,6 +1104,255 @@ export function SkillSuiteDeleteDialog({
       </div>
     </div>,
     document.body,
+  )
+}
+
+type SuiteGroup = { suite: any; skills: any[] }
+
+function SuiteDialogShell({
+  title, subtitle, icon, busy, error, onClose, children, footer,
+}: {
+  title: string
+  subtitle?: string
+  icon: React.ReactNode
+  busy?: boolean
+  error?: string
+  onClose: () => void
+  children: React.ReactNode
+  footer: React.ReactNode
+}) {
+  const close = () => { if (!busy) closeMobileSheet(onClose) }
+  return createPortal(
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[121] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label={`关闭${title}`} onClick={close} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(680px,calc(100vh-32px))] w-[min(520px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-1.5 text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{icon}{title}</h3>
+            {subtitle && <p className="mt-0.5 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>}
+          </div>
+          <button type="button" onClick={close} disabled={busy} className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }} aria-label="关闭">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {error && (
+          <div className="mx-5 mb-2 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
+          </div>
+        )}
+        <footer className="flex items-center justify-end gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>{footer}</footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function SuiteCopyDialog({
+  group, currentScope, currentProjectId, busy, error, onClose, onConfirm,
+}: {
+  group: SuiteGroup
+  currentScope: 'user' | 'project'
+  currentProjectId?: string
+  busy: boolean
+  error: string
+  onClose: () => void
+  onConfirm: (target: { scope: 'user' | 'project'; projectId?: string; label: string }) => void
+}) {
+  const [projects, setProjects] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [targetKey, setTargetKey] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    api('/api/projects?all=true')
+      .then((arr: any[]) => {
+        if (!alive) return
+        const list = (Array.isArray(arr) ? arr : []).filter(project => project?.id && !project.hidden)
+        setProjects(list)
+        const firstProject = list.find(project => !(currentScope === 'project' && project.id === currentProjectId))
+        setTargetKey(currentScope === 'project' ? 'user' : (firstProject ? `project:${firstProject.id}` : 'user'))
+      })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [currentScope, currentProjectId])
+
+  const options = [
+    { key: 'user', label: '我的技能库', sub: '用户级 · 对所有任务可用', disabled: currentScope === 'user' },
+    ...projects.map(project => ({
+      key: `project:${project.id}`,
+      label: project.name || project.id,
+      sub: '项目级 · 仅该项目可用',
+      disabled: currentScope === 'project' && project.id === currentProjectId,
+    })),
+  ]
+  const selected = options.find(option => option.key === targetKey && !option.disabled)
+
+  const confirm = () => {
+    if (!selected) return
+    if (selected.key === 'user') onConfirm({ scope: 'user', label: '我的技能库' })
+    else {
+      const projectId = selected.key.slice('project:'.length)
+      onConfirm({ scope: 'project', projectId, label: selected.label })
+    }
+  }
+
+  return (
+    <SuiteDialogShell
+      title="复制套件"
+      subtitle={`${group.suite.name || group.suite.slug} · ${group.skills.length} 个技能`}
+      icon={<Copy className="h-4 w-4 text-violet-400" />}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      footer={<>
+        <button type="button" onClick={() => closeMobileSheet(onClose)} disabled={busy} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+        <button type="button" onClick={confirm} disabled={busy || !selected} data-testid="suite-copy-confirm" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white disabled:opacity-50" style={{ background: '#7c3aed' }}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />} 复制到{selected ? `「${selected.label}」` : ''}
+        </button>
+      </>}
+    >
+      <p className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+        将套件内的 {group.skills.length} 个技能整体复制一份快照到目标位置，源位置保留不变。
+      </p>
+      <div className="mt-3 space-y-1">
+        {loading ? (
+          <div className="py-6 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>正在读取项目…</div>
+        ) : options.map(option => {
+          const active = option.key === targetKey && !option.disabled
+          return (
+            <button
+              key={option.key}
+              type="button"
+              disabled={option.disabled}
+              onClick={() => setTargetKey(option.key)}
+              className="flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              style={active
+                ? { borderColor: 'rgba(124,58,237,.55)', background: 'rgba(124,58,237,.09)' }
+                : { borderColor: 'var(--border-color)' }}
+            >
+              <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border" style={{ borderColor: active ? '#a78bfa' : 'var(--border-color)' }}>
+                {active && <span className="h-2 w-2 rounded-full" style={{ background: '#a78bfa' }} />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{option.label}</span>
+                <span className="block text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{option.disabled ? '当前所在位置' : option.sub}</span>
+              </span>
+            </button>
+          )
+        })}
+        {!loading && options.every(option => option.disabled) && (
+          <div className="py-4 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>没有可用的目标位置</div>
+        )}
+      </div>
+    </SuiteDialogShell>
+  )
+}
+
+function SuiteAccessDialog({
+  group, mode, busy, error, onClose, onConfirm,
+}: {
+  group: SuiteGroup
+  mode: 'permission' | 'guests'
+  busy: boolean
+  error: string
+  onClose: () => void
+  onConfirm: (visibility: string, allowUserIds: string[]) => void
+}) {
+  const [visibility, setVisibility] = useState(mode === 'guests' ? 'allowlist' : 'private')
+  const [allowUserIds, setAllowUserIds] = useState<string[]>([])
+  const options = [
+    { value: 'private', label: '仅自己', desc: '只有你能看到和使用' },
+    { value: 'team', label: '同组', desc: '同用户组的成员可用' },
+    { value: 'public', label: '公开', desc: '平台所有用户可用' },
+    { value: 'allowlist', label: '指定用户', desc: '只有你添加的访客可用' },
+  ]
+
+  return (
+    <SuiteDialogShell
+      title={mode === 'guests' ? '套件访客管理' : '修改套件权限'}
+      subtitle={`${group.suite.name || group.suite.slug} · ${group.skills.length} 个技能`}
+      icon={mode === 'guests' ? <Users className="h-4 w-4 text-violet-400" /> : <Lock className="h-4 w-4 text-violet-400" />}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      footer={<>
+        <button type="button" onClick={() => closeMobileSheet(onClose)} disabled={busy} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+        <button type="button" onClick={() => onConfirm(visibility, visibility === 'allowlist' ? allowUserIds : [])} disabled={busy} data-testid="suite-access-confirm" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white disabled:opacity-50" style={{ background: '#7c3aed' }}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />} 应用到全部 {group.skills.length} 个技能
+        </button>
+      </>}
+    >
+      <p className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+        权限会统一应用到套件内全部技能；无管理权限的成员会被跳过。
+      </p>
+      <div className="mt-3 space-y-1">
+        {options.map(option => {
+          const active = visibility === option.value
+          return (
+            <button key={option.value} type="button" onClick={() => setVisibility(option.value)}
+              className="flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition-colors"
+              style={active ? { borderColor: 'rgba(124,58,237,.55)', background: 'rgba(124,58,237,.09)' } : { borderColor: 'var(--border-color)' }}>
+              <span className="mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border" style={{ borderColor: active ? '#a78bfa' : 'var(--border-color)' }}>
+                {active && <span className="h-2 w-2 rounded-full" style={{ background: '#a78bfa' }} />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{option.label}</span>
+                <span className="block text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{option.desc}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {visibility === 'allowlist' && (
+        <div className="mt-3 rounded-lg border p-3" style={{ borderColor: 'var(--border-color)' }}>
+          <label className="mb-1.5 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>访客（指定用户）</label>
+          <UserPicker selectedIds={allowUserIds} onChange={setAllowUserIds} placeholder="搜索用户名或 ID 添加访客…" disabled={busy} />
+        </div>
+      )}
+    </SuiteDialogShell>
+  )
+}
+
+function SuiteDeleteDialog({
+  group, busy, error, onClose, onConfirm,
+}: {
+  group: SuiteGroup
+  busy: boolean
+  error: string
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <SuiteDialogShell
+      title="删除套件"
+      subtitle={`${group.suite.name || group.suite.slug} · ${group.skills.length} 个技能`}
+      icon={<Trash2 className="h-4 w-4 text-red-400" />}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      footer={<>
+        <button type="button" onClick={() => closeMobileSheet(onClose)} disabled={busy} className="h-8 rounded-lg border px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>取消</button>
+        <button type="button" onClick={onConfirm} disabled={busy} data-testid="suite-delete-confirm" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[length:var(--fs-sm)] font-medium text-white disabled:opacity-50" style={{ background: '#dc2626' }}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} 删除套件（{group.skills.length} 个技能）
+        </button>
+      </>}
+    >
+      <p className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+        将删除通过该套件安装的全部 {group.skills.length} 个技能，不能恢复。
+        如果某个技能仍被其他套件引用，会保留该技能，只移除本套件关系。
+      </p>
+      <div className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
+        {group.skills.map(skill => (
+          <div key={skill.id} className="flex items-center gap-2 text-[length:var(--fs-xs)]">
+            <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: '#a855f7' }} />
+            <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--text-secondary)' }}>{skill.name}</span>
+            <span className="flex-shrink-0 font-mono" style={{ color: 'var(--text-muted)' }}>{skill.market?.suite?.path || ''}</span>
+          </div>
+        ))}
+      </div>
+    </SuiteDialogShell>
   )
 }
 

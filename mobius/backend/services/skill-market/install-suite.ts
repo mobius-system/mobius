@@ -12,7 +12,7 @@ import { getMarketConfig } from './config';
 import { downloadVerifiedArtifact, cleanupWorkDir } from './download';
 import { readCollectionFromZip, extractZipSecure, assertSafeTree, findSkillRoot } from './archive';
 import { MarketError } from './errors';
-import { saveSuiteRecord, findSuiteRecord, deleteSuiteRecord, type SuiteRecord } from './suites';
+import { saveSuiteRecord, listSuiteRecords, deleteSuiteRecord, type SuiteRecord } from './suites';
 
 type SuiteEntry = {
   path: string;
@@ -258,30 +258,35 @@ export async function importSuite(options: ImportSuiteOptions) {
 }
 
 /** 卸载套件: 只删除仍属于该套件、且未转投其他套件的成员. */
-export function uninstallSuite(input: { userId: string; slug: string }) {
-  const record = findSuiteRecord(input.userId, input.slug);
-  if (!record) throw new MarketError(404, 'suite_not_installed', '该套件未安装');
+export function uninstallSuite(input: { userId: string; slug: string; scope?: 'user' | 'project'; projectId?: string }) {
+  const records = listSuiteRecords(input.userId).filter(record => (
+    record.slug === input.slug
+    && (!input.scope || (record.scope === input.scope && (input.scope === 'user' || record.project_id === input.projectId)))
+  ));
+  if (records.length === 0) throw new MarketError(404, 'suite_not_installed', '该套件未安装');
   let removed = 0;
   const skipped: string[] = [];
-  for (const member of record.members) {
-    const bundle = Skills.readSkillBundle(member.skill_id);
-    if (!bundle) continue;
-    const meta = bundle.meta || {};
-    const suites = Array.isArray(meta.suites) ? meta.suites : [];
-    const belongs = meta.suite?.slug === input.slug || suites.some((item: any) => item?.slug === input.slug);
-    if (!belongs) { skipped.push(member.slug); continue; }
-    const remaining = suites.filter((item: any) => item?.slug !== input.slug);
-    if (remaining.length > 0) {
-      // 仍被其他套件引用: 只摘掉当前套件的成员关系.
-      Skills.updateMarketMeta(member.skill_id, {
-        suite: remaining[remaining.length - 1],
-        suites: remaining,
-      });
-      continue;
+  for (const record of records) {
+    for (const member of record.members) {
+      const bundle = Skills.readSkillBundle(member.skill_id);
+      if (!bundle) continue;
+      const meta = bundle.meta || {};
+      const suites = Array.isArray(meta.suites) ? meta.suites : [];
+      const belongs = meta.suite?.slug === input.slug || suites.some((item: any) => item?.slug === input.slug);
+      if (!belongs) { skipped.push(member.slug); continue; }
+      const remaining = suites.filter((item: any) => item?.slug !== input.slug);
+      if (remaining.length > 0) {
+        // 仍被其他套件引用: 只摘掉当前套件的成员关系.
+        Skills.updateMarketMeta(member.skill_id, {
+          suite: remaining[remaining.length - 1],
+          suites: remaining,
+        });
+        continue;
+      }
+      if (Skills.delete(member.skill_id)) removed += 1;
+      else skipped.push(member.slug);
     }
-    if (Skills.delete(member.skill_id)) removed += 1;
-    else skipped.push(member.slug);
+    deleteSuiteRecord(input.userId, record.slug, record.scope, record.project_id);
   }
-  deleteSuiteRecord(input.userId, input.slug);
   return { removed, skipped };
 }

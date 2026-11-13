@@ -208,7 +208,7 @@ export function SkillMarketPanel() {
     setUninstallingSuite(true)
     setUninstallError('')
     try {
-      await uninstallSkillMarketSuite(suite.slug)
+      await uninstallSkillMarketSuite(suite.slug, { scope: suite.scope, projectId: suite.project_id })
       refreshInstalledSuites()
       refreshInstalled()
       setNotice(`已卸载套件「${label}」，删除 ${suite.members.length} 个技能`)
@@ -309,11 +309,13 @@ export function SkillMarketPanel() {
           </div>
           <div className="space-y-1">
             {installedSuites.map(suite => (
-              <div key={suite.slug} className="flex items-center gap-2 rounded-lg border px-2 py-1.5" style={{ borderColor: 'var(--border-color)' }}>
+              <div key={`${suite.slug}:${suite.scope}:${suite.project_id || ''}`} className="flex items-center gap-2 rounded-lg border px-2 py-1.5" style={{ borderColor: 'var(--border-color)' }}>
                 <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#a855f7' }} />
                 <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>
                   {suite.name || suite.slug}
-                  <span className="ml-2 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{suite.version} · {suite.members.length} 个技能</span>
+                  <span className="ml-2 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                    v{suite.version} · {suite.members.length} 个技能 · {suite.scope === 'user' ? '我的技能库' : `项目 ${String(suite.project_id || '').slice(0, 8)}`}
+                  </span>
                 </span>
                 <button
                   type="button"

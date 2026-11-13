@@ -200,11 +200,84 @@ export function listInstalledSkillMarketSuites() {
   return api('/api/skill-market/suites/installed') as Promise<{ items: InstalledSuite[] }>
 }
 
-export function uninstallSkillMarketSuite(slug: string) {
-  return api(`/api/skill-market/suites/${encodeURIComponent(slug)}`, { method: 'DELETE' }) as Promise<{
+export function uninstallSkillMarketSuite(slug: string, location?: { scope?: 'user' | 'project'; projectId?: string }) {
+  const query = new URLSearchParams()
+  if (location?.scope) query.set('scope', location.scope)
+  if (location?.projectId) query.set('project_id', location.projectId)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return api(`/api/skill-market/suites/${encodeURIComponent(slug)}${suffix}`, { method: 'DELETE' }) as Promise<{
     removed: number
     skipped: string[]
   }>
+}
+
+export function copyInstalledSuite(params: {
+  slug: string
+  sourceScope?: 'user' | 'project'
+  sourceProjectId?: string
+  targetScope: 'user' | 'project'
+  targetProjectId?: string
+}) {
+  return api(`/api/skill-market/suites/${encodeURIComponent(params.slug)}/copy`, {
+    method: 'POST',
+    body: JSON.stringify({
+      source_scope: params.sourceScope,
+      source_project_id: params.sourceProjectId,
+      target_scope: params.targetScope,
+      target_project_id: params.targetProjectId,
+    }),
+  }) as Promise<{ suite: InstalledSuite; copied: number; reused: number }>
+}
+
+export function updateInstalledSuiteAccess(params: {
+  slug: string
+  scope?: 'user' | 'project'
+  projectId?: string
+  visibility: string
+  allowUserIds?: string[]
+}) {
+  return api(`/api/skill-market/suites/${encodeURIComponent(params.slug)}/access`, {
+    method: 'POST',
+    body: JSON.stringify({
+      scope: params.scope,
+      project_id: params.projectId,
+      visibility: params.visibility,
+      allow_user_ids: params.allowUserIds,
+    }),
+  }) as Promise<{ updated: number; skipped: string[]; total: number }>
+}
+
+export async function exportInstalledSuite(params: {
+  slug: string
+  scope?: 'user' | 'project'
+  projectId?: string
+}) {
+  const token = localStorage.getItem('cc-token')
+  const query = new URLSearchParams()
+  if (params.scope) query.set('scope', params.scope)
+  if (params.projectId) query.set('project_id', params.projectId)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  const response = await fetch(`/api/skill-market/suites/${encodeURIComponent(params.slug)}/export${suffix}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!response.ok) {
+    let message = `导出失败 (${response.status})`
+    try {
+      const data = await response.json()
+      message = data?.error?.message || data?.error || message
+    } catch { /* binary/empty */ }
+    throw new Error(message)
+  }
+  const blob = await response.blob()
+  const disposition = response.headers.get('content-disposition') || ''
+  const nameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)"?/i)
+  const filename = nameMatch ? decodeURIComponent(nameMatch[1]) : `${params.slug}.zip`
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
 }
 
 export type SkillMarketBadge = {

@@ -44,7 +44,7 @@ const service = readFrontend('src/services/skill-market.ts')
 
 // ---- 后端 ----
 assert.match(server, /app\.use\('\/api\/skill-market', skillMarketRoutes\)/, '后端必须挂载 /api/skill-market')
-for (const routePath of ['/config', '/items', '/import', '/import-suite', '/installed', '/suites/installed', '/suites/:slug', '/publish', '/submissions/:id', '/publish/status']) {
+for (const routePath of ['/config', '/items', '/import', '/import-suite', '/installed', '/suites/installed', '/suites/:slug', '/suites/:slug/copy', '/suites/:slug/access', '/suites/:slug/export', '/publish', '/submissions/:id', '/publish/status']) {
   assert.ok(route.includes(`'${routePath}'`), `缺少市场路由 ${routePath}`)
 }
 assert.match(route, /listCatalog/, '目录路由要接市场目录服务')
@@ -130,6 +130,11 @@ assert.match(skillsManager, /skillMarketBadge/, '技能列表要用统一来源�
 assert.match(skillsManager, /skillGroups/, '套件成员要按套件分组展示')
 assert.match(skillsManager, /suite-group-/, '套件分组头要有折叠入口')
 assert.match(skillsManager, /skill-row--suite-member/, '套件成员要缩进到套件分组下')
+assert.match(skillsManager, /suite-actions-/, '套件分组要有整体操作菜单')
+assert.match(skillsManager, /SuiteCopyDialog/, '套件要支持整体复制')
+assert.match(skillsManager, /SuiteAccessDialog/, '套件要支持批量权限/访客管理')
+assert.match(skillsManager, /exportInstalledSuite/, '套件要支持整体导出')
+assert.match(skillsManager, /suite-delete-confirm/, '套件要支持整体删除确认')
 assert.match(sessionWelcome, /skillMarketBadge/, '会话 Skill 面板要显示来源徽标')
 // 用户消息悬停不能被时间替换 (会导致闪烁且无法复制).
 assert.doesNotMatch(entryCard, /group-hover\/preview:hidden/, '悬停不得隐藏用户消息正文')

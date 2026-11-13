@@ -15,6 +15,7 @@ import { importMarketSkill } from '../services/skill-market/install';
 import { publishSkill, getSubmission, refreshSkillSubmission } from '../services/skill-market/publish';
 import { importSuite, uninstallSuite } from '../services/skill-market/install-suite';
 import { listSuiteRecords } from '../services/skill-market/suites';
+import { copySuite, updateSuiteAccess, exportSuite } from '../services/skill-market/suite-actions';
 import { errorPayload } from '../services/skill-market/errors';
 
 export const router = express.Router();
@@ -127,9 +128,84 @@ router.get('/suites/installed', auth, (req, res) => {
 router.delete('/suites/:slug', auth, (req, res) => {
   try {
     const user = (req as any).user;
-    const result = uninstallSuite({ userId: String(user.id), slug: String(req.params.slug) });
+    const scope = req.query.scope === 'project' ? 'project' : req.query.scope === 'user' ? 'user' : undefined;
+    const projectId = req.query.project_id ? String(req.query.project_id) : undefined;
+    const result = uninstallSuite({ userId: String(user.id), slug: String(req.params.slug), scope, projectId });
     res.json(result);
   } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 整体复制套件到用户级或另一个项目. */
+router.post('/suites/:slug/copy', auth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const body = (req.body || {}) as any;
+    const targetScope = body.target_scope === 'project' ? 'project' : 'user';
+    const targetProjectId = targetScope === 'project' ? String(body.target_project_id || '').trim() : '';
+    if (targetScope === 'project') {
+      const project = targetProjectId ? Projects.findById(targetProjectId) : null;
+      if (!project || !canContributeProjectContext(user, project)) {
+        res.status(403).json({ error: { code: 'project_forbidden', message: '无权向该项目复制套件' } });
+        return;
+      }
+    }
+    const result = copySuite({
+      userId: String(user.id),
+      slug: String(req.params.slug),
+      sourceScope: body.source_scope === 'project' ? 'project' : body.source_scope === 'user' ? 'user' : undefined,
+      sourceProjectId: body.source_project_id ? String(body.source_project_id) : undefined,
+      targetScope,
+      targetProjectId: targetScope === 'project' ? targetProjectId : undefined,
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 批量修改套件成员权限/访客. */
+router.post('/suites/:slug/access', auth, (req, res) => {
+  try {
+    const user = (req as any).user;
+    const body = (req.body || {}) as any;
+    const result = updateSuiteAccess({
+      userId: String(user.id),
+      user,
+      slug: String(req.params.slug),
+      scope: body.scope === 'project' ? 'project' : body.scope === 'user' ? 'user' : undefined,
+      projectId: body.project_id ? String(body.project_id) : undefined,
+      visibility: body.visibility,
+      allowUserIds: Array.isArray(body.allow_user_ids) ? body.allow_user_ids.map(String) : undefined,
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 导出整套套件为 ZIP. */
+router.get('/suites/:slug/export', auth, async (req, res) => {
+  let workDir = '';
+  try {
+    const user = (req as any).user;
+    const scope = req.query.scope === 'project' ? 'project' : req.query.scope === 'user' ? 'user' : undefined;
+    const projectId = req.query.project_id ? String(req.query.project_id) : undefined;
+    const exported = exportSuite({
+      userId: String(user.id),
+      slug: String(req.params.slug),
+      scope,
+      projectId,
+    });
+    workDir = exported.workDir;
+    res.download(exported.zipPath, exported.filename, () => {
+      try { require('fs').rmSync(workDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    });
+  } catch (error) {
+    if (workDir) {
+      try { require('fs').rmSync(workDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    }
     sendError(res, error);
   }
 });
