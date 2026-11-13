@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowUpRight,
@@ -256,6 +256,9 @@ export default function EasyModePage() {
     ...EMPTY_EASY_SESSION_SELECTION,
   }))
   const [welcomeCreating, setWelcomeCreating] = useState(false)
+  // 「当前选择」提示的箭头要对准项目选择器, 而不是 composer 左上角.
+  const selectionNoticeRef = useRef<HTMLDivElement | null>(null)
+  const [selectionArrowLeft, setSelectionArrowLeft] = useState(12)
   const [sessionTransitioning, setSessionTransitioning] = useState(false)
   const [editingSession, setEditingSession] = useState<RecentSession | null>(null)
   const [deletingSession, setDeletingSession] = useState<RecentSession | null>(null)
@@ -726,6 +729,23 @@ export default function EasyModePage() {
       setWelcomeSelection(current => ({ ...current, projectId: '', issueId: '', issueTitle: '' }))
     }
   }, [projects, welcomeSelection.projectId])
+
+  // 「当前选择」提示的箭头指向项目选择器 (而不是 composer 左上角).
+  useLayoutEffect(() => {
+    if (!showWelcome || welcomeSelection.createProject) return
+    const measure = () => {
+      const notice = selectionNoticeRef.current
+      const selector = document.querySelector('.easy-project-selector')
+      if (!notice || !selector) { setSelectionArrowLeft(12); return }
+      const noticeRect = notice.getBoundingClientRect()
+      const selectorRect = selector.getBoundingClientRect()
+      const anchor = selectorRect.left - noticeRect.left + Math.min(selectorRect.width / 2, 28)
+      setSelectionArrowLeft(Math.max(8, Math.min(noticeRect.width - 16, anchor)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [showWelcome, welcomeSelection.createProject, welcomeSelection.projectId, projects.length])
 
   // 欢迎页提交: 输入框内容 + 下方选择直接创建并启动会话, 不再二次跳配置弹窗.
   // 请求体与「新建快捷会话」完全同源 (POST /api/issues/:id/sessions + 首条消息启动).
@@ -1230,7 +1250,13 @@ export default function EasyModePage() {
                 )}
                 {/* 能力胶囊 (千问办公式: 图标 + 场景, 点击填入输入框; issue 2026-10-26) */}
                 {!welcomeSelection.createProject && (
-                  <div className="easy-selection-notice" role="status">
+                  <div
+                    ref={selectionNoticeRef}
+                    className="easy-selection-notice"
+                    role="status"
+                    data-anchor="easy-project-selector"
+                    style={{ ['--selection-arrow-left' as any]: `${selectionArrowLeft}px` }}
+                  >
                     当前选择：{projects.find(project => String(project.id) === welcomeSelection.projectId)?.name || '未选择项目'}
                     {' · '}{welcomeSelection.issueTitle || '未选择任务'}
                   </div>

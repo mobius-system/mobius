@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { BookOpen, Brain, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { BookOpen, Brain, BrainCircuit, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
 import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
@@ -792,6 +793,7 @@ export function SessionSkillMemoryEditor({
   vscodeSubPath,
   onRequestRunProject,
   visibilityOptions = [],
+  modalStyle = false,
 }: {
   sessionId?: string
   projectId?: string
@@ -803,6 +805,8 @@ export function SessionSkillMemoryEditor({
   vscodeSubPath?: string | null
   onRequestRunProject?: (mainProjectPortPath: string) => void
   visibilityOptions?: VisibilityOption[]
+  /** 弹窗形态: 隐藏窄侧栏的图标 tab, 改用与欢迎页一致的 Skill / Memory 文字 Tab + 搜索. */
+  modalStyle?: boolean
 }) {
   const { formatName } = useRemoteDeviceNames()
   const [memories, setMemories] = useState<EditorItem[]>([])
@@ -909,6 +913,7 @@ export function SessionSkillMemoryEditor({
   const [previewItem, setPreviewItem] = useState<null | { kind: 'skill' | 'memory'; item: EditorItem }>(null)
   // Skill 面板按套件分组, 与主技能列表保持一致的层级.
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
+  const [contextQuery, setContextQuery] = useState('')
   // 正文按需读取: 列表只带名字与描述, 点「浏览」时才向后端要这一条的正文.
   const [previewBody, setPreviewBody] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -1052,12 +1057,9 @@ export function SessionSkillMemoryEditor({
     const showBadge = kind === 'skill' && (!nested || marketBadge?.tone !== 'purple')
     return (
       <div key={it.id}
-        className={`flex items-start gap-2 rounded border px-2 py-1.5 text-[length:var(--fs-sm)] ${nested ? 'ml-4 pl-2' : ''}`}
-        style={{
-          borderColor: 'var(--border-color)',
-          background: enabled ? 'rgba(255,255,255,0.02)' : 'transparent',
-        }}>
-        <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-65'}`}>
+        className={`flex items-start gap-2 rounded-md px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-4 pl-2' : ''}`}>
+        {nested && <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: '#a855f7' }} aria-hidden="true" />}
+        <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-60'}`}>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
@@ -1088,18 +1090,18 @@ export function SessionSkillMemoryEditor({
         <button
           type="button"
           onClick={() => { void openPreview(kind, it) }}
-          className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors inline-flex items-center gap-1 hover:bg-[var(--bg-card-hover)]"
-          style={{ color: 'var(--text-secondary)', borderColor: 'var(--border-color-strong)', background: 'transparent' }}
+          className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-card-hover)]"
+          style={{ color: 'var(--text-muted)' }}
           title={`浏览 ${it.name} 的快照正文`}
           aria-label={`浏览 ${it.name} 的快照正文`}
         >
-          <Eye className="h-3 w-3" strokeWidth={1.9} />
+          <Eye className="h-3.5 w-3.5" strokeWidth={1.9} />
         </button>
         <button
           type="button"
           disabled={btnDisabled}
           onClick={() => handleEmphasize(kind, it.id)}
-          className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors disabled:opacity-50 disabled:cursor-wait"
+          className="h-6 flex-shrink-0 rounded-md border px-2 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50 disabled:cursor-wait"
           style={{
             color: btnState === 'done' ? '#22c55e' : 'var(--text-primary)',
             borderColor: btnState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
@@ -1170,10 +1172,49 @@ export function SessionSkillMemoryEditor({
   const searchActive = activePanel === 'search'
   const displaySettingsActive = activePanel === 'display-settings'
   const resourceKind: 'skill' | 'memory' | null = skillActive ? 'skill' : memActive ? 'memory' : null
+  const normalizedQuery = contextQuery.trim().toLowerCase()
+  const visibleSkills = useMemo(() => (
+    normalizedQuery
+      ? skills.filter(item => `${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery))
+      : skills
+  ), [skills, normalizedQuery])
+  const visibleMemories = useMemo(() => (
+    normalizedQuery
+      ? memories.filter(item => `${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery))
+      : memories
+  ), [memories, normalizedQuery])
+  useEffect(() => { setContextQuery('') }, [activePanel])
 
   return (
     <>
       <div className="session-resource-editor flex min-h-0 flex-1 flex-col gap-3">
+        {modalStyle && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg p-0.5" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
+              <button
+                type="button"
+                onClick={() => setActivePanelAndPersist('skill')}
+                className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
+                style={skillActive ? { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' } : { color: 'var(--text-muted)' }}
+                data-testid="session-context-tab-skill"
+              >
+                Skill <span className="tabular-nums">{enabledSkills}/{skillTotal}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivePanelAndPersist('memory')}
+                className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
+                style={memActive ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' } : { color: 'var(--text-muted)' }}
+                data-testid="session-context-tab-memory"
+              >
+                Memory <span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>
+              </button>
+            </div>
+            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+              选择上下文后点「追加 / 强调」注入当前会话
+            </span>
+          </div>
+        )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
         {/* 按钮间隔 0.3rem = 4.8px (原 gap-1.5 的 6px 减 20%); 改这里必须同步改 index.css 里
             .session-resource-tabs--balanced > button 的列宽算式, 否则列宽与真实间距不匹配. */}
@@ -1185,25 +1226,29 @@ export function SessionSkillMemoryEditor({
           aria-label="高级会话按钮组"
         >
           {leadingControls}
-          <ResourceTabButton
-            buttonId="skill"
-            label="Skill"
-            icon={<Puzzle className="h-3.5 w-3.5 text-blue-400" strokeWidth={1.9} />}
-            active={skillActive}
-            activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
-            idleClass="border-transparent"
-            onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
-          />
-          <ResourceTabButton
-            buttonId="memory"
-            label="Memory"
-            icon={<Brain className="h-3.5 w-3.5 text-cyan-400" strokeWidth={1.9} />}
-            active={memActive}
-            activeClass="border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-sm"
-            idleClass="border-transparent"
-            onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
-            dataTour="session-memory-toggle"
-          />
+          {!modalStyle && (
+            <ResourceTabButton
+              buttonId="skill"
+              label="Skill"
+              icon={<Puzzle className="h-3.5 w-3.5 text-blue-400" strokeWidth={1.9} />}
+              active={skillActive}
+              activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
+              idleClass="border-transparent"
+              onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
+            />
+          )}
+          {!modalStyle && (
+            <ResourceTabButton
+              buttonId="memory"
+              label="Memory"
+              icon={<Brain className="h-3.5 w-3.5 text-cyan-400" strokeWidth={1.9} />}
+              active={memActive}
+              activeClass="border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-sm"
+              idleClass="border-transparent"
+              onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
+              dataTour="session-memory-toggle"
+            />
+          )}
           <ResourceTabButton
             buttonId="git"
             label="Git"
@@ -1258,6 +1303,22 @@ export function SessionSkillMemoryEditor({
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
+            {modalStyle && resourceKind && (
+              <div className="mb-2 flex h-9 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+                <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <input
+                  value={contextQuery}
+                  onChange={event => setContextQuery(event.target.value)}
+                  placeholder={`搜索 ${resourceKind === 'skill' ? 'Skill' : 'Memory'} 名称或描述…`}
+                  className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-sm)] focus:outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                  data-testid="session-context-search"
+                />
+                {contextQuery && (
+                  <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-muted)' }}>清除</button>
+                )}
+              </div>
+            )}
             {/* "快速添加"入口作为列表的第一项, 与列表项同处一个滚动容器、共用 space-y-1 间距,
                 风格统一(虚线 border 区分其为操作入口, 其余为数据项). 添加成功后 reload() 立即
                 把新条目刷进下方列表, 用户可点"追加/强调"注入当前会话 (对后续对话生效). */}
@@ -1275,8 +1336,8 @@ export function SessionSkillMemoryEditor({
                   查看当前项目知识/任务知识
                 </button>
               )}
-              {skillActive ? renderList(skills, '暂无 Skill', 'skill')
-                : memActive ? renderList(memories, '暂无 Memory', 'memory')
+              {skillActive ? renderList(visibleSkills, '暂无 Skill', 'skill')
+                : memActive ? renderList(visibleMemories, '暂无 Memory', 'memory')
                   : portsActive ? (
                     <DevPortsBar
                       projectId={projectId}
@@ -1431,49 +1492,62 @@ export function SessionSkillMemoryModal({
   initialPanel: 'skill' | 'memory' | 'git'
   onClose: () => void
 }) {
-  const title = initialPanel === 'skill' ? '当前会话 Skill' : initialPanel === 'memory' ? '当前会话 Memory' : '当前项目 Git'
+  const isGit = initialPanel === 'git'
+  const title = isGit ? '项目 Git' : '记忆和技能'
+  const subtitle = isGit ? '查看当前项目的 Git 仓库状态' : '管理当前会话使用的 Skill 与 Memory 上下文'
+  const close = () => closeMobileSheet(onClose)
 
   return (
     <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        aria-label="关闭 Skill / Memory 弹窗"
-        onClick={onClose}
+        aria-label="关闭记忆和技能弹窗"
+        onClick={close}
       />
       <div
-        className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(680px,calc(100vh-32px))] w-[min(760px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(720px,calc(100vh-32px))] w-[min(720px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
         onClick={event => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="flex min-w-0 items-center gap-2">
-            {initialPanel === 'skill'
-              ? <Puzzle className="h-4 w-4 flex-shrink-0 text-blue-400" strokeWidth={1.9} />
-              : initialPanel === 'memory'
-                ? <Brain className="h-4 w-4 flex-shrink-0 text-cyan-400" strokeWidth={1.9} />
-                : <GitBranch className="h-4 w-4 flex-shrink-0 text-amber-400" strokeWidth={1.9} />}
-            <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+        <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex min-w-0 items-start gap-2">
+            {isGit
+              ? <GitBranch className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-400" strokeWidth={1.9} />
+              : <BrainCircuit className="mt-0.5 h-4 w-4 flex-shrink-0 text-violet-400" strokeWidth={1.9} />}
+            <div className="min-w-0">
+              <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+              <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]"
             style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
-            aria-label="关闭 Skill / Memory 弹窗"
+            aria-label="关闭记忆和技能弹窗"
             title="关闭"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col p-3">
+        <div className="flex min-h-0 flex-1 flex-col p-4">
           <SessionSkillMemoryEditor
             key={initialPanel}
             sessionId={sessionId}
             projectId={projectId}
             initialPanel={initialPanel}
+            modalStyle
           />
         </div>
+        <footer className="flex items-center justify-between gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+            勾选/追加后对后续对话生效
+          </span>
+          <button type="button" onClick={close} className="h-8 rounded-lg px-4 text-[length:var(--fs-sm)] font-medium btn-primary">
+            完成
+          </button>
+        </footer>
       </div>
     </div>
   )

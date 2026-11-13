@@ -706,12 +706,20 @@ export function SkillMemoryPicker({
           那种祖先会成为 fixed 定位的包含块并把浮层裁掉. */}
       {panel && createPortal(
         <div data-testid="skill-memory-overlay" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={close}>
-          <div data-testid="skill-memory-panel" className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(680px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
+          <div data-testid="skill-memory-panel" className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
             onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-            <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
-              <div className="min-w-0">
+            <div className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="flex items-start justify-between gap-2 px-4 pt-3">
+                <div className="min-w-0">
+                  <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
+                  <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>选择本次会话启用的 Skill 与 Memory</p>
+                </div>
+                <button type="button" onClick={close} className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }} aria-label="关闭记忆和技能弹窗">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2">
                 {singleTrigger ? (
-                  // 单入口形态: 弹窗内用 tab 在 Skill / Memory 之间切换
                   <div className="inline-flex items-center gap-1 rounded-lg p-0.5" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                     {(['skill', 'memory'] as const).map(kind => (
                       <button key={kind} type="button" onClick={() => { setPanel(kind); setQ('') }}
@@ -728,22 +736,19 @@ export function SkillMemoryPicker({
                     {panel === 'skill' ? 'Skill 选择' : 'Memory 选择'}
                   </div>
                 )}
-                <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
-                  {panel === 'skill' ? `${enabledSkillCount}/${skills.length} 已启用 · 取消勾选的将不注入 Agent 上下文` : `${enabledMemoryCount}/${memories.length} 已启用 · 取消勾选的将不注入 Agent 上下文`}
+                <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                  {panel === 'skill' ? `${enabledSkillCount}/${skills.length} 已启用` : `${enabledMemoryCount}/${memories.length} 已启用`}
+                </span>
+                <div className="ml-auto flex flex-shrink-0 items-center gap-1">
+                  {panel === 'skill' && onOpenMarket && (
+                    <button type="button" onClick={() => { close(); onOpenMarket() }}
+                      className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                      style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                      data-testid="skill-picker-market-entry">
+                      技能市场
+                    </button>
+                  )}
                 </div>
-              </div>
-              <div className="flex flex-shrink-0 items-center gap-1">
-                {panel === 'skill' && onOpenMarket && (
-                  <button type="button" onClick={() => { close(); onOpenMarket() }}
-                    className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
-                    style={{ borderColor: 'rgba(16,185,129,.3)' }}
-                    data-testid="skill-picker-market-entry">
-                    技能市场
-                  </button>
-                )}
-                <button type="button" onClick={close} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
-                  <X className="w-4 h-4" />
-                </button>
               </div>
             </div>
             <div className="px-3 pt-3 flex items-center gap-2">

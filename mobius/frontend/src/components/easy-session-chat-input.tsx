@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, Brain, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
 import { SessionModelDropdown } from './quick-create-session'
 import { useSessionModelOptions, promptBackendKeyForOption, PROMPT_BACKEND_LABEL } from './session-model-picker'
 import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-menu'
@@ -470,7 +470,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40 sm:px-2"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <Brain className="h-4 w-4" strokeWidth={1.9} />
+              <BrainCircuit className="h-4 w-4" strokeWidth={1.9} />
               <span className="hidden sm:inline">记忆和技能</span>
             </button>
           )}

@@ -7053,7 +7053,8 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-selection-notice {
   /* 常规文档流: 之前 absolute + top:100% 让它浮在常用场景胶囊上方, 两行叠在一起.
      改成正常占位 (margin 撑开), 输入框 → 选择提示 → 常用场景 自上而下各占一行. */
-  position: static;
+  /* relative: 箭头伪元素要相对提示本体定位, 而不是锚到 #easy-welcome-composer 的左上角. */
+  position: relative;
   width: fit-content;
   max-width: 100%;
   margin: 10px 0 0;
@@ -7069,7 +7070,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-selection-notice::before {
   position: absolute;
   top: -5px;
-  left: 12px;
+  left: var(--selection-arrow-left, 12px);
   width: 0;
   height: 0;
   border-right: 5px solid transparent;
@@ -7080,7 +7081,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-selection-notice::after {
   position: absolute;
   top: -4px;
-  left: 13px;
+  left: calc(var(--selection-arrow-left, 12px) + 1px);
   width: 0;
   height: 0;
   border-right: 4px solid transparent;
