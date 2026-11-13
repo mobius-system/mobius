@@ -770,31 +770,55 @@ export function SkillMemoryPicker({
                 </p>
               ) : groupedItems.map(group => (
                 <div key={group.key}>
-                  {group.suite ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => toggleSuite(group.suite.slug)}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
-                        style={{ background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}
-                        data-testid={`picker-suite-group-${group.suite.slug}`}
-                        aria-expanded={!collapsedSuites.has(group.suite.slug)}
-                      >
-                        {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
-                        <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
-                        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
-                          {group.suite.name || group.suite.slug}
-                        </span>
-                        <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
-                        <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
-                      </button>
-                      {!collapsedSuites.has(group.suite.slug) && (
-                        <div className="space-y-0.5">
-                          {group.skills.map(it => renderItem(it, true))}
+                  {group.suite ? (() => {
+                    const selectable = group.skills.filter(it => !skillLockedOf?.(it.id) && !skillMutexOf?.(it.id))
+                    const selectedCount = selectable.filter(it => !excludedSkills.has(it.id)).length
+                    const allSelected = selectable.length > 0 && selectedCount === selectable.length
+                    const someSelected = selectedCount > 0 && !allSelected
+                    const toggleSuiteSelection = () => {
+                      const ids = selectable.map(it => it.id)
+                      if (ids.length === 0) return
+                      if (onBulkToggle) onBulkToggle('skill', ids, allSelected)
+                      else ids.forEach(id => onToggleSkill(id))
+                    }
+                    return (
+                      <>
+                        <div className="flex items-center gap-2 rounded-md px-2 py-1.5" style={{ background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}>
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            ref={element => { if (element) element.indeterminate = someSelected }}
+                            onChange={toggleSuiteSelection}
+                            disabled={selectable.length === 0 || disabled}
+                            onClick={event => event.stopPropagation()}
+                            className="flex-shrink-0 accent-blue-500"
+                            aria-label={`选择套件 ${group.suite.name || group.suite.slug} 的全部技能`}
+                            data-testid={`picker-suite-select-${group.suite.slug}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => toggleSuite(group.suite.slug)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                            data-testid={`picker-suite-group-${group.suite.slug}`}
+                            aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                          >
+                            {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                            <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
+                            <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
+                              {group.suite.name || group.suite.slug}
+                            </span>
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                            <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{selectedCount}/{group.skills.length}</span>
+                          </button>
                         </div>
-                      )}
-                    </>
-                  ) : (
+                        {!collapsedSuites.has(group.suite.slug) && (
+                          <div className="space-y-0.5">
+                            {group.skills.map(it => renderItem(it, true))}
+                          </div>
+                        )}
+                      </>
+                    )
+                  })() : (
                     group.skills.map(it => renderItem(it, false))
                   )}
                 </div>
