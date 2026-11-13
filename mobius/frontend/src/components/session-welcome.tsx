@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { BookOpen, Brain, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
+import { BookOpen, Brain, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
-import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 
 import { ButtonVisibilitySwitchList, type VisibilityOption, UnifiedButton, useUnifiedButtonGroup } from './unified-button-group'
@@ -907,6 +907,8 @@ export function SessionSkillMemoryEditor({
     return () => { cancelled = true }
   }, [activePanel, projectId, gitRefreshKey])
   const [previewItem, setPreviewItem] = useState<null | { kind: 'skill' | 'memory'; item: EditorItem }>(null)
+  // Skill 面板按套件分组, 与主技能列表保持一致的层级.
+  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
   // 正文按需读取: 列表只带名字与描述, 点「浏览」时才向后端要这一条的正文.
   const [previewBody, setPreviewBody] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -1029,6 +1031,87 @@ export function SessionSkillMemoryEditor({
     setPreviewLoading(false)
   }, [])
 
+  const toggleSuite = (slug: string) => {
+    setCollapsedSuites(previous => {
+      const next = new Set(previous)
+      if (next.has(slug)) next.delete(slug)
+      else next.add(slug)
+      return next
+    })
+  }
+
+  const renderItem = (it: EditorItem, kind: 'skill' | 'memory', nested = false) => {
+    const enabled = it.enabled !== false
+    const scopeStyle = SCOPE_STYLE[it.scope] || SCOPE_STYLE.user
+    const stateKey = `${kind}:${it.id}`
+    const btnState = emphasizeState[stateKey] || 'idle'
+    const btnLabel = btnState === 'sending' ? '发送中...' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
+    const btnDisabled = !sessionId || btnState === 'sending' || btnState === 'done'
+    const marketBadge = kind === 'skill' ? skillMarketBadge(it.market) : null
+    const folder = kind === 'skill' && nested ? suiteMemberFolder(it.market) : ''
+    const showBadge = kind === 'skill' && (!nested || marketBadge?.tone !== 'purple')
+    return (
+      <div key={it.id}
+        className={`flex items-start gap-2 rounded border px-2 py-1.5 text-[length:var(--fs-sm)] ${nested ? 'ml-4 pl-2' : ''}`}
+        style={{
+          borderColor: 'var(--border-color)',
+          background: enabled ? 'rgba(255,255,255,0.02)' : 'transparent',
+        }}>
+        <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-65'}`}>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+              {nested && folder && (
+                <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
+              )}
+              <span
+                className="text-[length:var(--fs-2xs)] px-1 py-px rounded flex-shrink-0 border"
+                style={{ color: scopeStyle.color, background: scopeStyle.bg, borderColor: scopeStyle.border }}>
+                {scopeStyle.label}
+              </span>
+              {showBadge && marketBadge && (
+                <span
+                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-px text-[length:var(--fs-2xs)]"
+                  style={MARKET_TONE_STYLE[marketBadge.tone]}
+                  title={it.market?.submission_error || undefined}
+                >{marketBadge.label}</span>
+              )}
+              {showBadge && !marketBadge && it.scope !== 'builtin' && (
+                <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+              )}
+            </div>
+            {it.description && (
+              <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{it.description}</div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => { void openPreview(kind, it) }}
+          className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors inline-flex items-center gap-1 hover:bg-[var(--bg-card-hover)]"
+          style={{ color: 'var(--text-secondary)', borderColor: 'var(--border-color-strong)', background: 'transparent' }}
+          title={`浏览 ${it.name} 的快照正文`}
+          aria-label={`浏览 ${it.name} 的快照正文`}
+        >
+          <Eye className="h-3 w-3" strokeWidth={1.9} />
+        </button>
+        <button
+          type="button"
+          disabled={btnDisabled}
+          onClick={() => handleEmphasize(kind, it.id)}
+          className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors disabled:opacity-50 disabled:cursor-wait"
+          style={{
+            color: btnState === 'done' ? '#22c55e' : 'var(--text-primary)',
+            borderColor: btnState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
+            background: btnState === 'done' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)',
+          }}
+        >
+          {btnLabel}
+        </button>
+      </div>
+    )
+  }
+
   const renderList = (
     items: EditorItem[],
     emptyText: string,
@@ -1037,99 +1120,40 @@ export function SessionSkillMemoryEditor({
     if (loading) return <div className="text-[length:var(--fs-sm)] py-2 text-center" style={{ color: 'var(--text-muted)' }}>加载中...</div>
     if (error) return <div className="text-[length:var(--fs-sm)] py-2 text-center text-red-400">{error}</div>
     if (items.length === 0) return <div className="text-[length:var(--fs-sm)] py-2 text-center" style={{ color: 'var(--text-muted)' }}>{emptyText}</div>
+    const groups = kind === 'skill'
+      ? groupSkillsBySuite(items)
+      : items.map(it => ({ key: `item:${it.id}`, suite: null as any, skills: [it] }))
     return (
       <div className="space-y-1">
-        {items.map(it => {
-          const enabled = it.enabled !== false
-          const scopeStyle = SCOPE_STYLE[it.scope] || SCOPE_STYLE.user
-          const stateKey = `${kind}:${it.id}`
-          const btnState = emphasizeState[stateKey] || 'idle'
-          const btnLabel = btnState === 'sending' ? '发送中...' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
-          const btnDisabled = !sessionId || btnState === 'sending' || btnState === 'done'
-          return (
-            <div key={it.id}
-              className="flex items-start gap-2 px-2 py-1.5 rounded border text-[length:var(--fs-sm)]"
-              style={{
-                borderColor: 'var(--border-color)',
-                background: enabled ? 'rgba(255,255,255,0.02)' : 'transparent',
-              }}>
-              <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-65'}`}>
-                <div className="flex items-start gap-2">
-                  {/* <input
-                    type="checkbox"
-                    checked={enabled}
-                    disabled
-                    readOnly
-                    className="mt-0.5 flex-shrink-0 accent-blue-500"
-                  /> */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
-                      <span
-                        className="text-[length:var(--fs-2xs)] px-1 py-px rounded flex-shrink-0 border"
-                        style={{
-                          color: scopeStyle.color,
-                          background: scopeStyle.bg,
-                          borderColor: scopeStyle.border,
-                        }}>
-                        {scopeStyle.label}
-                      </span>
-                      {(() => {
-                        const badge = skillMarketBadge(it.market)
-                        if (badge) {
-                          return (
-                            <span
-                              className="max-w-[12rem] flex-shrink-0 truncate rounded px-1 py-px text-[length:var(--fs-2xs)]"
-                              style={MARKET_TONE_STYLE[badge.tone]}
-                              title={it.market?.suite?.path || it.market?.submission_error || undefined}
-                            >{badge.label}</span>
-                          )
-                        }
-                        if (kind !== 'skill' || it.scope === 'builtin') return null
-                        return (
-                          <span
-                            className="flex-shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]"
-                            style={MARKET_TONE_STYLE.muted}
-                          >未发布</span>
-                        )
-                      })()}
-                    </div>
-                    {it.description && (
-                      <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{it.description}</div>
-                    )}
+        {groups.map(group => (
+          <div key={group.key}>
+            {group.suite ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => toggleSuite(group.suite.slug)}
+                  data-testid={`session-suite-group-${group.suite.slug}`}
+                  aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                  className="flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                  style={{ borderColor: 'var(--border-color)', background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}
+                >
+                  {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                  <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
+                  <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                  <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                  <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
+                </button>
+                {!collapsedSuites.has(group.suite.slug) && (
+                  <div className="space-y-1">
+                    {group.skills.map(it => renderItem(it, kind, true))}
                   </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => { void openPreview(kind, it) }}
-                className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors inline-flex items-center gap-1 hover:bg-[var(--bg-card-hover)]"
-                style={{
-                  color: 'var(--text-secondary)',
-                  borderColor: 'var(--border-color-strong)',
-                  background: 'transparent',
-                }}
-                title={`浏览 ${it.name} 的快照正文`}
-                aria-label={`浏览 ${it.name} 的快照正文`}
-              >
-                <Eye className="h-3 w-3" strokeWidth={1.9} />
-              </button>
-              <button
-                type="button"
-                disabled={btnDisabled}
-                onClick={() => handleEmphasize(kind, it.id)}
-                className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors disabled:opacity-50 disabled:cursor-wait"
-                style={{
-                  color: btnState === 'done' ? '#22c55e' : 'var(--text-primary)',
-                  borderColor: btnState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
-                  background: btnState === 'done' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)',
-                }}
-              >
-                {btnLabel}
-              </button>
-            </div>
-          )
-        })}
+                )}
+              </>
+            ) : (
+              group.skills.map(it => renderItem(it, kind, false))
+            )}
+          </div>
+        ))}
       </div>
     )
   }

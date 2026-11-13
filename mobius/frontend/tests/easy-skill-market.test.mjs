@@ -102,6 +102,12 @@ assert.match(panel, /detail-uninstall-suite/, '套件详情也要能直接卸载
 assert.match(panels, /SkillSuiteDeleteDialog/, '管理中心删除套件成员也要二选一')
 assert.match(panels, /suitesOfItem/, '管理中心要识别套件成员')
 assert.match(picker, /skillMarketBadge/, '欢迎页记忆与技能弹窗要显示来源徽标')
+assert.match(picker, /groupSkillsBySuite/, '欢迎页弹窗要按套件分组')
+assert.match(picker, /picker-suite-group-/, '欢迎页弹窗套件分组要有入口')
+assert.match(sessionWelcome, /groupSkillsBySuite/, '执行页 Skill 面板要按套件分组')
+assert.match(sessionWelcome, /session-suite-group-/, '执行页套件分组要有入口')
+assert.match(panels, /groupSkillsBySuite/, '管理中心要按套件分组')
+assert.match(panels, /admin-suite-group-/, '管理中心套件分组要有入口')
 
 assert.match(configBar, /singleTrigger/, '欢迎页保留「记忆和技能」单入口')
 assert.match(configBar, /onOpenMarket=\{onOpenMarket\}/, '欢迎页 Skill 弹窗要能进入技能市场')

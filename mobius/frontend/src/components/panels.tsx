@@ -11,6 +11,7 @@ import {
   BarChart3,
   Building2,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -87,7 +88,7 @@ import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 import { closeMobileSheet } from '../services/mobile-sheet'
-import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
 import { SkillSuiteDeleteDialog } from './skills'
 
 type AdminTmuxContext = {
@@ -6052,6 +6053,8 @@ function MigrationManageTab() {
   const [suiteDeleteItem, setSuiteDeleteItem] = useState<MigrationInventoryItem | null>(null)
   const [suiteDeleteBusy, setSuiteDeleteBusy] = useState(false)
   const [suiteDeleteError, setSuiteDeleteError] = useState('')
+  // 技能按套件分组, 与主技能列表保持一致.
+  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
 
   const refresh = async () => {
     setLoading(true)
@@ -6271,18 +6274,28 @@ function MigrationManageTab() {
     await refresh()
   }
 
-  const renderRow = (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+  const toggleSuite = (slug: string) => {
+    setCollapsedSuites(previous => {
+      const next = new Set(previous)
+      if (next.has(slug)) next.delete(slug)
+      else next.add(slug)
+      return next
+    })
+  }
+
+  const renderRow = (kind: 'memory' | 'skill', item: MigrationInventoryItem, nested = false) => {
     const selected = selectedIds.has(item.id)
     const canManage = !!item.can_manage
     return (
       <div
         key={item.id}
-        className="flex items-start gap-2 rounded-md px-2 py-1.5"
+        className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${nested ? 'ml-4 pl-2' : ''}`}
         style={{
           background: selected ? 'rgba(59,130,246,0.10)' : 'transparent',
           border: `1px solid ${selected ? 'rgba(59,130,246,0.36)' : 'var(--border-color)'}`,
         }}
       >
+        {nested && <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: '#a855f7' }} aria-hidden="true" />}
         <input
           type="checkbox"
           className="mt-1 h-3.5 w-3.5 flex-shrink-0"
@@ -6320,12 +6333,21 @@ function MigrationManageTab() {
             </span>
             {kind === 'skill' && (() => {
               const badge = skillMarketBadge(item.market)
+              if (nested && badge?.tone === 'purple') {
+                const folder = suiteMemberFolder(item.market)
+                if (!folder) return null
+                return (
+                  <span className="rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={item.market?.suite?.path}>
+                    {folder}
+                  </span>
+                )
+              }
               if (badge) {
                 return (
                   <span
                     className="rounded px-1 py-px text-[length:var(--fs-xs)]"
                     style={MARKET_TONE_STYLE[badge.tone]}
-                    title={item.market?.suite?.path || item.market?.submission_error || undefined}
+                    title={item.market?.submission_error || undefined}
                   >{badge.label}</span>
                 )
               }
@@ -6437,7 +6459,41 @@ function MigrationManageTab() {
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            {items.map((group) => group.list.map((it) => renderRow(group.kind, it)))}
+            {items.map((scopeGroup, scopeIndex) => {
+              if (scopeGroup.kind === 'memory') {
+                return scopeGroup.list.map(it => renderRow(scopeGroup.kind, it))
+              }
+              const skillGroups = groupSkillsBySuite(scopeGroup.list)
+              return skillGroups.map(group => (
+                <div key={`${scopeIndex}:${group.key}`}>
+                  {group.suite ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => toggleSuite(group.suite.slug)}
+                        data-testid={`admin-suite-group-${group.suite.slug}`}
+                        aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                        className="mb-1 flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{ borderColor: 'var(--border-color)', background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}
+                      >
+                        {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                        <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
+                        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                        <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                        <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
+                      </button>
+                      {!collapsedSuites.has(group.suite.slug) && (
+                        <div className="flex flex-col gap-1">
+                          {group.skills.map(it => renderRow('skill', it, true))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    group.skills.map(it => renderRow('skill', it, false))
+                  )}
+                </div>
+              ))
+            })}
           </div>
         )}
       </div>

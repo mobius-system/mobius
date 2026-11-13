@@ -20,7 +20,7 @@ import { readListCache, writeListCache } from '../services/list-swr-cache'
 import { PROJECTS_SCOPE, issuesScope, researchesScope } from '../services/warm-create-lists'
 import { fetchGlobalDefaultModel, resolveDefaultModelKey } from '../services/global-default-model'
 import { ErrBanner } from './error-banner'
-import { MARKET_TONE_STYLE, skillMarketBadge } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
 import { PcTaskModeSection } from './pc-task-mode-section'
 import { formatDefaultSessionName } from '../services/session-naming'
 import { projectHref } from '../services/project-url'
@@ -36,7 +36,7 @@ import {
   type SessionMentionSelection,
 } from './session-mention-picker'
 import {
-  Plus, ChevronDown, FolderPlus, CircleDot, MessagesSquare,
+  Plus, ChevronDown, ChevronRight, Package, FolderPlus, CircleDot, MessagesSquare,
   X, Eye, Sparkles, RefreshCw, Paperclip, Image as ImageIcon, Trash2,
   CheckCircle2, ExternalLink, Lock, Ban, Search, BrainCircuit, Loader2,
 } from 'lucide-react'
@@ -551,6 +551,7 @@ export function SkillMemoryPicker({
 }) {
   const [panel, setPanel] = useState<null | 'skill' | 'memory'>(null)
   const [q, setQ] = useState('')
+  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
 
   const enabledSkillCount = skills.filter(it => (skillLockedOf?.(it.id) || (!skillMutexOf?.(it.id) && !excludedSkills.has(it.id)))).length
   const enabledMemoryCount = memories.filter(it => !excludedMemories.has(it.id)).length
@@ -564,6 +565,21 @@ export function SkillMemoryPicker({
     if (!kw) return items
     return items.filter(it => `${it.name} ${it.description || ''}`.toLowerCase().includes(kw))
   }, [items, q])
+
+  const groupedItems = useMemo(() => (
+    panel === 'skill'
+      ? groupSkillsBySuite(filtered)
+      : filtered.map(it => ({ key: `item:${it.id}`, suite: null, skills: [it] }))
+  ), [filtered, panel])
+
+  const toggleSuite = (slug: string) => {
+    setCollapsedSuites(previous => {
+      const next = new Set(previous)
+      if (next.has(slug)) next.delete(slug)
+      else next.add(slug)
+      return next
+    })
+  }
 
   // 全选 / 全不选: 只作用于当前列表 (搜索过滤后看到的那批), 锁定(主Skill)与互斥项不参与.
   // Select-all / select-none acts on the visible (filtered) rows; locked and mutex rows are skipped.
@@ -581,6 +597,57 @@ export function SkillMemoryPicker({
   const btnCls = compact
     ? "h-7 min-w-0 rounded-lg border px-1.5 text-[length:var(--fs-2xs)] flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed sm:px-2 sm:text-[length:var(--fs-sm)]"
     : "h-9 min-w-0 rounded-lg border px-2 text-[length:var(--fs-md)] flex items-center justify-between gap-2 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
+
+  const renderItem = (it: PickItem, nested = false) => {
+    const isSkill = panel === 'skill'
+    const locked = isSkill && !!skillLockedOf?.(it.id)
+    const mutex = isSkill && !!skillMutexOf?.(it.id)
+    const checked = isSkill ? (locked || (!mutex && !excludedSkills.has(it.id))) : !excludedMemories.has(it.id)
+    const accent = isSkill ? skillAccentOf?.(it.id) : undefined
+    const onToggle = isSkill ? onToggleSkill : onToggleMemory
+    const marketBadge = isSkill ? skillMarketBadge(it.market) : null
+    const folder = nested ? suiteMemberFolder(it.market) : ''
+    const showBadge = isSkill && (!nested || marketBadge?.tone !== 'purple')
+    return (
+      <div
+        key={it.id}
+        className={`flex items-start gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-3 border-l pl-2' : ''}`}
+        style={nested ? { borderColor: 'var(--border-color)' } : undefined}
+      >
+        <label className={`flex min-w-0 flex-1 items-start gap-2 ${locked ? 'cursor-default' : mutex ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+          <input type="checkbox" checked={checked} disabled={locked || mutex}
+            onChange={() => !locked && !mutex && onToggle(it.id)} className="mt-0.5 accent-blue-500" />
+          <div className="min-w-0 flex-1" style={{ opacity: mutex ? 0.4 : checked ? 1 : 0.5 }}>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="truncate text-[length:var(--fs-md)]" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{it.name}</span>
+              {nested && folder && (
+                <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
+              )}
+              {it.research_role && <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>{it.research_role}</span>}
+              <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(168,85,247,0.15)', color: '#a855f7' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>
+              {showBadge && marketBadge && (
+                <span
+                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-[length:var(--fs-2xs)]"
+                  style={MARKET_TONE_STYLE[marketBadge.tone]}
+                  title={it.market?.submission_error || undefined}
+                >{marketBadge.label}</span>
+              )}
+              {showBadge && !marketBadge && it.scope !== 'builtin' && (
+                <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+              )}
+            </div>
+            {it.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
+          </div>
+        </label>
+        {accent && (
+          <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[length:var(--fs-2xs)]"
+            style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}>
+            {accent === '互斥' ? <Ban className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}{accent}
+          </span>
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
@@ -701,50 +768,37 @@ export function SkillMemoryPicker({
                 <p className="text-[length:var(--fs-sm)] italic px-2 py-6 text-center" style={{ color: 'var(--text-muted)' }}>
                   {panel === 'skill' ? emptySkillText : emptyMemoryText}
                 </p>
-              ) : filtered.map(it => {
-                const isSkill = panel === 'skill'
-                const locked = isSkill && !!skillLockedOf?.(it.id)
-                const mutex = isSkill && !!skillMutexOf?.(it.id)
-                const checked = isSkill ? (locked || (!mutex && !excludedSkills.has(it.id))) : !excludedMemories.has(it.id)
-                const accent = isSkill ? skillAccentOf?.(it.id) : undefined
-                const onToggle = isSkill ? onToggleSkill : onToggleMemory
-                return (
-                  <div key={it.id} className="flex items-start gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-card-hover)]">
-                    <label className={`flex min-w-0 flex-1 items-start gap-2 ${locked ? 'cursor-default' : mutex ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-                      <input type="checkbox" checked={checked} disabled={locked || mutex}
-                        onChange={() => !locked && !mutex && onToggle(it.id)} className="mt-0.5 accent-blue-500" />
-                      <div className="min-w-0 flex-1" style={{ opacity: mutex ? 0.4 : checked ? 1 : 0.5 }}>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="truncate text-[length:var(--fs-md)]" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{it.name}</span>
-                          {it.research_role && <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>{it.research_role}</span>}
-                          <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(168,85,247,0.15)', color: '#a855f7' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>
-                          {isSkill && (() => {
-                            const badge = skillMarketBadge(it.market)
-                            if (badge) {
-                              return (
-                                <span
-                                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-[length:var(--fs-2xs)]"
-                                  style={MARKET_TONE_STYLE[badge.tone]}
-                                  title={it.market?.suite?.path || it.market?.submission_error || undefined}
-                                >{badge.label}</span>
-                              )
-                            }
-                            if (it.scope === 'builtin') return null
-                            return <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
-                          })()}
+              ) : groupedItems.map(group => (
+                <div key={group.key}>
+                  {group.suite ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => toggleSuite(group.suite.slug)}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}
+                        data-testid={`picker-suite-group-${group.suite.slug}`}
+                        aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                      >
+                        {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                        <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
+                        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
+                          {group.suite.name || group.suite.slug}
+                        </span>
+                        <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                        <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
+                      </button>
+                      {!collapsedSuites.has(group.suite.slug) && (
+                        <div className="space-y-0.5">
+                          {group.skills.map(it => renderItem(it, true))}
                         </div>
-                        {it.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
-                      </div>
-                    </label>
-                    {accent && (
-                      <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[length:var(--fs-2xs)]"
-                        style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}>
-                        {accent === '互斥' ? <Ban className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}{accent}
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
+                      )}
+                    </>
+                  ) : (
+                    group.skills.map(it => renderItem(it, false))
+                  )}
+                </div>
+              ))}
             </div>
             <div className="px-4 py-2.5 border-t flex justify-end" style={{ borderColor: 'var(--border-color)' }}>
               <button type="button" onClick={close} className="h-8 px-4 rounded-lg text-[length:var(--fs-md)] btn-primary">完成</button>

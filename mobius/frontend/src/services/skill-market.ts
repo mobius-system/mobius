@@ -212,6 +212,41 @@ export type SkillMarketBadge = {
   tone: 'green' | 'amber' | 'red' | 'purple' | 'muted'
 }
 
+/** 技能列表统一分组: 套件作为一级分组, 其余技能平铺. */
+export type SkillSuiteGroup<T> = {
+  key: string
+  suite: any | null
+  skills: T[]
+}
+
+export function groupSkillsBySuite<T extends { market?: any }>(skills: T[]): SkillSuiteGroup<T>[] {
+  const groups: SkillSuiteGroup<T>[] = []
+  const suiteMap = new Map<string, SkillSuiteGroup<T>>()
+  for (const skill of skills) {
+    const market = skill?.market
+    const suite = market?.suite
+      || (Array.isArray(market?.suites) && market.suites.length > 0 ? market.suites[0] : null)
+    if (suite?.slug) {
+      let group = suiteMap.get(suite.slug)
+      if (!group) {
+        group = { key: `suite:${suite.slug}`, suite, skills: [] }
+        suiteMap.set(suite.slug, group)
+        groups.push(group)
+      }
+      group.skills.push(skill)
+    } else {
+      groups.push({ key: `skill:${(skill as any).id}`, suite: null, skills: [skill] })
+    }
+  }
+  return groups
+}
+
+/** 套件成员在分组内显示的目录 (例如 01-故事与提纲). */
+export function suiteMemberFolder(market: any): string {
+  const path = String(market?.suite?.path || '')
+  return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+}
+
 export const MARKET_TONE_STYLE: Record<SkillMarketBadge['tone'], { color: string; background: string }> = {
   green: { color: '#10b981', background: 'rgba(16,185,129,.12)' },
   amber: { color: '#f59e0b', background: 'rgba(245,158,11,.12)' },
