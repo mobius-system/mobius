@@ -725,7 +725,9 @@ export function SkillMemoryPicker({
                       <button key={kind} type="button" onClick={() => { setPanel(kind); setQ('') }}
                         className="h-7 rounded-md px-2.5 text-[length:var(--fs-md)] transition-colors"
                         style={panel === kind
-                          ? { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' }
+                          ? (kind === 'memory'
+                            ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' }
+                            : { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' })
                           : { color: 'var(--text-muted)' }}>
                         {kind === 'skill' ? `Skill ${enabledSkillCount}/${skills.length}` : `Memory ${enabledMemoryCount}/${memories.length}`}
                       </button>
@@ -736,9 +738,6 @@ export function SkillMemoryPicker({
                     {panel === 'skill' ? 'Skill 选择' : 'Memory 选择'}
                   </div>
                 )}
-                <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-                  {panel === 'skill' ? `${enabledSkillCount}/${skills.length} 已启用` : `${enabledMemoryCount}/${memories.length} 已启用`}
-                </span>
                 <div className="ml-auto flex flex-shrink-0 items-center gap-1">
                   {panel === 'skill' && onOpenMarket && (
                     <button type="button" onClick={() => { close(); onOpenMarket() }}

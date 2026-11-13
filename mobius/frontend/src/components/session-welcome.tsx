@@ -914,6 +914,7 @@ export function SessionSkillMemoryEditor({
   // Skill 面板按套件分组, 与主技能列表保持一致的层级.
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
   const [contextQuery, setContextQuery] = useState('')
+  const [contextMarketOpen, setContextMarketOpen] = useState(false)
   // 正文按需读取: 列表只带名字与描述, 点「浏览」时才向后端要这一条的正文.
   const [previewBody, setPreviewBody] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -1058,7 +1059,7 @@ export function SessionSkillMemoryEditor({
     return (
       <div key={it.id}
         className={`flex items-start gap-2 rounded-md px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-4 pl-2' : ''}`}>
-        {nested && <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: '#a855f7' }} aria-hidden="true" />}
+        <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: nested ? '#a855f7' : 'var(--text-muted)' }} aria-hidden="true" />
         <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-60'}`}>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1210,14 +1211,23 @@ export function SessionSkillMemoryEditor({
                 Memory <span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>
               </button>
             </div>
-            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-              选择上下文后点「追加 / 强调」注入当前会话
-            </span>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setContextMarketOpen(true)}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                data-testid="session-context-market-entry"
+              >
+                技能市场
+              </button>
+            </div>
           </div>
         )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
         {/* 按钮间隔 0.3rem = 4.8px (原 gap-1.5 的 6px 减 20%); 改这里必须同步改 index.css 里
             .session-resource-tabs--balanced > button 的列宽算式, 否则列宽与真实间距不匹配. */}
+        {!modalStyle && (
         <div
           ref={controlsRef}
           className="advanced-session-actions mobius-chat-input-actions session-resource-tabs session-resource-tabs--balanced flex flex-wrap content-start justify-center gap-[0.3rem]"
@@ -1299,12 +1309,14 @@ export function SessionSkillMemoryEditor({
             onClick={() => setActivePanelAndPersist(activePanel === 'display-settings' ? null : 'display-settings')}
           />
         </div>
+        )}
 
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
             {modalStyle && resourceKind && (
-              <div className="mb-2 flex h-9 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+              <div className="mb-2 flex items-center gap-2">
+              <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
                 <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                 <input
                   value={contextQuery}
@@ -1318,12 +1330,16 @@ export function SessionSkillMemoryEditor({
                   <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-muted)' }}>清除</button>
                 )}
               </div>
+              <button type="button" onClick={() => { void reload() }} disabled={loading} className="h-9 flex-shrink-0 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
+                刷新
+              </button>
+              </div>
             )}
             {/* "快速添加"入口作为列表的第一项, 与列表项同处一个滚动容器、共用 space-y-1 间距,
                 风格统一(虚线 border 区分其为操作入口, 其余为数据项). 添加成功后 reload() 立即
                 把新条目刷进下方列表, 用户可点"追加/强调"注入当前会话 (对后续对话生效). */}
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-              {resourceKind && <AddSkillMemoryBar kind={resourceKind} projectId={projectId} onAdded={reload} />}
+              {resourceKind && !modalStyle && <AddSkillMemoryBar kind={resourceKind} projectId={projectId} onAdded={reload} />}
               {memActive && onOpenKnowledge && (
                 <button
                   type="button"
@@ -1477,6 +1493,11 @@ export function SessionSkillMemoryEditor({
           </div>
         </div>
       )}
+      {contextMarketOpen && (
+        <Suspense fallback={null}>
+          <SkillMarketModal onClose={() => { setContextMarketOpen(false); void reload() }} />
+        </Suspense>
+      )}
     </>
   )
 }
@@ -1537,13 +1558,10 @@ export function SessionSkillMemoryModal({
             sessionId={sessionId}
             projectId={projectId}
             initialPanel={initialPanel}
-            modalStyle
+            modalStyle={!isGit}
           />
         </div>
-        <footer className="flex items-center justify-between gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
-          <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-            勾选/追加后对后续对话生效
-          </span>
+        <footer className="flex items-center justify-end border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
           <button type="button" onClick={close} className="h-8 rounded-lg px-4 text-[length:var(--fs-sm)] font-medium btn-primary">
             完成
           </button>
