@@ -1190,6 +1190,7 @@ export function SessionSkillMemoryEditor({
     <>
       <div className="session-resource-editor flex min-h-0 flex-1 flex-col gap-3">
         {modalStyle && (
+          <>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 rounded-lg p-0.5" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
               <button
@@ -1198,6 +1199,7 @@ export function SessionSkillMemoryEditor({
                 className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
                 style={skillActive ? { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' } : { color: 'var(--text-muted)' }}
                 data-testid="session-context-tab-skill"
+                title={`当前会话已启用 ${enabledSkills}/${skillTotal}；创建后新增的技能不会自动注入`}
               >
                 Skill <span className="tabular-nums">{enabledSkills}/{skillTotal}</span>
               </button>
@@ -1207,6 +1209,7 @@ export function SessionSkillMemoryEditor({
                 className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
                 style={memActive ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' } : { color: 'var(--text-muted)' }}
                 data-testid="session-context-tab-memory"
+                title={`当前会话已启用 ${enabledMemories}/${memoryTotal}`}
               >
                 Memory <span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>
               </button>
@@ -1223,6 +1226,13 @@ export function SessionSkillMemoryEditor({
               </button>
             </div>
           </div>
+          {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
+            <p className="text-[length:var(--fs-xs)] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              当前会话已启用 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
+              其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加 / 强调」加入。
+            </p>
+          )}
+          </>
         )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
         {/* 按钮间隔 0.3rem = 4.8px (原 gap-1.5 的 6px 减 20%); 改这里必须同步改 index.css 里

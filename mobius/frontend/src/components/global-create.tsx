@@ -724,6 +724,9 @@ export function SkillMemoryPicker({
                     {(['skill', 'memory'] as const).map(kind => (
                       <button key={kind} type="button" onClick={() => { setPanel(kind); setQ('') }}
                         className="h-7 rounded-md px-2.5 text-[length:var(--fs-md)] transition-colors"
+                        title={kind === 'skill'
+                          ? `本次会话将启用 ${enabledSkillCount}/${skills.length} 个 Skill`
+                          : `本次会话将启用 ${enabledMemoryCount}/${memories.length} 个 Memory`}
                         style={panel === kind
                           ? (kind === 'memory'
                             ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' }
