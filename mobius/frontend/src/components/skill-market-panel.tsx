@@ -416,8 +416,10 @@ export function SkillMarketPanel() {
           artifact={selected}
           installed={installedBySlug.get(selected.slug)}
           installedSuite={installedSuitesBySlug.get(selected.slug)}
+          installedSkillsBySlug={installedBySlug}
           highlightQuery={debouncedQuery}
           onClose={() => setSelected(null)}
+          onMemberImported={() => { refreshInstalled(); refreshInstalledSuites() }}
           onImported={(name) => {
             refreshInstalled()
             setSelected(null)
@@ -443,17 +445,21 @@ function SkillMarketDetailModal({
   artifact,
   installed,
   installedSuite,
+  installedSkillsBySlug,
   highlightQuery = '',
   onClose,
   onImported,
   onSuiteInstalled,
   onRequestUninstallSuite,
+  onMemberImported,
 }: {
   artifact: MarketArtifact
   installed?: InstalledMarketSkill
   installedSuite?: InstalledSuite
+  installedSkillsBySlug: Map<string, InstalledMarketSkill>
   highlightQuery?: string
   onClose: () => void
+  onMemberImported: () => void
   onImported: (name: string) => void
   onSuiteInstalled: (suite: InstalledSuite) => void
   onRequestUninstallSuite: (suite: InstalledSuite) => void
@@ -462,6 +468,9 @@ function SkillMarketDetailModal({
   const [conflict, setConflict] = useState<ImportConflict>('skip')
   const [importing, setImporting] = useState(false)
   const [installingSuite, setInstallingSuite] = useState(false)
+  const [importingMember, setImportingMember] = useState('')
+  const [memberImported, setMemberImported] = useState<Set<string>>(new Set())
+  const [memberNotice, setMemberNotice] = useState('')
   const [error, setError] = useState('')
   const [installing, setInstalling] = useState(false)
 
@@ -521,6 +530,34 @@ function SkillMarketDetailModal({
     }
   }
 
+  const importMember = async (member: { slug?: string; version?: string }) => {
+    if (!member.slug || !member.version || importingMember) return
+    setImportingMember(member.slug)
+    setError('')
+    setMemberNotice('')
+    try {
+      await importSkillMarketArtifact({
+        kind: 'skill',
+        slug: member.slug,
+        version: member.version,
+        conflict: 'skip',
+      })
+      setMemberImported(previous => new Set(previous).add(member.slug!))
+      setMemberNotice(`已单独导入「${member.slug}」，可在会话 Skill 选择中直接勾选使用`)
+      onMemberImported()
+    } catch (err: any) {
+      setError(err?.message || '单独导入失败')
+    } finally {
+      setImportingMember('')
+    }
+  }
+
+  const memberIsInstalled = (member: { slug?: string; version?: string }) => {
+    if (member.slug && memberImported.has(member.slug)) return true
+    const item = member.slug ? installedSkillsBySlug.get(member.slug) : undefined
+    return !!item && String(item.market.version) === String(member.version)
+  }
+
   const close = () => closeMobileSheet(onClose)
   const members = (detail.entries || []).filter(entry => entry.kind === 'skill')
   const unavailableMembers = members.filter(member => member.available === false)
@@ -566,13 +603,35 @@ function SkillMarketDetailModal({
           </dl>
 
           {detail.kind === 'suite' && members.length > 0 && (
-            <div className="mt-3 max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
-              {members.map(member => (
-                <div key={member.path} className="flex items-center justify-between gap-2 text-[length:var(--fs-xs)]">
-                  <span className="truncate font-mono" style={{ color: 'var(--text-secondary)' }}>{member.path}</span>
-                  <span className="flex-shrink-0" style={{ color: member.available === false ? '#ef4444' : 'var(--text-muted)' }}>{member.slug}@{member.version}</span>
-                </div>
-              ))}
+            <div className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }} data-testid="suite-member-list">
+              {members.map(member => {
+                const available = member.available !== false
+                const installedMember = memberIsInstalled(member)
+                const importingThis = importingMember === member.slug
+                return (
+                  <div key={member.path} className="flex items-center gap-2 text-[length:var(--fs-xs)]">
+                    <span className="min-w-0 flex-1 truncate font-mono" style={{ color: 'var(--text-secondary)' }} title={member.path}>{member.path}</span>
+                    <span className="hidden flex-shrink-0 sm:inline" style={{ color: available ? 'var(--text-muted)' : '#ef4444' }}>{member.slug}@{member.version}</span>
+                    {!available ? (
+                      <span className="flex-shrink-0" style={{ color: '#ef4444' }}>不可用</span>
+                    ) : installedMember ? (
+                      <span className="flex-shrink-0 text-emerald-400">已导入</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => importMember(member)}
+                        disabled={!!importingMember}
+                        data-testid={`import-suite-member-${member.slug}`}
+                        className="inline-flex flex-shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[length:var(--fs-2xs)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
+                        style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+                      >
+                        {importingThis ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                        单独导入
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
 
@@ -612,6 +671,11 @@ function SkillMarketDetailModal({
             </div>
           )}
 
+          {memberNotice && (
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+              <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" /> {memberNotice}
+            </div>
+          )}
           {error && (
             <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}

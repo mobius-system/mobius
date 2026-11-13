@@ -95,6 +95,7 @@ assert.match(panel, /installedSameVersion/, '已导入技能同版本要禁用�
 assert.match(panel, /importSkillMarketSuite/, '套件安装要接后端接口')
 assert.match(panel, /HighlightText/, '搜索结果要标出关键词')
 assert.match(panel, /<mark/, '关键词高亮要用 mark 元素')
+assert.match(panel, /import-suite-member-/, '套件成员要能单独导入')
 assert.match(panel, /SuiteUninstallDialog/, '已安装套件要有卸载确认弹窗')
 assert.match(panel, /suite-uninstall-confirm/, '卸载确认按钮要有稳定测试入口')
 assert.match(panel, /detail-uninstall-suite/, '套件详情也要能直接卸载')
