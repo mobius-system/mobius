@@ -46,6 +46,11 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
   const [submitVersion, setSubmitVersion] = useState('1.0.0')
   const [submitting, setSubmitting] = useState(false)
 
+  // 同步添加技能: 没有合适的成员时不必关弹窗去技能页新建 —— 直接在这里创建,
+  // 创建成功立刻进入可选列表并自动勾上 (与技能页「添加」的 POST /api/skills 同一链路).
+  const [newSkillName, setNewSkillName] = useState('')
+  const [addingSkill, setAddingSkill] = useState(false)
+
   useEffect(() => {
     let alive = true
     setLoadingSkills(true)
@@ -74,6 +79,58 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
   }, [skills])
   const selectedSkills = skills.filter(s => selectedIds.has(s.id))
   const unpublishedSelected = selectedSkills.filter(s => !publishedMap.get(s.id))
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  const addSkillNow = async () => {
+    const name = newSkillName.trim()
+    if (!name || addingSkill) return
+    setAddingSkill(true); setError('')
+    try {
+      // 与技能页「直接编辑/粘贴」同一条链路 (POST /api/skills/import-file):
+      // POST /api/skills 是 npx skills add (装市场包), 不适合现场新建.
+      // 新建的是骨架 SKILL.md, 用户之后在技能列表里补正文.
+      const frontmatter = ['---', `name: ${name}`, 'description: 从创建套件流程快速添加的技能骨架', '---', '', '（待补充正文）']
+      const r: any = await api('/api/skills/import-file', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          content: frontmatter.join('\n'),
+          filename: `${name}.md`,
+        }),
+      })
+      const importedIds = (Array.isArray(r?.skills) ? r.skills : []).map((x: any) => String(x.id || x))
+      const res: any = await api('/api/skills')
+      const list = Array.isArray(res) ? res : (res?.skills || [])
+      setSkills(list.map((x: any) => ({
+        id: String(x.id),
+        name: String(x.name || x.id),
+        description: x.description || '',
+        market: x.market || (x as any).market_meta || null,
+        submission_status: (x as any).submission_status || '',
+      })))
+      // import-file 返回导入结果; 按名字兜底找一次
+      const fresh = list.find((x: any) => importedIds.includes(String(x.id))
+        || String(x.name) === name
+        || String(x.id).endsWith(`:${name}`))
+      if (fresh) {
+        const id = String(fresh.id)
+        setSelectedIds(prev => new Set(prev).add(id))
+        setNotice(`已添加技能「${name}」并勾选为套件成员`)
+      } else {
+        setNotice(`技能「${name}」已创建, 请在列表中手动勾选`)
+      }
+      setNewSkillName('')
+    } catch (e: any) {
+      setError(e?.message || '添加技能失败')
+    } finally {
+      setAddingSkill(false)
+    }
+  }
 
   const toggle = (id: string) => {
     setSelectedIds(prev => {
@@ -186,6 +243,29 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                   {selectedSkills.length > 0 && (
                     <button type="button" onClick={() => setSelectedIds(new Set())} className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>清空选择</button>
                   )}
+                </div>
+                {/* 同步添加: 列表里没有想要的 → 现场新建一个技能, 创建即自动勾选 */}
+                <div className="mb-2 flex gap-1.5">
+                  <input
+                    value={newSkillName}
+                    onChange={e => setNewSkillName(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void addSkillNow() } }}
+                    placeholder="现场新建技能名 (回车添加)"
+                    disabled={addingSkill || creating}
+                    className="h-8 min-w-0 flex-1 rounded-lg border px-2.5 text-[length:var(--fs-sm)] outline-none focus:border-violet-500/50"
+                    style={inputStyle}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void addSkillNow()}
+                    disabled={!newSkillName.trim() || addingSkill || creating}
+                    className="inline-flex h-8 flex-shrink-0 items-center gap-1 rounded-lg px-2.5 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50"
+                    style={{ background: 'rgba(168,85,247,.12)', color: '#c084fc' }}
+                    title="创建技能并加入套件成员"
+                  >
+                    {addingSkill ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                    添加
+                  </button>
                 </div>
                 {unpublishedSelected.length > 0 && (
                   <div className="mb-2 rounded-lg border px-3 py-2 text-[length:var(--fs-xs)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>

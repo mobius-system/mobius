@@ -204,6 +204,7 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK45 | v0.6 中文搜索 | 有关键词时走 Elasticsearch 端点（/search/:kind, page+revision 翻页），中文可命中并按分数排序；无关键词时仍走目录 cursor 翻页；409 revision_changed 自动回第 1 页重查；清空关键词回到目录浏览 |
 | MK46 | v0.6 分类目录 | GET /api/skill-market/taxonomy 代理市场 /taxonomy（discipline/task/method/output 的 id + 中文标签），10 分钟缓存，供筛选器使用 |
 | MK47 | 创建套件 | 技能 Tab 工具栏「创建套件」→ 弹窗勾选自己的用户级技能 + slug/名称/摘要/许可证 → POST /suites/local 本地保存；slug 重复 409；成员只能是自己 scope=user 的技能 |
+| MK47.1 | 套件内同步加技能 | 成员列表上方「现场新建技能名（回车添加）」→ POST /api/skills/import-file（与技能页「直接编辑/粘贴」同链路，生成骨架 SKILL.md）→ 刷新列表并自动勾选新技能；提示 4s 自动消失 |
 | MK48 | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
 
 ---
