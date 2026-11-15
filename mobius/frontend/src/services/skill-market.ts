@@ -15,6 +15,21 @@ export type MarketArtifact = {
   sha256: string
   sizeBytes: number
   downloadPath: string
+  /** 套件封面插画 (市场端每个套件都有; 单个技能没有) */
+  coverUrl?: string
+  /** 套件的策展元数据: 学科 / 任务 / 输入产出 / 分阶段工作流 */
+  presentation?: {
+    discipline?: string
+    tasks?: string[]
+    artwork?: string
+    inputs?: string[]
+    outcomes?: string[]
+    workflow?: Array<{
+      title: string
+      description?: string
+      paths?: string[]
+    }>
+  }
   entries?: Array<{
     kind: 'folder' | 'skill'
     path: string

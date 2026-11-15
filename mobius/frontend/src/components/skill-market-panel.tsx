@@ -344,9 +344,20 @@ export function SkillMarketPanel() {
               className="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
               style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }}
             >
-              <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: kind === 'suite' ? 'rgba(168,85,247,.12)' : 'rgba(59,130,246,.12)', color: kind === 'suite' ? '#a855f7' : '#60a5fa' }}>
-                {kind === 'suite' ? <Package className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-              </span>
+              {/* 套件封面插画 (市场端每个套件都带 coverUrl); 单个技能没有, 保留图标位 */}
+              {item.kind === 'suite' && item.coverUrl ? (
+                <img
+                  src={item.coverUrl}
+                  alt=""
+                  loading="lazy"
+                  className="mt-0.5 h-9 w-9 flex-shrink-0 rounded-lg object-cover"
+                  style={{ background: 'rgba(168,85,247,.12)' }}
+                />
+              ) : (
+                <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: kind === 'suite' ? 'rgba(168,85,247,.12)' : 'rgba(59,130,246,.12)', color: kind === 'suite' ? '#a855f7' : '#60a5fa' }}>
+                  {kind === 'suite' ? <Package className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <strong className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>
@@ -560,6 +571,14 @@ function SkillMarketDetailModal({
       <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能详情" onClick={close} />
       <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(760px,calc(100vh-32px))] w-[min(660px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          {detail.kind === 'suite' && detail.coverUrl && (
+            <img
+              src={detail.coverUrl}
+              alt=""
+              className="hidden h-14 w-14 flex-shrink-0 rounded-xl object-cover sm:block"
+              style={{ background: 'rgba(168,85,247,.12)' }}
+            />
+          )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}><HighlightText text={detail.name} query={highlightQuery} /></h3>
@@ -581,6 +600,74 @@ function SkillMarketDetailModal({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {/* 套件策展元数据 (presentation): 学科徽标 + 输入/产出 + 分阶段工作流.
+              单个技能没有这些字段, 整块跳过. */}
+          {detail.kind === 'suite' && detail.presentation && (
+            <div className="mb-4 space-y-3" data-testid="suite-presentation">
+              {(detail.presentation.discipline || (detail.presentation.tasks && detail.presentation.tasks.length > 0)) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {detail.presentation.discipline && (
+                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#c084fc' }}>
+                      {detail.presentation.discipline}
+                    </span>
+                  )}
+                  {(detail.presentation.tasks || []).map(task => (
+                    <span key={task} className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
+                      {task}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {(detail.presentation.inputs && detail.presentation.inputs.length > 0) && (
+                <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--input-bg)' }}>
+                  <div className="mb-1 text-[length:var(--fs-xs)] font-medium" style={{ color: 'var(--text-muted)' }}>你需要准备</div>
+                  <ul className="list-disc space-y-0.5 pl-4 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+                    {detail.presentation.inputs.map(input => <li key={input}>{input}</li>)}
+                  </ul>
+                </div>
+              )}
+              {(detail.presentation.outcomes && detail.presentation.outcomes.length > 0) && (
+                <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--input-bg)' }}>
+                  <div className="mb-1 text-[length:var(--fs-xs)] font-medium" style={{ color: 'var(--text-muted)' }}>你会得到</div>
+                  <ul className="list-disc space-y-0.5 pl-4 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+                    {detail.presentation.outcomes.map(outcome => <li key={outcome}>{outcome}</li>)}
+                  </ul>
+                </div>
+              )}
+              {(detail.presentation.workflow && detail.presentation.workflow.length > 0) && (
+                <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border-color)' }}>
+                  <div className="mb-2 text-[length:var(--fs-xs)] font-medium" style={{ color: 'var(--text-muted)' }}>工作流（{detail.presentation.workflow.length} 个阶段）</div>
+                  <ol className="space-y-2">
+                    {detail.presentation.workflow.map((stage, index) => (
+                      <li key={stage.title} className="flex gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[length:var(--fs-2xs)] font-semibold" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{stage.title}</div>
+                          {stage.description && (
+                            <div className="mt-0.5 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-secondary)' }}>{stage.description}</div>
+                          )}
+                          {(stage.paths && stage.paths.length > 0) && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {stage.paths.map(p => {
+                                const member = members.find(m => m.path === p || p.endsWith(`/${m.path}`) || m.path === p.split('/').slice(-2).join('/'))
+                                return (
+                                  <span key={p} className="rounded px-1.5 py-px font-mono text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: member && member.available === false ? '#ef4444' : 'var(--text-muted)' }} title={p}>
+                                    {p.split('/').pop()}
+                                  </span>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+          )}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[length:var(--fs-sm)]">
             <div><dt style={{ color: 'var(--text-muted)' }}>标识 (slug)</dt><dd className="font-mono break-all" style={{ color: 'var(--text-primary)' }}>{detail.slug}</dd></div>
             <div><dt style={{ color: 'var(--text-muted)' }}>发布者</dt><dd style={{ color: 'var(--text-primary)' }}>{detail.publisher?.alias || '未知'} · {detail.publisher?.channel || '-'}</dd></div>
