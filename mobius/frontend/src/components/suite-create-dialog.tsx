@@ -49,6 +49,9 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
   // 同步添加技能: 没有合适的成员时不必关弹窗去技能页新建 —— 直接在这里创建,
   // 创建成功立刻进入可选列表并自动勾上 (与技能页「添加」的 POST /api/skills 同一链路).
   const [newSkillName, setNewSkillName] = useState('')
+  const [newSkillDesc, setNewSkillDesc] = useState('')
+  const [newSkillBody, setNewSkillBody] = useState('')
+  const [newSkillExpanded, setNewSkillExpanded] = useState(false)
   const [addingSkill, setAddingSkill] = useState(false)
 
   useEffect(() => {
@@ -93,8 +96,10 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
     try {
       // 与技能页「直接编辑/粘贴」同一条链路 (POST /api/skills/import-file):
       // POST /api/skills 是 npx skills add (装市场包), 不适合现场新建.
-      // 新建的是骨架 SKILL.md, 用户之后在技能列表里补正文.
-      const frontmatter = ['---', `name: ${name}`, 'description: 从创建套件流程快速添加的技能骨架', '---', '', '（待补充正文）']
+      // 名称/描述/正文都来自输入, 没填正文时才落骨架占位.
+      const desc = newSkillDesc.trim() || `${name} 技能`
+      const body = newSkillBody.trim() || '（待补充正文）'
+      const frontmatter = ['---', `name: ${name}`, `description: ${desc.replace(/\n/g, ' ')}`, '---', '', body]
       const r: any = await api('/api/skills/import-file', {
         method: 'POST',
         body: JSON.stringify({
@@ -125,6 +130,8 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
         setNotice(`技能「${name}」已创建, 请在列表中手动勾选`)
       }
       setNewSkillName('')
+      setNewSkillDesc('')
+      setNewSkillBody('')
     } catch (e: any) {
       setError(e?.message || '添加技能失败')
     } finally {
@@ -244,28 +251,59 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                     <button type="button" onClick={() => setSelectedIds(new Set())} className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>清空选择</button>
                   )}
                 </div>
-                {/* 同步添加: 列表里没有想要的 → 现场新建一个技能, 创建即自动勾选 */}
-                <div className="mb-2 flex gap-1.5">
-                  <input
-                    value={newSkillName}
-                    onChange={e => setNewSkillName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void addSkillNow() } }}
-                    placeholder="现场新建技能名 (回车添加)"
-                    disabled={addingSkill || creating}
-                    className="h-8 min-w-0 flex-1 rounded-lg border px-2.5 text-[length:var(--fs-sm)] outline-none focus:border-violet-500/50"
-                    style={inputStyle}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void addSkillNow()}
-                    disabled={!newSkillName.trim() || addingSkill || creating}
-                    className="inline-flex h-8 flex-shrink-0 items-center gap-1 rounded-lg px-2.5 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50"
-                    style={{ background: 'rgba(168,85,247,.12)', color: '#c084fc' }}
-                    title="创建技能并加入套件成员"
-                  >
-                    {addingSkill ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                    添加
-                  </button>
+                {/* 同步添加: 列表里没有想要的 → 现场新建 (名称+描述必看得到, 正文可展开填), 创建即自动勾选 */}
+                <div className="mb-2 rounded-lg border p-2" style={{ borderColor: 'rgba(168,85,247,.25)', background: 'color-mix(in srgb, rgba(168,85,247,.04), transparent)' }}>
+                  <div className="flex items-center gap-1.5">
+                    <span className="flex-shrink-0 text-[length:var(--fs-xs)] font-medium" style={{ color: '#c084fc' }}>现场新建技能</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewSkillExpanded(v => !v)}
+                      className="ml-auto flex-shrink-0 text-[length:var(--fs-2xs)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {newSkillExpanded ? '收起' : '填正文'}
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex flex-col gap-1.5 sm:flex-row">
+                    <input
+                      value={newSkillName}
+                      onChange={e => setNewSkillName(e.target.value)}
+                      placeholder="技能名称 (必填)"
+                      disabled={addingSkill || creating}
+                      className="h-8 min-w-0 flex-1 rounded-lg border px-2.5 text-[length:var(--fs-sm)] outline-none focus:border-violet-500/50"
+                      style={inputStyle}
+                    />
+                    <input
+                      value={newSkillDesc}
+                      onChange={e => setNewSkillDesc(e.target.value)}
+                      placeholder="简短说明 (选填)"
+                      disabled={addingSkill || creating}
+                      className="h-8 min-w-0 flex-1 rounded-lg border px-2.5 text-[length:var(--fs-sm)] outline-none focus:border-violet-500/50"
+                      style={inputStyle}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void addSkillNow()}
+                      disabled={!newSkillName.trim() || addingSkill || creating}
+                      className="inline-flex h-8 flex-shrink-0 items-center gap-1 rounded-lg px-2.5 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50"
+                      style={{ background: 'rgba(168,85,247,.12)', color: '#c084fc' }}
+                      title="创建技能并加入套件成员"
+                    >
+                      {addingSkill ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                      添加
+                    </button>
+                  </div>
+                  {newSkillExpanded && (
+                    <textarea
+                      value={newSkillBody}
+                      onChange={e => setNewSkillBody(e.target.value)}
+                      placeholder="技能正文 (SKILL.md 内容, 提示词/操作步骤等; 留空则生成占位, 之后在技能列表补)"
+                      rows={4}
+                      disabled={addingSkill || creating}
+                      className="mt-1.5 w-full resize-none rounded-lg border px-2.5 py-2 text-[length:var(--fs-sm)] outline-none focus:border-violet-500/50"
+                      style={inputStyle}
+                    />
+                  )}
                 </div>
                 {unpublishedSelected.length > 0 && (
                   <div className="mb-2 rounded-lg border px-3 py-2 text-[length:var(--fs-xs)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
