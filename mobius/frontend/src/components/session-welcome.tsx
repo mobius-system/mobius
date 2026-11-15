@@ -1010,6 +1010,41 @@ export function SessionSkillMemoryEditor({
     }
   }, [sessionId])
 
+  // 套件整体强调/追加 (2026-11-15): 一次批量请求全部成员, 后端只发一条汇总消息.
+  // 按钮态沿用 emphasizeState, key 用 suite:suiteKey —— 与单条按钮同一套视觉反馈.
+  const handleEmphasizeSuite = useCallback(async (suiteKey: string, memberIds: string[]) => {
+    if (!sessionId || memberIds.length === 0) return
+    const key = `suite:${suiteKey}`
+    setEmphasizeState((prev) => ({ ...prev, [key]: 'sending' }))
+    try {
+      const result: any = await api(`/api/sessions/${sessionId}/emphasize-batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'skill', ids: memberIds }),
+      })
+      setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
+      const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0
+        ? ` (跳过 ${result.skipped.length} 个不可用成员)` : ''
+      setError(`已注入套件 ${result?.count ?? memberIds.length} 个技能${skipped}`)
+      setTimeout(() => setError(''), 2500)
+      setTimeout(() => {
+        setEmphasizeState((prev) => {
+          if (prev[key] !== 'done') return prev
+          const next = { ...prev }
+          delete next[key]
+          return next
+        })
+      }, 1500)
+    } catch (e: any) {
+      setEmphasizeState((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      window.alert?.(e?.message || '发送失败')
+    }
+  }, [sessionId])
+
   // 打开正文预览: 先出弹窗, 正文按需向后端读取 (列表里不再携带全文).
   const openPreview = useCallback(async (kind: 'skill' | 'memory', item: EditorItem) => {
     setPreviewItem({ kind, item })
@@ -1145,6 +1180,30 @@ export function SessionSkillMemoryEditor({
                   <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
                   <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
                   <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
+                  {/* 套件整体 强调/追加: 一次注入全部成员 (issue 2026-11-15) */}
+                  {(() => {
+                    const suiteKey = `suite:${group.suite.slug}`
+                    const sState = emphasizeState[suiteKey] || 'idle'
+                    const allEnabled = group.skills.every(it => it.enabled !== false)
+                    const sLabel = sState === 'sending' ? '发送中...' : sState === 'done' ? '✓' : (allEnabled ? '强调' : '追加')
+                    return (
+                      <button
+                        type="button"
+                        disabled={!sessionId || sState !== 'idle'}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void handleEmphasizeSuite(group.suite.slug, group.skills.map(it => it.id))
+                        }}
+                        className="h-6 flex-shrink-0 rounded-md border px-2 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50 disabled:cursor-wait"
+                        style={{
+                          color: sState === 'done' ? '#22c55e' : 'var(--text-primary)',
+                          borderColor: sState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
+                          background: sState === 'done' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)',
+                        }}
+                        title={allEnabled ? `强调整个套件 (${group.skills.length} 个技能)` : `追加整个套件 (${group.skills.length} 个技能)`}
+                      >{sLabel}</button>
+                    )
+                  })()}
                 </button>
                 {!collapsedSuites.has(group.suite.slug) && (
                   <div className="space-y-1">

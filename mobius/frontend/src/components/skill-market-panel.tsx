@@ -276,18 +276,6 @@ export function SkillMarketPanel() {
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           刷新
         </button>
-        {config && (
-          <button
-            type="button"
-            onClick={() => window.open(config.market_url, '_blank', 'noopener,noreferrer')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
-            style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
-            title="在浏览器打开 MedBuddy 技能市场"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            市场主页
-          </button>
-        )}
       </div>
 
       {notice && (
