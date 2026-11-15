@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, CheckCircle2, Loader2, Package, Plus, Send, X } from 'lucide-react'
 import { api, useStore } from '../store'
+import { publishSkillToMarket } from '../services/skill-market'
 import { closeMobileSheet } from '../services/mobile-sheet'
 
 type OwnSkill = { id: string; name: string; description?: string; market?: any; submission_status?: string }
@@ -54,6 +55,8 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
   // 正文默认展开: 新建技能的价值就在正文, 折叠起来多数人会漏填又得到占位骨架.
   const [newSkillExpanded, setNewSkillExpanded] = useState(true)
   const [addingSkill, setAddingSkill] = useState(false)
+  // 行内发布: 未发布成员点「发布」直接走技能投稿链路, 不必离开套件弹窗.
+  const [publishingId, setPublishingId] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -137,6 +140,33 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
       setError(e?.message || '添加技能失败')
     } finally {
       setAddingSkill(false)
+    }
+  }
+
+  const publishMemberNow = async (skillId: string, name: string) => {
+    if (publishingId) return
+    setPublishingId(skillId); setError(''); setNotice('')
+    try {
+      await publishSkillToMarket({
+        skillId,
+        slug: name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || `skill-${Date.now()}`,
+        version: '1.0.0',
+        license: 'MIT',
+      })
+      const res: any = await api('/api/skills')
+      const list = Array.isArray(res) ? res : (res?.skills || [])
+      setSkills(list.map((x: any) => ({
+        id: String(x.id),
+        name: String(x.name || x.id),
+        description: x.description || '',
+        market: x.market || (x as any).market_meta || null,
+        submission_status: (x as any).submission_status || '',
+      })))
+      setNotice(`技能「${name}」已提交发布, 市场审核通过后即可投稿套件`)
+    } catch (e: any) {
+      setError(e?.message || '发布失败')
+    } finally {
+      setPublishingId('')
     }
   }
 
@@ -308,7 +338,7 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                 </div>
                 {unpublishedSelected.length > 0 && (
                   <div className="mb-2 rounded-lg border px-3 py-2 text-[length:var(--fs-xs)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
-                    {unpublishedSelected.length} 个所选技能尚未发布到市场, 投稿前需先单独发布: {unpublishedSelected.map(s => s.name).join('、')}
+                    {unpublishedSelected.length} 个所选技能尚未发布到市场, 点成员行的「发布」可直接提交 (审核通过后即可投稿套件): {unpublishedSelected.map(s => s.name).join('、')}
                   </div>
                 )}
                 <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
@@ -329,10 +359,20 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                           <span className="block truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>{skill.name}</span>
                           {skill.description && <span className="block truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{skill.description}</span>}
                         </span>
-                        <span className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)]"
-                          style={published ? { background: 'rgba(16,185,129,.12)', color: '#10b981' } : { background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
-                          {published ? '已发布' : '未发布'}
-                        </span>
+                        {published ? (
+                          <span className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)]" style={{ background: 'rgba(16,185,129,.12)', color: '#10b981' }}>已发布</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); void publishMemberNow(skill.id, skill.name) }}
+                            disabled={!!publishingId}
+                            title="发布这个技能到市场 (提交审核), 通过后即可投稿套件"
+                            className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)] transition-colors disabled:opacity-50"
+                            style={{ background: 'rgba(245,158,11,.12)', color: '#f59e0b' }}
+                          >
+                            {publishingId === skill.id ? '发布中…' : '发布'}
+                          </button>
+                        )}
                       </button>
                     )
                   })}
@@ -351,7 +391,7 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
               </div>
               {unpublishedSelected.length > 0 ? (
                 <div className="rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
-                  有 {unpublishedSelected.length} 个成员未发布到市场, 无法投稿。请先在技能列表里逐个发布, 再回到这里投稿。
+                  有 {unpublishedSelected.length} 个成员未发布到市场。回到成员列表点「发布」提交审核, 通过后这里即可投稿。
                 </div>
               ) : (
                 <label className="block">

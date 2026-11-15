@@ -144,13 +144,15 @@ export async function submitSuite(input: SubmitSuiteInput) {
   if (!record) throw new MarketError(404, 'suite_not_found', '未找到该本地套件');
 
   // 校验成员都已发布, 并从成员的市场元数据取精确 slug/version/sha256 (v0.6: 引用已发布技能).
+  // readMarketMeta 直接返回 .mobius-market.json 的内容 (即 meta 本身就是市场元数据,
+  // 没有 meta.market 嵌套); "已发布" = 有市场 slug+version+sha256 ——
+  // 无论它是投稿通过的 (submission_status=approved) 还是从市场导入的 (imported), 市场上都存在该版本.
   const entries: Array<Record<string, string>> = [];
   const notPublished: string[] = [];
   for (const member of record.members) {
     const bundle = Skills.readSkillBundle(member.skill_id);
-    const market = bundle?.meta?.market;
-    const published = market && market.slug && market.version && market.sha256
-      && (bundle?.meta?.submission_status === 'approved' || market.listed !== false);
+    const market = bundle?.meta;
+    const published = !!(market && market.slug && market.version && market.sha256);
     if (!published) { notPublished.push(member.dir_name || member.skill_id); continue }
     entries.push({
       kind: 'skill',

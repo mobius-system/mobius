@@ -206,6 +206,8 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK47 | 创建套件 | 技能 Tab 工具栏「创建套件」→ 弹窗勾选自己的用户级技能 + slug/名称/摘要/许可证 → POST /suites/local 本地保存；slug 重复 409；成员只能是自己 scope=user 的技能 |
 | MK47.1 | 套件内同步加技能 | 成员区「现场新建技能」卡片：名称（必填）+ 简短说明（选填）一行，「填正文」展开 SKILL.md 正文 → POST /api/skills/import-file（与技能页「直接编辑/粘贴」同链路）→ 刷新列表并自动勾选；描述写入 frontmatter、正文留空才落占位；提示 4s 自动消失 |
 | MK48 | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
+| MK48.1 | 已发布判定 | "已发布" = 市场元数据有 slug+version+sha256（无论投稿通过还是从市场导入——readMarketMeta 的 sidecar 即市场元数据，无嵌套 market 字段；不再叠加 approved/listed 条件，那会把导入的已发布技能误判为未发布） |
+| MK48.2 | 行内发布 | 未发布成员行的徽标是「发布」按钮：点击走技能投稿链路（POST /publish，slug 由名称派生、版本 1.0.0、MIT）→ 审核通过后即可投稿套件；发布中显示「发布中…」；提示话术指向行内发布 |
 
 ---
 
