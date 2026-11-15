@@ -220,6 +220,11 @@ export async function publishSkill(input: PublishInput) {
     const submissionId = String(data?.submissionId || '');
     const status = String(data?.status || 'pending_review');
     Skills.updateMarketMeta(input.skillId, {
+      // 投稿即登记本次提交的 slug/version/sha256: 套件流程以这三者判"已发布",
+      // 审核通过前是"审核中"而非"未发布" —— 否则成员行永远停在「发布」按钮.
+      slug,
+      version,
+      sha256,
       submission_id: submissionId || existingMeta?.submission_id || null,
       submission_status: status,
       submission_error: null,

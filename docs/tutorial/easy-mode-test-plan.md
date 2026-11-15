@@ -208,6 +208,7 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK48 | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
 | MK48.1 | 已发布判定 | "已发布" = 市场元数据有 slug+version+sha256（无论投稿通过还是从市场导入——readMarketMeta 的 sidecar 即市场元数据，无嵌套 market 字段；不再叠加 approved/listed 条件，那会把导入的已发布技能误判为未发布） |
 | MK48.2 | 行内发布 | 未发布成员行的徽标是「发布」按钮：点击走技能投稿链路（POST /publish，slug 由名称派生、版本 1.0.0、MIT）→ 审核通过后即可投稿套件；发布中显示「发布中…」；提示话术指向行内发布 |
+| MK48.3 | 审核中状态 | 发布成功后徽标变蓝色「审核中」（非按钮，不可重复投稿）：投稿即把 slug/version/sha256 写入 sidecar + submission_status=pending_review；成员区与投稿面板分别显示琥珀（未发布）/蓝色（审核中）提示；rejected/error 回到「发布」，市场导入（无投稿状态）显示「已发布」 |
 
 ---
 

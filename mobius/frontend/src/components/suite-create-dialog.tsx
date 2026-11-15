@@ -75,17 +75,27 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
     return () => { alive = false }
   }, [])
 
-  // 投稿前提: 成员都已发布 (有市场 slug/version). 展示给用户, 不强制阻止创建.
-  const publishedMap = useMemo(() => {
-    const map = new Map<string, boolean>()
+  // 成员状态三态: published(已发布, 可投稿件) / reviewing(已投稿待审核) / unpublished(未发布).
+  // 已投稿 (slug+version+sha256 已登记, submission_status=pending_review 等) 不等于已发布:
+  // 市场审核通过前不能作为套件成员投稿, 但也绝不能再显示「发布」按钮 —— 那会重复投稿.
+  const memberStateMap = useMemo(() => {
+    const map = new Map<string, 'published' | 'reviewing' | 'unpublished'>()
     for (const s of skills) {
       const m = s.market
-      map.set(s.id, !!(m && m.slug && m.version && m.sha256))
+      const hasIds = !!(m && m.slug && m.version && m.sha256)
+      const status = String(m?.submission_status || s.submission_status || '')
+      if (!hasIds) { map.set(s.id, 'unpublished'); continue }
+      // 无投稿状态 = 从市场导入的, 本来就在市场上 -> 已发布
+      if (!status || status === 'approved') { map.set(s.id, 'published'); continue }
+      if (status === 'pending_review' || status === 'submitting' || status === 'in_review') { map.set(s.id, 'reviewing'); continue }
+      // rejected / error 等打回态 -> 需重新发布
+      map.set(s.id, (status === 'rejected' || status === 'error') ? 'unpublished' : 'published')
     }
     return map
   }, [skills])
   const selectedSkills = skills.filter(s => selectedIds.has(s.id))
-  const unpublishedSelected = selectedSkills.filter(s => !publishedMap.get(s.id))
+  const unpublishedSelected = selectedSkills.filter(s => !memberStateMap.has(s.id) || memberStateMap.get(s.id) === 'unpublished')
+  const reviewingSelected = selectedSkills.filter(s => memberStateMap.get(s.id) === 'reviewing')
 
   useEffect(() => {
     if (!notice) return
@@ -341,6 +351,11 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                     {unpublishedSelected.length} 个所选技能尚未发布到市场, 点成员行的「发布」可直接提交 (审核通过后即可投稿套件): {unpublishedSelected.map(s => s.name).join('、')}
                   </div>
                 )}
+                {reviewingSelected.length > 0 && (
+                  <div className="mb-2 rounded-lg border px-3 py-2 text-[length:var(--fs-xs)]" style={{ borderColor: 'rgba(96,165,250,.3)', background: 'rgba(96,165,250,.08)', color: '#60a5fa' }}>
+                    {reviewingSelected.length} 个所选技能已提交发布、等待市场审核, 通过后即可投稿套件: {reviewingSelected.map(s => s.name).join('、')}
+                  </div>
+                )}
                 <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
                   {loadingSkills ? (
                     <div className="flex items-center justify-center gap-2 py-6 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
@@ -350,7 +365,7 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                     <div className="py-6 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>还没有用户级技能</div>
                   ) : skills.map(skill => {
                     const checked = selectedIds.has(skill.id)
-                    const published = publishedMap.get(skill.id)
+                    const memberState = memberStateMap.get(skill.id) || 'unpublished'
                     return (
                       <button key={skill.id} type="button" onClick={() => toggle(skill.id)}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]">
@@ -359,8 +374,16 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                           <span className="block truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>{skill.name}</span>
                           {skill.description && <span className="block truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{skill.description}</span>}
                         </span>
-                        {published ? (
+                        {memberState === 'published' ? (
                           <span className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)]" style={{ background: 'rgba(16,185,129,.12)', color: '#10b981' }}>已发布</span>
+                        ) : memberState === 'reviewing' ? (
+                          <span
+                            className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)]"
+                            style={{ background: 'rgba(96,165,250,.12)', color: '#60a5fa' }}
+                            title="已提交发布, 等待市场审核; 通过后即可作为套件成员投稿"
+                          >
+                            审核中
+                          </span>
                         ) : (
                           <button
                             type="button"
@@ -389,9 +412,18 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
                   slug: <span className="font-mono">{created.slug}</span> · {created.members.length} 个成员 · {created.license}
                 </div>
               </div>
-              {unpublishedSelected.length > 0 ? (
-                <div className="rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
-                  有 {unpublishedSelected.length} 个成员未发布到市场。回到成员列表点「发布」提交审核, 通过后这里即可投稿。
+              {unpublishedSelected.length > 0 || reviewingSelected.length > 0 ? (
+                <div className="space-y-2">
+                  {unpublishedSelected.length > 0 && (
+                    <div className="rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
+                      有 {unpublishedSelected.length} 个成员未发布到市场。回到成员列表点「发布」提交审核, 通过后这里即可投稿。
+                    </div>
+                  )}
+                  {reviewingSelected.length > 0 && (
+                    <div className="rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(96,165,250,.3)', background: 'rgba(96,165,250,.08)', color: '#60a5fa' }}>
+                      有 {reviewingSelected.length} 个成员已提交发布、等待市场审核（{reviewingSelected.map(s => s.name).join('、')}）, 审核通过后这里即可投稿。
+                    </div>
+                  )}
                 </div>
               ) : (
                 <label className="block">
