@@ -377,13 +377,14 @@ export function SkillMarketPanel() {
               className="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
               style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }}
             >
-              {/* 套件封面插画 (市场端每个套件都带 coverUrl); 单个技能没有, 保留图标位 */}
+              {/* 套件封面插画 (市场端每个套件都带 coverUrl): 宽幅 16:9 横幅, 不是小方图;
+                  单个技能没有封面, 保留图标位 */}
               {item.kind === 'suite' && item.coverUrl ? (
                 <img
                   src={item.coverUrl}
                   alt=""
                   loading="lazy"
-                  className="mt-0.5 h-9 w-9 flex-shrink-0 rounded-lg object-cover"
+                  className="mt-0.5 h-14 w-[88px] flex-shrink-0 rounded-lg object-cover"
                   style={{ background: 'rgba(168,85,247,.12)' }}
                 />
               ) : (
@@ -608,7 +609,7 @@ function SkillMarketDetailModal({
             <img
               src={detail.coverUrl}
               alt=""
-              className="hidden h-14 w-14 flex-shrink-0 rounded-xl object-cover sm:block"
+              className="h-16 w-[104px] flex-shrink-0 rounded-xl object-cover"
               style={{ background: 'rgba(168,85,247,.12)' }}
             />
           )}
