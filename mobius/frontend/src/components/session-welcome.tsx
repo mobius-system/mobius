@@ -1030,7 +1030,11 @@ export function SessionSkillMemoryEditor({
         body: JSON.stringify({ kind: 'skill', ids: memberIds }),
       })
       // 同单条: 注入成功后本地标记已启用, 套件按钮从「追加」翻成「强调」.
-      const injected = new Set(Array.isArray(result?.rel_paths) ? memberIds : memberIds)
+      // 只认后端实际注入成功的 id (不可用成员会被跳过, 不能一起翻成强调).
+      const injectedIds = Array.isArray(result?.injected_ids) && result.injected_ids.length > 0
+        ? result.injected_ids.map(String)
+        : memberIds
+      const injected = new Set(injectedIds)
       setSkills(prev => prev.map(it => injected.has(it.id) ? { ...it, enabled: true } : it))
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0

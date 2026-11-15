@@ -12,6 +12,7 @@ import { canContributeProjectContext } from '../services/access-control';
 import { getPublicMarketConfig } from '../services/skill-market/config';
 import { listCatalog, normalizeKind, getArtifact } from '../services/skill-market/catalog';
 import { searchCatalog, getTaxonomy, type SearchKind } from '../services/skill-market/search';
+import { createLocalSuite, submitSuite, listLocalSuites } from '../services/skill-market/publish-suite';
 import { importMarketSkill } from '../services/skill-market/install';
 import { publishSkill, getSubmission, refreshSkillSubmission } from '../services/skill-market/publish';
 import { importSuite, uninstallSuite } from '../services/skill-market/install-suite';
@@ -161,6 +162,56 @@ router.post('/import-suite', auth, async (req, res) => {
 });
 
 /** 当前用户已安装的套件. */
+// ===== 套件创建 + 投稿 (v0.6, 2026-11-15) =====
+// 本地组套件 (从自己的技能挑成员) → 投稿 POST /suites/submissions (成员须已发布).
+
+/** 列出本地套件 (含投稿状态). */
+router.get('/suites/local', auth, (req, res) => {
+  try {
+    const user = (req as any).user;
+    res.json({ suites: listLocalSuites(String(user.id)) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 创建本地套件: 成员 = 自己的用户级技能, 路径 = 套件内相对目录. */
+router.post('/suites/local', auth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const body = (req.body || {}) as any;
+    const suite = createLocalSuite({
+      userId: String(user.id),
+      slug: String(body.slug || ''),
+      name: String(body.name || ''),
+      summary: String(body.summary || ''),
+      license: body.license ? String(body.license) : undefined,
+      members: Array.isArray(body.members) ? body.members : [],
+      folders: body.folders && typeof body.folders === 'object' ? body.folders : undefined,
+      presentation: body.presentation && typeof body.presentation === 'object' ? body.presentation : undefined,
+    });
+    res.json({ suite });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/** 投稿套件到市场 (202 = 等待审核; 幂等键由内容哈希派生, 重试同键). */
+router.post('/suites/submit', auth, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const body = (req.body || {}) as any;
+    const result = await submitSuite({
+      userId: String(user.id),
+      slug: String(body.slug || ''),
+      version: String(body.version || ''),
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
 router.get('/suites/installed', auth, (req, res) => {
   const user = (req as any).user;
   res.json({ items: listSuiteRecords(String(user.id)) });

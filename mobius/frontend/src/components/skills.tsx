@@ -19,6 +19,7 @@ import { HelpHint } from './project-page/help-hint'
 // 市场面板按需加载: 技能管理在极简模式/用户中心/项目设置都会出现, 不能把市场整包带进首屏.
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 const SkillPublishDialog = lazy(() => import('./skill-publish-dialog').then(module => ({ default: module.SkillPublishDialog })))
+const SuiteCreateDialog = lazy(() => import('./suite-create-dialog').then(module => ({ default: module.SuiteCreateDialog })))
 
 // =====================================================================
 // normalizeGithubSkillInput — 把用户从网站/文档直接复制的"安装命令"或"仓库 URL"
@@ -90,6 +91,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
   const [skills, setSkills] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
+  const [suiteCreating, setSuiteCreating] = useState(false)
   const [addMode, setAddMode] = useState<'manual' | 'github' | 'local'>('manual')
   const [skillName, setSkillName] = useState('')
   const [manualName, setManualName] = useState('')
@@ -565,6 +567,15 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
             <Store className="w-3 h-3" strokeWidth={1.8} />
             技能市场
           </button>
+          {scope === 'user' && (
+            <button onClick={() => setSuiteCreating(true)}
+              data-tour="suite-create"
+              className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 border border-violet-500/20 transition-colors whitespace-nowrap inline-flex items-center gap-1"
+              title="把自己的技能打包成套件并投稿到市场">
+              <Package className="w-3 h-3" strokeWidth={1.8} />
+              创建套件
+            </button>
+          )}
           <button onClick={() => setCopyOpen(true)}
             data-tour={copyTour}
             className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 border border-violet-500/20 transition-colors whitespace-nowrap"
@@ -845,6 +856,11 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         </Suspense>
       )}
 
+      {suiteCreating && (
+        <Suspense fallback={null}>
+          <SuiteCreateDialog onClose={() => setSuiteCreating(false)} onCreated={refresh} />
+        </Suspense>
+      )}
       {publishingSkill && (
         <Suspense fallback={null}>
           <SkillPublishDialog skill={publishingSkill} onClose={() => setPublishingSkill(null)} onPublished={refresh} />

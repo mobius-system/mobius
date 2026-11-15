@@ -13,7 +13,7 @@ import { SessionPendingMentions } from '../repositories/session-pending-mentions
 // @ts-ignore — bridge instance 仍是 .js
 import { bridge } from '../bridge/instance';
 // @ts-ignore — service 仍是 .js
-import { buildSessionContext, buildSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, resolveSessionContextItem } from '../services/session-context';
+import { buildSessionContext, buildSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, markSessionSelectionEnabled, resolveSessionContextItem } from '../services/session-context';
 // @ts-ignore — service 仍是 .js
 import { parsePcClientMetadata, pcClientMetadataForContinuation } from '../services/pc-client-context';
 // @ts-ignore — repository 仍是 .js
@@ -2039,6 +2039,12 @@ router.post('/:id/emphasize', auth, async (req: express.Request, res: express.Re
       source: 'http.session.emphasize',
       logger: console,
     } as any);
+    // 注入成功 → 落库标记已启用, 面板关闭再打开仍显示「强调」.
+    try {
+      markSessionSelectionEnabled(user, session, kind as 'skill' | 'memory', [id]);
+    } catch (snapshotError) {
+      console.warn(`[sessions] mark selection enabled failed (${sessionId}): ${(snapshotError as Error).message}`);
+    }
     res.json({
       ok: true,
       kind,
@@ -2084,6 +2090,7 @@ router.post('/:id/emphasize-batch', auth, async (req: express.Request, res: expr
   if (!workDir) { res.status(500).json({ error: '工作目录不可用, 无法复制 skill' }); return; }
 
   const relPaths: string[] = [];
+  const injectedIds: string[] = [];
   const missing: string[] = [];
   for (const rawId of ids) {
     const id = String(rawId || '').trim();
@@ -2094,6 +2101,7 @@ router.post('/:id/emphasize-batch', auth, async (req: express.Request, res: expr
     const hit = syncResults.find((r: any) => r.id === skill.id && r.ok);
     if (!hit) { missing.push(skill.name || id); continue; }
     relPaths.push(hit.relPath);
+    injectedIds.push(skill.id);
   }
   if (relPaths.length === 0) {
     res.status(400).json({ error: `套件成员均不可用: ${missing.join(', ')}` });
@@ -2112,11 +2120,18 @@ router.post('/:id/emphasize-batch', auth, async (req: express.Request, res: expr
       source: 'http.session.emphasize',
       logger: console,
     } as any);
+    // 注入成功 → 落库标记已启用, 面板关闭再打开仍显示「强调」.
+    try {
+      markSessionSelectionEnabled(user, session, 'skill', injectedIds);
+    } catch (snapshotError) {
+      console.warn(`[sessions] mark suite selection enabled failed (${sessionId}): ${(snapshotError as Error).message}`);
+    }
     res.json({
       ok: true,
       kind,
       count: relPaths.length,
       skipped: missing,
+      injected_ids: injectedIds,
       rel_paths: relPaths,
       turn_number: result?.turn_number ?? null,
       request_id: result?.request_id ?? null,

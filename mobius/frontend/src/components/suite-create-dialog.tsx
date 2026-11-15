@@ -1,0 +1,275 @@
+/**
+ * 套件创建 + 投稿弹窗 (2026-11-15, 市场 v0.6).
+ *
+ * 流程: 从自己的技能里勾选成员 → 填 slug/名称/摘要/许可证 → (可选) 分阶段工作流 →
+ *   「创建套件」= 本地保存 (POST /suites/local);
+ *   「投稿到市场」= 对已创建套件填版本号提交 (POST /suites/submit),
+ *   成员必须全部已发布过市场, 否则列出未发布成员让用户先去发布.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertCircle, CheckCircle2, Loader2, Package, Plus, Send, X } from 'lucide-react'
+import { api, useStore } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
+
+type OwnSkill = { id: string; name: string; description?: string; market?: any; submission_status?: string }
+
+type LocalSuite = {
+  slug: string
+  name?: string
+  summary?: string
+  version: string
+  license?: string
+  members: Array<{ skill_id: string; path: string; dir_name: string; slug: string }>
+  submission?: { id?: string; status?: string; submitted_at?: string }
+}
+
+export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+  const { theme } = useStore()
+  const dark = theme !== 'light'
+  const close = () => closeMobileSheet(onClose)
+
+  const [skills, setSkills] = useState<OwnSkill[]>([])
+  const [loadingSkills, setLoadingSkills] = useState(true)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+  const [slug, setSlug] = useState('')
+  const [name, setName] = useState('')
+  const [summary, setSummary] = useState('')
+  const [license, setLicense] = useState('MIT')
+
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState<LocalSuite | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [submitVersion, setSubmitVersion] = useState('1.0.0')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    setLoadingSkills(true)
+    api('/api/skills?scope=user').then((res: any) => {
+      if (!alive) return
+      const list = Array.isArray(res) ? res : (res?.skills || [])
+      setSkills(list.map((s: any) => ({
+        id: String(s.id),
+        name: String(s.name || s.id),
+        description: s.description || '',
+        market: s.market || (s as any).market_meta || null,
+        submission_status: (s as any).submission_status || '',
+      })))
+    }).catch(() => alive && setSkills([])).finally(() => alive && setLoadingSkills(false))
+    return () => { alive = false }
+  }, [])
+
+  // 投稿前提: 成员都已发布 (有市场 slug/version). 展示给用户, 不强制阻止创建.
+  const publishedMap = useMemo(() => {
+    const map = new Map<string, boolean>()
+    for (const s of skills) {
+      const m = s.market
+      map.set(s.id, !!(m && m.slug && m.version && m.sha256))
+    }
+    return map
+  }, [skills])
+  const selectedSkills = skills.filter(s => selectedIds.has(s.id))
+  const unpublishedSelected = selectedSkills.filter(s => !publishedMap.get(s.id))
+
+  const toggle = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  const canCreate = slug.trim() && name.trim() && summary.trim() && selectedSkills.length > 0 && !creating
+
+  const doCreate = async () => {
+    setCreating(true); setError(''); setNotice('')
+    try {
+      const result: any = await api('/api/skill-market/suites/local', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug: slug.trim(),
+          name: name.trim(),
+          summary: summary.trim(),
+          license: license.trim() || 'MIT',
+          members: selectedSkills.map(s => ({ skill_id: s.id })),
+        }),
+      })
+      setCreated(result.suite)
+      setNotice(`套件「${result.suite.name}」已创建 (本地)`)
+      onCreated?.()
+    } catch (e: any) {
+      setError(e?.message || '创建套件失败')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const doSubmit = async () => {
+    if (!created) return
+    setSubmitting(true); setError(''); setNotice('')
+    try {
+      const result: any = await api('/api/skill-market/suites/submit', {
+        method: 'POST',
+        body: JSON.stringify({ slug: created.slug, version: submitVersion.trim() }),
+      })
+      const status = result?.submission?.status || 'pending_review'
+      setNotice(status === 'pending_review' ? '已投稿, 等待市场审核' : `投稿状态: ${status}`)
+    } catch (e: any) {
+      setError(e?.message || '投稿失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const inputCls = 'h-9 w-full rounded-lg border px-3 text-[length:var(--fs-md)] outline-none focus:border-violet-500/50'
+  const inputStyle = { background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-primary)' }
+
+  return createPortal(
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="创建套件">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭创建套件" onClick={close} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(720px,calc(100vh-32px))] w-[min(680px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <header className="flex items-center justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex min-w-0 items-center gap-2">
+            <Package className="h-4 w-4 flex-shrink-0" style={{ color: '#a855f7' }} />
+            <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>创建套件</h3>
+            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>把自己的技能打包成套件并投稿市场</span>
+          </div>
+          <button type="button" onClick={close} aria-label="关闭" className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {notice && (
+            <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+              <CheckCircle2 className="h-4 w-4 flex-shrink-0" /> {notice}
+            </div>
+          )}
+          {error && (
+            <div className="flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
+            </div>
+          )}
+
+          {!created ? (
+            <>
+              {/* 基本信息 */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>套件标识 (slug) *</span>
+                  <input value={slug} onChange={e => setSlug(e.target.value)} placeholder="my-suite" className={inputCls} style={inputStyle} disabled={creating} />
+                  <span className="mt-1 block text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>3-80 位小写字母/数字/短横线, 投稿后即市场标识</span>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>套件名称 *</span>
+                  <input value={name} onChange={e => setName(e.target.value)} placeholder="例如: 组会汇报与答辩" className={inputCls} style={inputStyle} disabled={creating} />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>摘要 *</span>
+                  <textarea value={summary} onChange={e => setSummary(e.target.value)} placeholder="这个套件解决什么问题、覆盖哪些阶段" rows={2}
+                    className="w-full resize-none rounded-lg border px-3 py-2 text-[length:var(--fs-md)] outline-none focus:border-violet-500/50" style={inputStyle} disabled={creating} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>许可证</span>
+                  <input value={license} onChange={e => setLicense(e.target.value)} placeholder="MIT" className={inputCls} style={inputStyle} disabled={creating} />
+                </label>
+              </div>
+
+              {/* 成员勾选 */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>成员技能 ({selectedSkills.length} 已选)</span>
+                  {selectedSkills.length > 0 && (
+                    <button type="button" onClick={() => setSelectedIds(new Set())} className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>清空选择</button>
+                  )}
+                </div>
+                {unpublishedSelected.length > 0 && (
+                  <div className="mb-2 rounded-lg border px-3 py-2 text-[length:var(--fs-xs)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
+                    {unpublishedSelected.length} 个所选技能尚未发布到市场, 投稿前需先单独发布: {unpublishedSelected.map(s => s.name).join('、')}
+                  </div>
+                )}
+                <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
+                  {loadingSkills ? (
+                    <div className="flex items-center justify-center gap-2 py-6 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                      <Loader2 className="h-4 w-4 animate-spin" /> 正在加载你的技能…
+                    </div>
+                  ) : skills.length === 0 ? (
+                    <div className="py-6 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>还没有用户级技能</div>
+                  ) : skills.map(skill => {
+                    const checked = selectedIds.has(skill.id)
+                    const published = publishedMap.get(skill.id)
+                    return (
+                      <button key={skill.id} type="button" onClick={() => toggle(skill.id)}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]">
+                        <input type="checkbox" checked={checked} readOnly className="accent-violet-500" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>{skill.name}</span>
+                          {skill.description && <span className="block truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{skill.description}</span>}
+                        </span>
+                        <span className="flex-shrink-0 rounded px-1.5 py-px text-[length:var(--fs-2xs)]"
+                          style={published ? { background: 'rgba(16,185,129,.12)', color: '#10b981' } : { background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
+                          {published ? '已发布' : '未发布'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            /* 已创建 → 投稿面板 */
+            <div className="space-y-3">
+              <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--input-bg)' }}>
+                <div className="text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{created.name}</div>
+                <div className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{created.summary}</div>
+                <div className="mt-2 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                  slug: <span className="font-mono">{created.slug}</span> · {created.members.length} 个成员 · {created.license}
+                </div>
+              </div>
+              {unpublishedSelected.length > 0 ? (
+                <div className="rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(245,158,11,.3)', background: 'rgba(245,158,11,.08)', color: '#f59e0b' }}>
+                  有 {unpublishedSelected.length} 个成员未发布到市场, 无法投稿。请先在技能列表里逐个发布, 再回到这里投稿。
+                </div>
+              ) : (
+                <label className="block">
+                  <span className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>投稿版本号</span>
+                  <div className="flex gap-2">
+                    <input value={submitVersion} onChange={e => setSubmitVersion(e.target.value)} placeholder="1.0.0" className={inputCls} style={inputStyle} disabled={submitting} />
+                    <button type="button" onClick={doSubmit} disabled={submitting || !/^\d+\.\d+\.\d+$/.test(submitVersion.trim())}
+                      className="inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg px-4 text-[length:var(--fs-sm)] font-medium transition-colors disabled:opacity-50"
+                      style={{ background: 'rgba(168,85,247,.15)', color: '#c084fc' }}>
+                      {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                      投稿到市场
+                    </button>
+                  </div>
+                  <span className="mt-1 block text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                    投稿 = 等待市场审核 (202); 幂等键由内容派生, 超时重试自动复用同一键
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-shrink-0 items-center justify-end gap-2 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          {!created && (
+            <button type="button" onClick={doCreate} disabled={!canCreate}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[length:var(--fs-sm)] font-medium transition-colors disabled:opacity-50"
+              style={{ background: 'rgba(168,85,247,.15)', color: '#c084fc' }}>
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {creating ? '创建中…' : '创建套件'}
+            </button>
+          )}
+          <button type="button" onClick={close} className="h-9 rounded-lg border px-4 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+            {created ? '完成' : '取消'}
+          </button>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
