@@ -51,7 +51,8 @@ export function SuiteCreateDialog({ onClose, onCreated }: { onClose: () => void;
   const [newSkillName, setNewSkillName] = useState('')
   const [newSkillDesc, setNewSkillDesc] = useState('')
   const [newSkillBody, setNewSkillBody] = useState('')
-  const [newSkillExpanded, setNewSkillExpanded] = useState(false)
+  // 正文默认展开: 新建技能的价值就在正文, 折叠起来多数人会漏填又得到占位骨架.
+  const [newSkillExpanded, setNewSkillExpanded] = useState(true)
   const [addingSkill, setAddingSkill] = useState(false)
 
   useEffect(() => {
