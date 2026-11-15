@@ -97,6 +97,41 @@ export function getSkillMarketArtifact(kind: MarketKind, slug: string, version: 
   return api(`/api/skill-market/items/${kind}/${encodeURIComponent(slug)}/versions/${encodeURIComponent(version)}`) as Promise<MarketArtifact>
 }
 
+/**
+ * v0.6 相关性搜索 (Elasticsearch): 中文可命中, 带分数与分类面.
+ * 与 listSkillMarketItems (目录 cursor 翻页) 是两套分页 —— 这里 page/page_size + revision;
+ * revisionChanged=true 时目录变了, 应清空翻页从第 1 页重查 (对应 HTTP 409 revision_changed).
+ * 搜索结果只是候选; 安装前详情仍走 getSkillMarketArtifact 查精确版本.
+ */
+export type MarketSearchPage = {
+  schema?: string
+  revision?: string
+  taxonomyVersion?: string
+  total: number
+  page: number
+  pageSize: number
+  revisionChanged?: boolean
+  items: MarketArtifact[]
+  facets?: Record<string, unknown>
+}
+
+export function searchSkillMarketItems(params: {
+  kind: MarketKind
+  q?: string
+  page?: number
+  page_size?: number
+  revision?: string | null
+}) {
+  const query = new URLSearchParams()
+  // 后端代理接收 kind=skill|suite (目录口径), 转成搜索端点的 skills|suites
+  query.set('kind', params.kind === 'suite' ? 'suites' : 'skills')
+  if (params.q) query.set('q', params.q)
+  query.set('page', String(params.page || 1))
+  query.set('page_size', String(params.page_size || 20))
+  if (params.revision) query.set('revision', params.revision)
+  return api(`/api/skill-market/search/${params.kind === 'suite' ? 'suites' : 'skills'}?${query.toString()}`) as Promise<MarketSearchPage>
+}
+
 export function importSkillMarketArtifact(params: {
   kind: MarketKind
   slug: string

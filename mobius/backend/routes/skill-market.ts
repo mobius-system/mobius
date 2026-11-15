@@ -11,6 +11,7 @@ import { Skills } from '../repositories/skills';
 import { canContributeProjectContext } from '../services/access-control';
 import { getPublicMarketConfig } from '../services/skill-market/config';
 import { listCatalog, normalizeKind, getArtifact } from '../services/skill-market/catalog';
+import { searchCatalog, getTaxonomy, type SearchKind } from '../services/skill-market/search';
 import { importMarketSkill } from '../services/skill-market/install';
 import { publishSkill, getSubmission, refreshSkillSubmission } from '../services/skill-market/publish';
 import { importSuite, uninstallSuite } from '../services/skill-market/install-suite';
@@ -43,6 +44,47 @@ router.get('/items', auth, async (req, res) => {
       limit: Number(req.query.limit) || 20,
     });
     res.json({ kind, items: data.items, next_cursor: data.next_cursor });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// v0.6 (2026-11-15): Elasticsearch 相关性搜索 —— 中文可命中, 带分数/分类面.
+// 与 /items (目录 cursor 翻页) 是两套分页, 不要混用: 这里 page/page_size + revision,
+// 409 revision_changed 表示目录变了, 前端应清空翻页从第 1 页重查.
+const SEARCH_KINDS: SearchKind[] = ['skills', 'suites'];
+router.get('/search/:kind', auth, async (req, res) => {
+  try {
+    const kind = String(req.query.kind || req.params.kind || '') === 'suite'
+      || String(req.params.kind) === 'suites' ? 'suites' : 'skills';
+    if (!SEARCH_KINDS.includes(kind as SearchKind)) {
+      res.status(400).json({ error: 'kind 只能是 skills / suites' });
+      return;
+    }
+    const asArray = (value: unknown) => (Array.isArray(value) ? value : (value == null || value === '' ? [] : [value]));
+    const data = await searchCatalog(kind as SearchKind, {
+      q: req.query.q ? String(req.query.q) : '',
+      discipline: asArray(req.query.discipline).map(String),
+      task: asArray(req.query.task).map(String),
+      method: asArray(req.query.method).map(String),
+      output: asArray(req.query.output).map(String),
+      platform: req.query.platform ? String(req.query.platform) : undefined,
+      architecture: req.query.architecture ? String(req.query.architecture) : undefined,
+      review_status: req.query.review_status ? String(req.query.review_status) : undefined,
+      page: Number(req.query.page) || 1,
+      page_size: Number(req.query.page_size) || 20,
+      revision: req.query.revision ? String(req.query.revision) : undefined,
+    });
+    res.json(data);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// v0.6: 分类目录 (discipline/task/method/output 的 id + 中文标签), 前端筛选器用.
+router.get('/taxonomy', auth, async (_req, res) => {
+  try {
+    res.json(await getTaxonomy());
   } catch (error) {
     sendError(res, error);
   }

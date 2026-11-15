@@ -25,6 +25,7 @@ import {
   listInstalledMarketSkills,
   listInstalledSkillMarketSuites,
   listSkillMarketItems,
+  searchSkillMarketItems,
   uninstallSkillMarketSuite,
   type ImportConflict,
   type InstalledMarketSkill,
@@ -87,6 +88,8 @@ export function SkillMarketPanel() {
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [items, setItems] = useState<MarketArtifact[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
+  // 搜索态的目录 revision (v0.6): 翻页带上它, 目录变化时市场返回 409, 走回第 1 页.
+  const [searchRevision, setSearchRevision] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
@@ -147,20 +150,33 @@ export function SkillMarketPanel() {
     return () => window.clearTimeout(timer)
   }, [query])
 
+  // v0.6: 搜索走 Elasticsearch 相关性端点 (中文可命中, 带分数); 无关键词时浏览目录 (cursor 翻页).
+  // 有词时翻页改用 page + revision; revision 变化 (409) 自动回第 1 页重查.
   const loadFirstPage = useCallback(async (nextKind: MarketKind, nextQuery: string) => {
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
     setLoading(true)
     setError('')
     try {
-      const page = await listSkillMarketItems({ kind: nextKind, q: nextQuery, limit: PAGE_SIZE })
-      if (requestIdRef.current !== requestId) return
-      setItems(page.items || [])
-      setCursor(page.next_cursor || null)
+      if (nextQuery) {
+        const page = await searchSkillMarketItems({ kind: nextKind, q: nextQuery, page: 1, page_size: PAGE_SIZE })
+        if (requestIdRef.current !== requestId) return
+        setItems(page.items || [])
+        setSearchRevision(typeof page.revision === 'string' ? page.revision : null)
+        // 搜索结果 total 可知, 有下一页 = page*page_size < total
+        setCursor(page.total > PAGE_SIZE ? `page:2` : null)
+      } else {
+        const page = await listSkillMarketItems({ kind: nextKind, q: '', limit: PAGE_SIZE })
+        if (requestIdRef.current !== requestId) return
+        setItems(page.items || [])
+        setSearchRevision(null)
+        setCursor(page.next_cursor || null)
+      }
     } catch (err: any) {
       if (requestIdRef.current !== requestId) return
       setItems([])
       setCursor(null)
+      setSearchRevision(null)
       setError(err?.message || '技能市场加载失败')
     } finally {
       if (requestIdRef.current === requestId) setLoading(false)
@@ -177,14 +193,31 @@ export function SkillMarketPanel() {
     setLoadingMore(true)
     setError('')
     try {
-      const page = await listSkillMarketItems({ kind, q: debouncedQuery, cursor, limit: PAGE_SIZE })
-      setItems(current => {
-        const seen = new Set(current.map(artifactKey))
-        return [...current, ...(page.items || []).filter(item => !seen.has(artifactKey(item)))]
-      })
-      setCursor(page.next_cursor || null)
+      if (debouncedQuery && cursor.startsWith('page:')) {
+        const nextPage = Number(cursor.slice(5)) || 2
+        const page = await searchSkillMarketItems({ kind, q: debouncedQuery, page: nextPage, page_size: PAGE_SIZE, revision: searchRevision })
+        setItems(current => {
+          const seen = new Set(current.map(artifactKey))
+          return [...current, ...(page.items || []).filter(item => !seen.has(artifactKey(item)))]
+        })
+        const loaded = (nextPage - 1) * PAGE_SIZE + (page.items || []).length
+        setCursor(loaded < page.total ? `page:${nextPage + 1}` : null)
+      } else {
+        const page = await listSkillMarketItems({ kind, q: '', cursor, limit: PAGE_SIZE })
+        setItems(current => {
+          const seen = new Set(current.map(artifactKey))
+          return [...current, ...(page.items || []).filter(item => !seen.has(artifactKey(item)))]
+        })
+        setCursor(page.next_cursor || null)
+      }
     } catch (err: any) {
-      setError(err?.message || '加载更多失败')
+      // 409 revision_changed: 目录变了, 清空翻页从第 1 页重查 (v0.6 手册第 4 节)
+      if (/revision/i.test(String(err?.message || ''))) {
+        setCursor(null)
+        loadFirstPage(kind, debouncedQuery)
+      } else {
+        setError(err?.message || '加载更多失败')
+      }
     } finally {
       setLoadingMore(false)
     }

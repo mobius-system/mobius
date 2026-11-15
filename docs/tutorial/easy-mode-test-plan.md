@@ -201,6 +201,8 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK42 | 无市场主页入口 | 技能市场面板顶部只保留搜索 + 刷新，不再有外链「市场主页」按钮 |
 | MK43 | 套件封面 | 套件列表卡片与详情头部渲染市场端 coverUrl 插画（webp，lazy 加载）；单个技能无封面保持图标位 |
 | MK44 | 套件策展元数据 | 详情渲染 presentation：学科/任务徽标、「你需要准备」「你会得到」清单、分阶段工作流（编号+说明+成员技能标签，不可用成员标红）；单个技能不渲染该块 |
+| MK45 | v0.6 中文搜索 | 有关键词时走 Elasticsearch 端点（/search/:kind, page+revision 翻页），中文可命中并按分数排序；无关键词时仍走目录 cursor 翻页；409 revision_changed 自动回第 1 页重查；清空关键词回到目录浏览 |
+| MK46 | v0.6 分类目录 | GET /api/skill-market/taxonomy 代理市场 /taxonomy（discipline/task/method/output 的 id + 中文标签），10 分钟缓存，供筛选器使用 |
 
 ---
 
