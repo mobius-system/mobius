@@ -990,6 +990,13 @@ export function SessionSkillMemoryEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, id: itemId }),
       })
+      // 注入成功即本地视为「已启用」: enabled 来自创建时的静态快照, 不随注入变化,
+      // 不改的话追加多少次按钮都停留在「追加」, 用户无法分辨是否已注入过.
+      if (kind === 'skill') {
+        setSkills(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
+      } else {
+        setMemories(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
+      }
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       setTimeout(() => {
         setEmphasizeState((prev) => {
@@ -1022,6 +1029,9 @@ export function SessionSkillMemoryEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: 'skill', ids: memberIds }),
       })
+      // 同单条: 注入成功后本地标记已启用, 套件按钮从「追加」翻成「强调」.
+      const injected = new Set(Array.isArray(result?.rel_paths) ? memberIds : memberIds)
+      setSkills(prev => prev.map(it => injected.has(it.id) ? { ...it, enabled: true } : it))
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0
         ? ` (跳过 ${result.skipped.length} 个不可用成员)` : ''
