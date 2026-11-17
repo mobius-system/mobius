@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ChevronDown, ChevronRight, Copy, Download, Eye, Loader2, Lock, MoreHorizontal, Package, Store, Trash2, Upload, Users, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, Copy, Download, Eye, Loader2, Lock, MoreHorizontal, Network, Package, Store, Trash2, Upload, Users, X } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
 import {
@@ -19,6 +19,7 @@ import { HelpHint } from './project-page/help-hint'
 // 市场面板按需加载: 技能管理在极简模式/用户中心/项目设置都会出现, 不能把市场整包带进首屏.
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 const SkillPublishDialog = lazy(() => import('./skill-publish-dialog').then(module => ({ default: module.SkillPublishDialog })))
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
 
 // =====================================================================
 // normalizeGithubSkillInput — 把用户从网站/文档直接复制的"安装命令"或"仓库 URL"
@@ -90,6 +91,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
   const [skills, setSkills] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
+  const [graphOpen, setGraphOpen] = useState(false)
   const [addMode, setAddMode] = useState<'manual' | 'github' | 'local'>('manual')
   const [skillName, setSkillName] = useState('')
   const [manualName, setManualName] = useState('')
@@ -558,6 +560,13 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
             <Upload className="w-3 h-3" strokeWidth={1.8} />
             {fileImporting ? '上传中...' : '上传文件'}
           </button>
+          <button onClick={() => setGraphOpen(true)}
+            data-tour="skill-graph"
+            className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 border border-violet-500/20 transition-colors whitespace-nowrap inline-flex items-center gap-1"
+            title="查看技能之间的关系: 目录归属 / 套件成员 / 市场来源">
+            <Network className="w-3 h-3" strokeWidth={1.8} />
+            技能图谱
+          </button>
           <button onClick={openMarket}
             data-tour="skill-market"
             className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/20 transition-colors whitespace-nowrap inline-flex items-center gap-1"
@@ -845,6 +854,11 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         </Suspense>
       )}
 
+      {graphOpen && (
+        <Suspense fallback={null}>
+          <SkillGraphPanel onClose={() => setGraphOpen(false)} />
+        </Suspense>
+      )}
       {publishingSkill && (
         <Suspense fallback={null}>
           <SkillPublishDialog skill={publishingSkill} onClose={() => setPublishingSkill(null)} onPublished={refresh} />

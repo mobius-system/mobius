@@ -184,10 +184,23 @@ function visibleSkillList(user: any, items: SkillRow[]): SkillRow[] {
 
 // ---- 用户级路由 -----------------------------------------------------------
 const router = express.Router();
+// @ts-ignore — service 为 .ts 但走 require 兼容
+import { buildSkillGraph } from '../services/skill-graph';
 
 router.get('/', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
   res.json(Skills.listForUser(user.id).map((sk: SkillRow) => shapeSkill(sk, user, true)));
+});
+
+// 技能关系图谱 (设计案 G1): 现算返回 {nodes, edges}, 含 scope/skill/suite/market 四类节点
+// 与 contains/member/origin 三种边。权限口径同 GET / (当前用户可见的 user+project+builtin)。
+router.get('/graph', auth, (req: express.Request, res: express.Response) => {
+  const user = (req as any).user;
+  try {
+    res.json(buildSkillGraph(user));
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message || '构建技能图谱失败' });
+  }
 });
 
 // 新项目尚无项目上下文，只提供当前用户与内置 Skill。

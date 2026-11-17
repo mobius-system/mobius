@@ -1772,6 +1772,7 @@ type SearchHitTarget = { uuid?: string | null; timestamp?: string | null }
 
 // 简易模式右侧文件编辑栏: 复用代码对话 v2 的 CodeConversationPane (variant='sidebar'),
 // 按需加载避免简易模式首屏背上 CodeMirror 的 bundle.
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
 const EasyFilesPane = lazy(() => import('./workspace/code-conversation-pane').then(module => ({ default: module.CodeConversationPane })))
 
 export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
@@ -2945,6 +2946,9 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [editingMsg, setEditingMsg] = useState<any>(null)
   const [runProjectPrompt, setRunProjectPrompt] = useState('')
   const [knowledgeEditorOpen, setKnowledgeEditorOpen] = useState(false)
+  const [skillGraphOpen, setSkillGraphOpen] = useState(false)
+  // 会话子图锚点: selection-snapshot 的技能 id (拉一次, 图谱打开时用)
+  const [skillGraphFocusIds, setSkillGraphFocusIds] = useState<string[] | undefined>(undefined)
   const isNewConversation = messages.length === 0 && (((currentSession as any)?.message_count || 0) === 0)
   const inputPlaceholder = editingMsg
     ? '编辑消息后按 Enter 重新发送...'
@@ -4172,6 +4176,14 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           </div>
         </div>
       )}
+      {skillGraphOpen && sessionId && (
+        <Suspense fallback={null}>
+          <SkillGraphPanel
+            onClose={() => setSkillGraphOpen(false)}
+            focusSkillIds={skillGraphFocusIds}
+          />
+        </Suspense>
+      )}
       {knowledgeEditorOpen && currentProjectId && currentIssueId && (
         <KnowledgeEditorModal
           projectId={currentProjectId}
@@ -4567,6 +4579,18 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   onOpenTerminal={() => setTerminalChoiceOpen(true)}
                   onOpenCooperablePc={() => setCooperablePcOpen(true)}
                   onOpenKnowledge={() => setKnowledgeEditorOpen(true)}
+                  onOpenSkillGraph={() => {
+                    setSkillGraphOpen(true)
+                    // 聚焦锚点 = 当前会话创建时注入的技能 (设计案 §4.4)
+                    if (sessionId && skillGraphFocusIds === undefined) {
+                      api(`/api/sessions/${sessionId}/selection-snapshot`)
+                        .then((res: any) => {
+                          const ids = (res?.snapshot?.skills || []).map((sk: any) => String(sk.id))
+                          setSkillGraphFocusIds(ids.length > 0 ? ids : [])
+                        })
+                        .catch(() => setSkillGraphFocusIds([]))
+                    }
+                  }}
                   onToggleJsonlMeta={() => setShowJsonlMeta(value => !value)}
                   showJsonlMeta={showJsonlMeta}
                   onSendProjectKnowledge={sendProjectKnowledgePrompt}

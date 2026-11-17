@@ -7,7 +7,7 @@
 // =====================================================================
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BookMarked, Database, Eye, FileDiff, GitBranch, MonitorCheck, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
+import { BookMarked, Database, Eye, FileDiff, GitBranch, MonitorCheck, Network, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
 import { api } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
 
@@ -51,6 +51,8 @@ export type EasyToolMenuProps = {
   onOpenCooperablePc?: () => void
   /** 打开知识编辑器 */
   onOpenKnowledge?: () => void
+  /** 打开技能关系图谱 (聚焦当前会话注入的技能) */
+  onOpenSkillGraph?: () => void
   /** 切换 JSONL 时间与序号显示 */
   onToggleJsonlMeta?: () => void
   /** 当前是否显示 JSONL 时间与序号 (用于切换图标/文案) */
@@ -221,6 +223,16 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
                 tooltip="声明可合作计算机 (勾选 aimux remote, 生成声明直接发给当前 agent)"
                 disabled={!props.hasSession}
                 onClick={() => { setOpen(false); props.onOpenCooperablePc?.() }}
+                isDark={isDark}
+              />
+            ) : null}
+            {/* 7.2b 技能图谱: 以当前会话注入技能为锚点看关系 (设计案 §4.4 最有价值入口) */}
+            {props.onOpenSkillGraph ? (
+              <ToolItem
+                icon={<Network className="h-3.5 w-3.5" strokeWidth={2} />}
+                label="技能图谱"
+                tooltip="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
+                onClick={() => { setOpen(false); props.onOpenSkillGraph?.() }}
                 isDark={isDark}
               />
             ) : null}

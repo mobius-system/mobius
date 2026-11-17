@@ -135,6 +135,8 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   onOpenCooperablePc?: () => void
   /** 工具菜单: 知识回调 */
   onOpenKnowledge?: () => void
+  /** 工具菜单: 技能图谱回调 */
+  onOpenSkillGraph?: () => void
   /** 工具菜单: 切换 JSONL 时间与序号 */
   onToggleJsonlMeta?: () => void
   /** 工具菜单: 当前 JSONL 时间与序号状态 */
@@ -447,6 +449,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               onOpenTerminal={follow.onOpenTerminal}
               onOpenCooperablePc={follow.onOpenCooperablePc}
               onOpenKnowledge={follow.onOpenKnowledge}
+              onOpenSkillGraph={follow.onOpenSkillGraph}
               onToggleJsonlMeta={follow.onToggleJsonlMeta}
               showJsonlMeta={follow.showJsonlMeta}
               onSendProjectKnowledge={follow.onSendProjectKnowledge}
