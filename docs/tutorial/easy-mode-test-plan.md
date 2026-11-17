@@ -203,13 +203,13 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK44 | 套件策展元数据 | 详情渲染 presentation：学科/任务徽标、「你需要准备」「你会得到」清单、分阶段工作流（编号+说明+成员技能标签，不可用成员标红）；单个技能不渲染该块 |
 | MK45 | v0.6 中文搜索 | 有关键词时走 Elasticsearch 端点（/search/:kind, page+revision 翻页），中文可命中并按分数排序；无关键词时仍走目录 cursor 翻页；409 revision_changed 自动回第 1 页重查；清空关键词回到目录浏览 |
 | MK46 | v0.6 分类目录 | GET /api/skill-market/taxonomy 代理市场 /taxonomy（discipline/task/method/output 的 id + 中文标签），10 分钟缓存，供筛选器使用 |
-| MK47 | 创建套件 | 技能 Tab 工具栏「创建套件」→ 弹窗勾选自己的用户级技能 + slug/名称/摘要/许可证 → POST /suites/local 本地保存；slug 重复 409；成员只能是自己 scope=user 的技能 |
-| MK47.1 | 套件内同步加技能 | 成员区「现场新建技能」卡片：名称（必填）+ 简短说明（选填）一行，「填正文」展开 SKILL.md 正文 → POST /api/skills/import-file（与技能页「直接编辑/粘贴」同链路）→ 刷新列表并自动勾选；描述写入 frontmatter、正文留空才落占位；提示 4s 自动消失 |
-| MK48 | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
-| MK48.1 | 已发布判定 | "已发布" = 市场元数据有 slug+version+sha256（无论投稿通过还是从市场导入——readMarketMeta 的 sidecar 即市场元数据，无嵌套 market 字段；不再叠加 approved/listed 条件，那会把导入的已发布技能误判为未发布） |
-| MK48.2 | 行内发布 | 未发布成员行的徽标是「发布」按钮：点击走技能投稿链路（POST /publish，slug 由名称派生、版本 1.0.0、MIT）→ 审核通过后即可投稿套件；发布中显示「发布中…」；提示话术指向行内发布 |
-| MK48.4 | 确定性打包 | 投稿 ZIP 固定时间戳 1980-01-01 + 显式 mode 位——同一内容任意时刻打包字节恒相同（此前 ZipInfo 取磁盘 mtime、stage 是刚复制的，每次投稿摘要都不同，市场按“同 slug+version 只绑一份内容”拒绝 version_conflict）；同内容重投返回原投稿 200 而非 409；套件导出同脚本同样受益 |
-| MK48.3 | 审核中状态 | 发布成功后徽标变蓝色「审核中」（非按钮，不可重复投稿）：投稿即把 slug/version/sha256 写入 sidecar + submission_status=pending_review；成员区与投稿面板分别显示琥珀（未发布）/蓝色（审核中）提示；rejected/error 回到「发布」，市场导入（无投稿状态）显示「已发布」 |
+| MK47 | **已废弃（创建套件流程已移除）** | 创建套件 | 技能 Tab 工具栏「创建套件」→ 弹窗勾选自己的用户级技能 + slug/名称/摘要/许可证 → POST /suites/local 本地保存；slug 重复 409；成员只能是自己 scope=user 的技能 |
+| MK47.1 | **已废弃（创建套件流程已移除）** | 套件内同步加技能 | 成员区「现场新建技能」卡片：名称（必填）+ 简短说明（选填）一行，「填正文」展开 SKILL.md 正文 → POST /api/skills/import-file（与技能页「直接编辑/粘贴」同链路）→ 刷新列表并自动勾选；描述写入 frontmatter、正文留空才落占位；提示 4s 自动消失 |
+| MK48 | **已废弃（创建套件流程已移除）** | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
+| MK48.1 | **已废弃（创建套件流程已移除）** | 已发布判定 | "已发布" = 市场元数据有 slug+version+sha256（无论投稿通过还是从市场导入——readMarketMeta 的 sidecar 即市场元数据，无嵌套 market 字段；不再叠加 approved/listed 条件，那会把导入的已发布技能误判为未发布） |
+| MK48.2 | **已废弃（创建套件流程已移除）** | 行内发布 | 未发布成员行的徽标是「发布」按钮：点击走技能投稿链路（POST /publish，slug 由名称派生、版本 1.0.0、MIT）→ 审核通过后即可投稿套件；发布中显示「发布中…」；提示话术指向行内发布 |
+| MK48.4 | **已废弃（创建套件流程已移除）** | 确定性打包 | 投稿 ZIP 固定时间戳 1980-01-01 + 显式 mode 位——同一内容任意时刻打包字节恒相同（此前 ZipInfo 取磁盘 mtime、stage 是刚复制的，每次投稿摘要都不同，市场按“同 slug+version 只绑一份内容”拒绝 version_conflict）；同内容重投返回原投稿 200 而非 409；套件导出同脚本同样受益 |
+| MK48.3 | **已废弃（创建套件流程已移除）** | 审核中状态 | 发布成功后徽标变蓝色「审核中」（非按钮，不可重复投稿）：投稿即把 slug/version/sha256 写入 sidecar + submission_status=pending_review；成员区与投稿面板分别显示琥珀（未发布）/蓝色（审核中）提示；rejected/error 回到「发布」，市场导入（无投稿状态）显示「已发布」 |
 
 ---
 
