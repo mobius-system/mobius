@@ -208,6 +208,10 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 | MK48 | **已废弃（创建套件流程已移除）** | 套件投稿 | 已创建套件填 semver 版本 → POST /suites/submit 组装 SuiteSubmission（成员取市场精确 slug/version/sha256）+ 内容哈希幂等键 → 202 等待审核；成员未发布 → 409 列出未发布名单，弹窗同步显示琥珀提示 |
 | MK48.1 | **已废弃（创建套件流程已移除）** | 已发布判定 | "已发布" = 市场元数据有 slug+version+sha256（无论投稿通过还是从市场导入——readMarketMeta 的 sidecar 即市场元数据，无嵌套 market 字段；不再叠加 approved/listed 条件，那会把导入的已发布技能误判为未发布） |
 | MK48.2 | **已废弃（创建套件流程已移除）** | 行内发布 | 未发布成员行的徽标是「发布」按钮：点击走技能投稿链路（POST /publish，slug 由名称派生、版本 1.0.0、MIT）→ 审核通过后即可投稿套件；发布中显示「发布中…」；提示话术指向行内发布 |
+| MK49 | 技能图谱入口 | ① 技能 Tab 工具栏「技能图谱」(全库结构图)；② 会话工具 →「技能图谱」(以当前会话注入技能为聚焦锚点, GET selection-snapshot 取 skills[].id) |
+| MK50 | 图谱数据 | GET /api/skills/graph 现算返回 {nodes,edges}：scope(我的技能/项目/内置)/skill/suite/market 四类节点，contains/member/origin 三种边；权限同 GET /api/skills；无成员套件保留(members=0)；跨 scope 同名目录不合并、related[] 弱提示 |
+| MK51 | 图谱三种模式 | 结构(默认, 全量)/来源(隐藏 contains, 只看 origin+member)/聚焦(选中节点双向 BFS 1-2 跳)；选中高亮自身+直接邻居+连线，其余降透明；点选出左下详情浮层 |
+| MK52 | 图谱渲染 | @xyflow/react + dagre LR 布局(不自绘 Canvas)；搜索包含匹配+精确优先+命中 chips；主题变量配色；移动端底部弹层(全宽/圆角/贴底)；onlyRenderVisibleElements 虚拟化 |
 | MK48.4 | **已废弃（创建套件流程已移除）** | 确定性打包 | 投稿 ZIP 固定时间戳 1980-01-01 + 显式 mode 位——同一内容任意时刻打包字节恒相同（此前 ZipInfo 取磁盘 mtime、stage 是刚复制的，每次投稿摘要都不同，市场按“同 slug+version 只绑一份内容”拒绝 version_conflict）；同内容重投返回原投稿 200 而非 409；套件导出同脚本同样受益 |
 | MK48.3 | **已废弃（创建套件流程已移除）** | 审核中状态 | 发布成功后徽标变蓝色「审核中」（非按钮，不可重复投稿）：投稿即把 slug/version/sha256 写入 sidecar + submission_status=pending_review；成员区与投稿面板分别显示琥珀（未发布）/蓝色（审核中）提示；rejected/error 回到「发布」，市场导入（无投稿状态）显示「已发布」 |
 
