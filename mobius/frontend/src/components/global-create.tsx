@@ -11,7 +11,7 @@
 //
 // 新建项目统一走 NewProjectModal (见 new-project-modal.tsx, 含压缩包导入).
 // =====================================================================
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore, api } from '../store'
 import { useIsMobile } from './resizable-panel'
@@ -512,6 +512,8 @@ export function bulkExclude(setter: Dispatch<SetStateAction<Set<string>>>, ids: 
   })
 }
 
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
+
 export function SkillMemoryPicker({
   skills, memories,
   excludedSkills, excludedMemories,
@@ -550,6 +552,7 @@ export function SkillMemoryPicker({
   compact?: boolean
 }) {
   const [panel, setPanel] = useState<null | 'skill' | 'memory'>(null)
+  const [graphOpen, setGraphOpen] = useState(false)
   const [q, setQ] = useState('')
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
 
@@ -701,6 +704,12 @@ export function SkillMemoryPicker({
 
       {/* 走 portal: 调用方可能位于 backdrop-filter/overflow:hidden 的容器内 (简易模式输入框),
           那种祖先会成为 fixed 定位的包含块并把浮层裁掉. */}
+      {graphOpen && createPortal(
+        <Suspense fallback={null}>
+          <SkillGraphPanel onClose={() => setGraphOpen(false)} />
+        </Suspense>,
+        document.body,
+      )}
       {panel && createPortal(
         <div data-testid="skill-memory-overlay" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={close}>
           <div data-testid="skill-memory-panel" className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
@@ -708,7 +717,19 @@ export function SkillMemoryPicker({
             <div className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <div className="flex items-start justify-between gap-2 px-4 pt-3">
                 <div className="min-w-0">
-                  <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
+                    <button
+                      type="button"
+                      onClick={() => setGraphOpen(true)}
+                      className="h-6 rounded-lg border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                      style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                      data-testid="skill-memory-graph-entry"
+                      title="查看技能之间的关系: 目录归属 / 套件成员 / 市场来源"
+                    >
+                      技能图谱
+                    </button>
+                  </div>
                   <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>选择本次会话启用的 Skill 与 Memory</p>
                 </div>
                 <button type="button" onClick={close} className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }} aria-label="关闭记忆和技能弹窗">

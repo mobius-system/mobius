@@ -211,7 +211,8 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
       target: e.to,
       animated: false,
       style: {
-        stroke: neighborIds && (neighborIds.has(e.from) && neighborIds.has(e.to)) && (e.from === selectedId || e.to === selectedId) ? EDGE_COLOR[e.kind] : 'var(--border-color)',
+        // 底色必须比背景点阵深一档 (点阵 border-color, 底边 text-muted), 否则普通边融进背景
+        stroke: neighborIds && (neighborIds.has(e.from) && neighborIds.has(e.to)) && (e.from === selectedId || e.to === selectedId) ? EDGE_COLOR[e.kind] : 'var(--text-muted)',
         strokeWidth: neighborIds && (e.from === selectedId || e.to === selectedId) ? 2 : 1.2,
         opacity: neighborIds && !(e.from === selectedId || e.to === selectedId) ? 0.3 : 1,
       },
@@ -239,7 +240,8 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
         proOptions={{ hideAttribution: true }}
         onlyRenderVisibleElements
       >
-        <Background gap={22} color="var(--border-color)" />
+        {/* 点阵用 border-color 的 45% 透明度: 实线边(text-muted)与点阵拉开两个层级, 选中边彩色再高一层 */}
+        <Background gap={26} color="color-mix(in srgb, var(--border-color) 45%, transparent)" />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>

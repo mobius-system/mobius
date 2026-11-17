@@ -6,7 +6,9 @@ import { closeMobileSheet } from '../services/mobile-sheet'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
 import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
+import { Network } from 'lucide-react'
 const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
 
 import { ButtonVisibilitySwitchList, type VisibilityOption, UnifiedButton, useUnifiedButtonGroup } from './unified-button-group'
 
@@ -915,6 +917,7 @@ export function SessionSkillMemoryEditor({
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
   const [contextQuery, setContextQuery] = useState('')
   const [contextMarketOpen, setContextMarketOpen] = useState(false)
+  const [contextGraphOpen, setContextGraphOpen] = useState(false)
   // 正文按需读取: 列表只带名字与描述, 点「浏览」时才向后端要这一条的正文.
   const [previewBody, setPreviewBody] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -1290,6 +1293,16 @@ export function SessionSkillMemoryEditor({
             <div className="ml-auto flex items-center gap-1">
               <button
                 type="button"
+                onClick={() => setContextGraphOpen(true)}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                data-testid="session-context-graph-entry"
+                title="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
+              >
+                技能图谱
+              </button>
+              <button
+                type="button"
                 onClick={() => setContextMarketOpen(true)}
                 className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
                 style={{ borderColor: 'rgba(16,185,129,.3)' }}
@@ -1575,6 +1588,14 @@ export function SessionSkillMemoryEditor({
             </div>
           </div>
         </div>
+      )}
+      {contextGraphOpen && (
+        <Suspense fallback={null}>
+          <SkillGraphPanel
+            onClose={() => setContextGraphOpen(false)}
+            focusSkillIds={skills.map(item => item.id).filter(id => id && !id.startsWith('issue-knowledge'))}
+          />
+        </Suspense>
       )}
       {contextMarketOpen && (
         <Suspense fallback={null}>
