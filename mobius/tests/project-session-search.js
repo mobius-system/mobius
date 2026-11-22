@@ -81,8 +81,9 @@ function main() {
   setupFixtures()
 
   const memberResult = searchProjectSessionMetadata('p-main', 'search keyword', { id: 'member', role: 'user' })
-  assert.deepStrictEqual(ids(memberResult.issues), ['s-name'])
-  assert.strictEqual(memberResult.total, 1)
+  // 访问策略: 项目成员可读项目内所有会话 (access-control.canReadSession)
+  assert.deepStrictEqual(ids(memberResult.issues), ['s-name', 's-other-user'])
+  assert.strictEqual(memberResult.total, 2)
   assert.strictEqual(memberResult.truncated, false)
   const memberMatch = memberResult.issues['i-main'][0]
   for (const forbidden of ['session_key', 'agent_session_id', 'model', 'context_snapshot_body', 'session_selection_snapshot']) {

@@ -113,9 +113,11 @@ assert.deepStrictEqual(metadata.truncation, {
 
 const prompt = transferReferencePrompt(bundle.paths, 'SESSION_CONTEXT_AND_DESCRIPTION');
 assert.ok(prompt.includes('SESSION_CONTEXT_AND_DESCRIPTION'));
-assert.ok(prompt.includes(bundle.paths.full));
-assert.ok(prompt.includes(bundle.paths.user_messages));
-assert.ok(prompt.includes(bundle.paths.metadata));
+// 转接文档路径改由 groups negotiation 提供, 不再写进提示词.
+assert.ok(prompt.includes('下面是用户的最新指令'));
+assert.ok(!prompt.includes(bundle.paths.full));
+assert.ok(!prompt.includes(bundle.paths.user_messages));
+assert.ok(!prompt.includes(bundle.paths.metadata));
 assert.ok(!prompt.includes('FIRST_USER_MESSAGE'));
 assert.ok(!prompt.includes('LAST_ASSISTANT_MARKER'));
 
@@ -124,7 +126,7 @@ const legacyPrompt = transferReferencePrompt({
   user_messages: null,
   metadata: null,
 }, 'LEGACY_CONTEXT');
-assert.ok(legacyPrompt.includes('session_transfer'));
+assert.ok(legacyPrompt.includes('下面是用户的最新指令'));
 assert.ok(legacyPrompt.includes('LEGACY_CONTEXT'));
 
 console.log('session-transfer ok');
