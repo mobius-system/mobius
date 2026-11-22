@@ -51,7 +51,7 @@ for (let index = 0; index < 42; index += 1) {
     message: {
       content: [{
         type: 'text',
-        text: `${'x'.repeat(21000)}\nASSISTANT_MARKER_${index}`,
+        text: `${'字'.repeat(21000)}\nASSISTANT_MARKER_${index}`,
       }],
     },
   });
