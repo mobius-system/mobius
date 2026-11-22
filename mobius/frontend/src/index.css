@@ -8082,6 +8082,12 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
     animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
     padding-bottom: env(safe-area-inset-bottom);
   }
+  /* 画布型弹窗 (技能图谱): 通用底部弹层的 height:auto 会让 flex-1 的画布塌成 0 高,
+     节点全部落到视口外. 这里必须占满可用高度; 底部安全区 padding 继续保留. */
+  .mobius-sheet-panel.skill-graph-panel {
+    height: 86dvh !important;
+    max-height: 86dvh !important;
+  }
 }
 
 /* ===== 列表空态规范 (issue 2026-10-23, impeccable) =====

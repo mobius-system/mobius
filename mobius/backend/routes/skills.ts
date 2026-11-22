@@ -187,6 +187,49 @@ const router = express.Router();
 // @ts-ignore — service 为 .ts 但走 require 兼容
 import { buildSkillGraph } from '../services/skill-graph';
 
+/**
+ * 取某个会话实际启用的技能 id 清单 (图谱的"当前会话是否启用该技能"口径)。
+ *
+ * 真相源 = 会话的 selection snapshot (会话创建时勾选 + 后续"追加/强调"持久化的结果),
+ * 与会话 Skill 面板显示的"已启用 N/M"、GET /:id/selection-snapshot 完全同源 ——
+ * 这样图谱上看到的启用态就是会话面板上看到的那个, 不会两处打架。
+ *
+ * 没有 snapshot 的老会话: 回落到 excluded 列表 (未排除的即视为启用),
+ * 再不济就按实时目录 + excluded 解析, 与 session-context 的 sessionUsedSelection 同规则。
+ *
+ * 返回 null = 该会话与当前用户无关或解析失败 → 图谱按 session_state='unknown' 展示。
+ */
+function readSessionSkillIds(user: any, sessionId: string): string[] | null {
+  try {
+    const { Sessions } = require('../repositories/sessions');
+    const session = Sessions.findById(sessionId);
+    if (!session) return null;
+    if (session.user_id && session.user_id !== user.id) {
+      // 非本人会话: 只有项目内可读成员才允许看启用态, 否则视为无关。
+      const { canReadSession } = require('../services/access-control');
+      if (!canReadSession(user, session)) return null;
+    }
+    // 真相源: 会话的 selection snapshot —— 勾选态取会话记录, 目录取实时库。
+    // 与 GET /:id/selection-snapshot 走同一个 builder, 两处显示必然一致。
+    const { buildLiveSessionSelectionSnapshot } = require('../services/session-context');
+    const snapshot = buildLiveSessionSelectionSnapshot(user, session);
+    if (snapshot && Array.isArray(snapshot.skills)) {
+      return snapshot.skills.map((sk: any) => String(sk?.id || '')).filter(Boolean);
+    }
+    // 回落: 老会话没有可用 snapshot 时, 读存储的那份。
+    const stored = Sessions.getSelectionSnapshot(sessionId) as any;
+    if (Array.isArray(stored?.skills)) {
+      return stored.skills.map((sk: any) => String(sk?.id || '')).filter(Boolean);
+    }
+    return null;
+  } catch (error) {
+    // 别静默吞掉: 之前这里吞异常, 导致「本次会话」模式永远拿到 null,
+    // 前端以为"没有会话作用域" → 按钮一直点不动, 查不出原因。
+    console.warn('[skills/graph] 读取会话技能启用态失败:', (error as Error)?.message || error);
+    return null;
+  }
+}
+
 router.get('/', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
   res.json(Skills.listForUser(user.id).map((sk: SkillRow) => shapeSkill(sk, user, true)));
@@ -194,10 +237,20 @@ router.get('/', auth, (req: express.Request, res: express.Response) => {
 
 // 技能关系图谱 (设计案 G1): 现算返回 {nodes, edges}, 含 scope/skill/suite/market 四类节点
 // 与 contains/member/origin 三种边。权限口径同 GET / (当前用户可见的 user+project+builtin)。
+//
+// G4 扩展: ?session_id=<id> 时按该会话的实际注入清单标注每个技能节点的
+// session_enabled / session_state, 让图谱直接显示"本次会话启用了哪些技能"。
 router.get('/graph', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
   try {
-    res.json(buildSkillGraph(user));
+    const sessionId = String((req.query as any)?.session_id || '').trim();
+    let sessionSkillIds: string[] | null = null;
+    if (sessionId) {
+      // 会话不可读时按"与会话无关"处理, 不泄露会话存在性, 也不报错阻断图谱。
+      const skillIds = readSessionSkillIds(user, sessionId);
+      if (skillIds) sessionSkillIds = skillIds;
+    }
+    res.json(buildSkillGraph(user, { sessionSkillIds }));
   } catch (error) {
     res.status(500).json({ error: (error as Error).message || '构建技能图谱失败' });
   }

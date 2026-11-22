@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
-import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree } from 'lucide-react'
+import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree, BrainCircuit } from 'lucide-react'
 import { useStore, api, HIDDEN_FOLDER_NAME } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
 import { stopSessionWithFollowup, postMessageWithResearchGuard } from '../services/session-stop'
@@ -2084,6 +2084,30 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [continueModalOpen, setContinueModalOpen] = useState(false)
   const [cooperablePcOpen, setCooperablePcOpen] = useState(false)
   const [skillMemoryModal, setSkillMemoryModal] = useState<null | 'skill' | 'memory' | 'git'>(null)
+  // 入口计数: 与面板「已启用 N/M」同源 (selection snapshot), 让用户不打开弹窗就能看到规模.
+  const [contextCounts, setContextCounts] = useState<null | {
+    skills: [number, number]
+    memories: [number, number]
+  }>(null)
+  useEffect(() => {
+    const sid = currentSession?.session_id || sessionId
+    if (!sid) { setContextCounts(null); return }
+    let cancelled = false
+    api(`/api/sessions/${sid}/selection-snapshot`)
+      .then((res: any) => {
+        if (cancelled) return
+        const snap = res?.snapshot
+        if (!snap) { setContextCounts(null); return }
+        const skillTotal = Number(snap?.totals?.skills) || (Array.isArray(snap?.all_skills) ? snap.all_skills.length : 0)
+        const memoryTotal = Number(snap?.totals?.memories) || (Array.isArray(snap?.all_memories) ? snap.all_memories.length : 0)
+        setContextCounts({
+          skills: [Array.isArray(snap?.skills) ? snap.skills.length : 0, skillTotal],
+          memories: [Array.isArray(snap?.memories) ? snap.memories.length : 0, memoryTotal],
+        })
+      })
+      .catch(() => { if (!cancelled) setContextCounts(null) })
+    return () => { cancelled = true }
+  }, [currentSession?.session_id, sessionId])
   // 会话内 Web 终端弹窗 (issue session / research agent 共用 ChatArea, 一处入口覆盖两类会话).
   const [terminalChoiceOpen, setTerminalChoiceOpen] = useState(false)
   const [terminalOpen, setTerminalOpen] = useState(false)
@@ -4026,6 +4050,20 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
 
   const isAdminUser = useStore(s => s.user?.role === 'admin')
 
+  // 技能图谱入口 (会话工具菜单 / 输入区按钮组 共用同一个打开逻辑):
+  // 打开图谱 + 拉取会话注入技能作为聚焦锚点 (设计案 §4.4)。
+  const openSkillGraph = useCallback(() => {
+    setSkillGraphOpen(true)
+    if (sessionId && skillGraphFocusIds === undefined) {
+      api(`/api/sessions/${sessionId}/selection-snapshot`)
+        .then((res: any) => {
+          const ids = (res?.snapshot?.skills || []).map((sk: any) => String(sk.id))
+          setSkillGraphFocusIds(ids.length > 0 ? ids : [])
+        })
+        .catch(() => setSkillGraphFocusIds([]))
+    }
+  }, [sessionId, skillGraphFocusIds])
+
   const renderAdvancedSessionActions = (variant: 'default' | 'compact' | 'menu') => (
     // 计数槽: Chat 不订阅快照, 条目计数由小组件自取 (只在计数变化时重渲染这一小块).
     <JsonlCountSlot store={historyStore}>
@@ -4063,6 +4101,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           onOpenSkill={() => setSkillMemoryModal('skill')}
           onOpenMemory={() => setSkillMemoryModal('memory')}
           onOpenGit={() => setSkillMemoryModal('git')}
+          onOpenSkillGraph={openSkillGraph}
         />
       )}
     </JsonlCountSlot>
@@ -4080,7 +4119,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     }),
     [isAdminUser, layout],
   )
-  const renderSessionToolGroup = (opts: { variant: 'default' | 'compact' | 'menu'; className: string; initialPanel: null | 'memory'; persistActivePanel?: boolean }) => (
+  const renderSessionToolGroup = (opts: { variant: 'default' | 'compact' | 'menu'; className: string; initialPanel: null | 'skill' | 'memory' | 'git'; persistActivePanel?: boolean }) => (
     <UnifiedButtonGroup
       className={opts.className}
       aria-label="会话统一按钮组"
@@ -4181,6 +4220,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           <SkillGraphPanel
             onClose={() => setSkillGraphOpen(false)}
             focusSkillIds={skillGraphFocusIds}
+            sessionId={sessionId}
           />
         </Suspense>
       )}
@@ -4191,7 +4231,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           onClose={() => closeMobileSheet(() => setKnowledgeEditorOpen(false))}
         />
       )}
-      {layout === 'easy' && skillMemoryModal && (
+      {skillMemoryModal && (
         <SessionSkillMemoryModal
           sessionId={currentSession?.session_id || sessionId}
           projectId={currentProjectId || undefined}
@@ -4298,6 +4338,23 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           </div>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* 窄屏/窄中栏: 侧栏被 CSS 隐藏, 这里补一个入口用弹窗管理 Skill/Memory
+              (critique P1: 常规模式移动端此前完全没有入口). */}
+          {(isMobile || chatBodyNarrow) && (
+            <HeaderActionButton
+              tone="neutral"
+              iconOnly
+              title={contextCounts
+                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
+                : '记忆和技能'}
+              aria-label={contextCounts
+                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
+                : '记忆和技能'}
+              disabled={!sessionId}
+              onClick={() => setSkillMemoryModal('skill')}
+              icon={<BrainCircuit className="h-3.5 w-3.5" strokeWidth={1.9} />}
+            />
+          )}
           {/* Stop: 终止当前 turn — 独立于发送按钮, 保持常驻可见.
               去描边只留红底, 上下 padding 补回 1px 边框的占位以保持与相邻按钮等高.
               Borderless red fill only; the extra vertical padding replaces the 1px border so the pill keeps its height. */}
@@ -4572,6 +4629,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   }}
                   onInjectSkill={() => setSkillMemoryModal('skill')}
                   onInjectMemory={() => setSkillMemoryModal('memory')}
+                  skillMemoryCounts={contextCounts}
                   onInjectGit={() => setSkillMemoryModal('git')}
                   onOpenFileChanges={() => setFileChangesOpen(true)}
                   onOpenBashCommands={() => setBashCommandsOpen(true)}
@@ -4579,18 +4637,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   onOpenTerminal={() => setTerminalChoiceOpen(true)}
                   onOpenCooperablePc={() => setCooperablePcOpen(true)}
                   onOpenKnowledge={() => setKnowledgeEditorOpen(true)}
-                  onOpenSkillGraph={() => {
-                    setSkillGraphOpen(true)
-                    // 聚焦锚点 = 当前会话创建时注入的技能 (设计案 §4.4)
-                    if (sessionId && skillGraphFocusIds === undefined) {
-                      api(`/api/sessions/${sessionId}/selection-snapshot`)
-                        .then((res: any) => {
-                          const ids = (res?.snapshot?.skills || []).map((sk: any) => String(sk.id))
-                          setSkillGraphFocusIds(ids.length > 0 ? ids : [])
-                        })
-                        .catch(() => setSkillGraphFocusIds([]))
-                    }
-                  }}
+                  onOpenSkillGraph={openSkillGraph}
                   onToggleJsonlMeta={() => setShowJsonlMeta(value => !value)}
                   showJsonlMeta={showJsonlMeta}
                   onSendProjectKnowledge={sendProjectKnowledgePrompt}
@@ -4936,7 +4983,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           ) : renderSessionToolGroup({
             variant: 'default',
             className: 'mobius-chat-input-side flex min-h-0 flex-1 flex-col overflow-y-auto p-3 pt-0',
-            initialPanel: 'memory',
+            initialPanel: 'skill',
             persistActivePanel: true,
           }))}
         </div>

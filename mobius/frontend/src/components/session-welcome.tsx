@@ -815,6 +815,9 @@ export function SessionSkillMemoryEditor({
   const [skills, setSkills] = useState<EditorItem[]>([])
   const [totals, setTotals] = useState({ skills: 0, memories: 0 })
   const [error, setError] = useState('')
+  // 注入成功提示与操作错误分开存放: 成功不再复用加载错误态 (否则整列表被红字替换).
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
   const [loading, setLoading] = useState(true)
   // 按钮三态: idle / sending / done. key = `${kind}:${itemId}`
   const [emphasizeState, setEmphasizeState] = useState<Record<string, 'idle' | 'sending' | 'done'>>({})
@@ -983,9 +986,10 @@ export function SessionSkillMemoryEditor({
     return () => { cancelled = true }
   }, [sessionId, reloadKey, resourcesActive])
 
-  const handleEmphasize = useCallback(async (kind: 'skill' | 'memory', itemId: string) => {
+  const handleEmphasize = useCallback(async (kind: 'skill' | 'memory', itemId: string, itemName?: string) => {
     if (!sessionId) return
     const key = `${kind}:${itemId}`
+    setActionError('')
     setEmphasizeState((prev) => ({ ...prev, [key]: 'sending' }))
     try {
       await api(`/api/sessions/${sessionId}/emphasize`, {
@@ -994,12 +998,14 @@ export function SessionSkillMemoryEditor({
         body: JSON.stringify({ kind, id: itemId }),
       })
       // 注入成功即本地视为「已启用」: enabled 来自创建时的静态快照, 不随注入变化,
-      // 不改的话追加多少次按钮都停留在「追加」, 用户无法分辨是否已注入过.
+      // 不改的话按钮无法反映是否已注入过.
       if (kind === 'skill') {
         setSkills(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
       } else {
         setMemories(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
       }
+      setNotice(`已注入${itemName ? `「${itemName}」` : ` 1 个${kind === 'skill' ? '技能' : '记忆'}`}`)
+      setTimeout(() => setNotice(''), 2600)
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       setTimeout(() => {
         setEmphasizeState((prev) => {
@@ -1015,8 +1021,9 @@ export function SessionSkillMemoryEditor({
         delete next[key]
         return next
       })
-      // 简单的错误提示: 不阻断其他按钮, 用 alert 兜底
-      window.alert?.(e?.message || '发送失败')
+      // 非阻塞错误提示: 错误显示在列表上方, 不打断操作, 也不清空列表.
+      setActionError(e?.message || '注入失败，请重试')
+      setTimeout(() => setActionError(''), 5000)
     }
   }, [sessionId])
 
@@ -1025,6 +1032,7 @@ export function SessionSkillMemoryEditor({
   const handleEmphasizeSuite = useCallback(async (suiteKey: string, memberIds: string[]) => {
     if (!sessionId || memberIds.length === 0) return
     const key = `suite:${suiteKey}`
+    setActionError('')
     setEmphasizeState((prev) => ({ ...prev, [key]: 'sending' }))
     try {
       const result: any = await api(`/api/sessions/${sessionId}/emphasize-batch`, {
@@ -1032,8 +1040,8 @@ export function SessionSkillMemoryEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: 'skill', ids: memberIds }),
       })
-      // 同单条: 注入成功后本地标记已启用, 套件按钮从「追加」翻成「强调」.
-      // 只认后端实际注入成功的 id (不可用成员会被跳过, 不能一起翻成强调).
+      // 同单条: 注入成功后本地标记已启用.
+      // 只认后端实际注入成功的 id (不可用成员会被跳过, 不能一起翻成已注入).
       const injectedIds = Array.isArray(result?.injected_ids) && result.injected_ids.length > 0
         ? result.injected_ids.map(String)
         : memberIds
@@ -1042,8 +1050,9 @@ export function SessionSkillMemoryEditor({
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0
         ? ` (跳过 ${result.skipped.length} 个不可用成员)` : ''
-      setError(`已注入套件 ${result?.count ?? memberIds.length} 个技能${skipped}`)
-      setTimeout(() => setError(''), 2500)
+      // 成功走独立的绿色提示 —— 绝不能写进加载错误态, 否则列表会被红字整体替换.
+      setNotice(`已注入套件 ${result?.count ?? memberIds.length} 个技能${skipped}`)
+      setTimeout(() => setNotice(''), 3000)
       setTimeout(() => {
         setEmphasizeState((prev) => {
           if (prev[key] !== 'done') return prev
@@ -1058,7 +1067,8 @@ export function SessionSkillMemoryEditor({
         delete next[key]
         return next
       })
-      window.alert?.(e?.message || '发送失败')
+      setActionError(e?.message || '注入套件失败，请重试')
+      setTimeout(() => setActionError(''), 5000)
     }
   }, [sessionId])
 
@@ -1103,7 +1113,8 @@ export function SessionSkillMemoryEditor({
     const scopeStyle = SCOPE_STYLE[it.scope] || SCOPE_STYLE.user
     const stateKey = `${kind}:${it.id}`
     const btnState = emphasizeState[stateKey] || 'idle'
-    const btnLabel = btnState === 'sending' ? '发送中...' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
+    // 状态与动作分离: 「已注入/未注入」用独立 chip 表达, 按钮承担动作 —— 强调 / 追加.
+    const btnLabel = btnState === 'sending' ? '发送中…' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
     const btnDisabled = !sessionId || btnState === 'sending' || btnState === 'done'
     const marketBadge = kind === 'skill' ? skillMarketBadge(it.market) : null
     const folder = kind === 'skill' && nested ? suiteMemberFolder(it.market) : ''
@@ -1134,6 +1145,17 @@ export function SessionSkillMemoryEditor({
               {showBadge && !marketBadge && it.scope !== 'builtin' && (
                 <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
               )}
+              {sessionId && (
+                <span
+                  className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]"
+                  style={enabled
+                    ? { color: '#22c55e', background: 'rgba(34,197,94,0.12)' }
+                    : { color: 'var(--text-muted)', background: 'var(--bg-card-hover)' }}
+                  title={enabled ? '当前会话已注入该条目' : '当前会话尚未注入该条目'}
+                >
+                  {enabled ? '已注入' : '未注入'}
+                </span>
+              )}
             </div>
             {it.description && (
               <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{it.description}</div>
@@ -1153,7 +1175,10 @@ export function SessionSkillMemoryEditor({
         <button
           type="button"
           disabled={btnDisabled}
-          onClick={() => handleEmphasize(kind, it.id)}
+          onClick={() => handleEmphasize(kind, it.id, it.name)}
+          title={enabled
+            ? '已在当前会话上下文中；强调会再次提示该技能'
+            : '追加到当前会话上下文'}
           className="h-6 flex-shrink-0 rounded-md border px-2 text-[length:var(--fs-xs)] transition-colors disabled:opacity-50 disabled:cursor-wait"
           style={{
             color: btnState === 'done' ? '#22c55e' : 'var(--text-primary)',
@@ -1202,7 +1227,7 @@ export function SessionSkillMemoryEditor({
                     const suiteKey = `suite:${group.suite.slug}`
                     const sState = emphasizeState[suiteKey] || 'idle'
                     const allEnabled = group.skills.every(it => it.enabled !== false)
-                    const sLabel = sState === 'sending' ? '发送中...' : sState === 'done' ? '✓' : (allEnabled ? '强调' : '追加')
+                    const sLabel = sState === 'sending' ? '发送中…' : sState === 'done' ? '✓' : (allEnabled ? '强调' : '追加')
                     return (
                       <button
                         type="button"
@@ -1314,10 +1339,50 @@ export function SessionSkillMemoryEditor({
           </div>
           {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
             <p className="text-[length:var(--fs-xs)] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              当前会话已启用 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
-              其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加 / 强调」加入。
+              当前会话已注入 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
+              其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加」加入。
             </p>
           )}
+          </>
+        )}
+        {/* 常规布局内联侧栏 (critique P1): 补齐与弹窗一致的计数/图谱/市场/说明,
+            不再是一个只有图标 tab 的阉割版. */}
+        {!modalStyle && resourceKind && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1" data-testid="session-context-summary">
+              <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                Skill <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledSkills}/{skillTotal}</span>
+              </span>
+              <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                Memory <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledMemories}/{memoryTotal}</span>
+              </span>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setContextGraphOpen(true)}
+                  className="h-6 rounded-md border px-1.5 text-[length:var(--fs-2xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                  style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                  title="查看技能关系图谱: 目录归属 / 套件成员 / 市场来源"
+                >
+                  技能图谱
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContextMarketOpen(true)}
+                  className="h-6 rounded-md border px-1.5 text-[length:var(--fs-2xs)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                  style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                  title="打开技能市场, 导入或更新技能"
+                >
+                  市场
+                </button>
+              </div>
+            </div>
+            {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
+              <p className="px-1 text-[length:var(--fs-xs)] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                当前会话已注入 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
+                其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加」加入。
+              </p>
+            )}
           </>
         )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
@@ -1341,6 +1406,7 @@ export function SessionSkillMemoryEditor({
               activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
               idleClass="border-transparent"
               onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
+              badge={<span className="tabular-nums">{enabledSkills}/{skillTotal}</span>}
             />
           )}
           {!modalStyle && (
@@ -1353,6 +1419,7 @@ export function SessionSkillMemoryEditor({
               idleClass="border-transparent"
               onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
               dataTour="session-memory-toggle"
+              badge={<span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>}
             />
           )}
           <ResourceTabButton
@@ -1410,7 +1477,7 @@ export function SessionSkillMemoryEditor({
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
-            {modalStyle && resourceKind && (
+            {resourceKind && (
               <div className="mb-2 flex items-center gap-2">
               <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
                 <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -1429,6 +1496,20 @@ export function SessionSkillMemoryEditor({
               <button type="button" onClick={() => { void reload() }} disabled={loading} className="h-9 flex-shrink-0 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
                 刷新
               </button>
+              </div>
+            )}
+            {/* 操作反馈: 成功=绿色 status, 失败=红色 alert. 两者都不替换列表. */}
+            {resourceKind && (actionError || notice) && (
+              <div
+                role={actionError ? 'alert' : 'status'}
+                aria-live={actionError ? 'assertive' : 'polite'}
+                className="mb-2 rounded-lg border px-2.5 py-1.5 text-[length:var(--fs-xs)]"
+                style={actionError
+                  ? { borderColor: 'rgba(239,68,68,.35)', background: 'rgba(239,68,68,.08)', color: '#fca5a5' }
+                  : { borderColor: 'rgba(34,197,94,.3)', background: 'rgba(34,197,94,.08)', color: '#86efac' }}
+                data-testid="session-inject-feedback"
+              >
+                {actionError || notice}
               </div>
             )}
             {/* "快速添加"入口作为列表的第一项, 与列表项同处一个滚动容器、共用 space-y-1 间距,
@@ -1594,6 +1675,7 @@ export function SessionSkillMemoryEditor({
           <SkillGraphPanel
             onClose={() => setContextGraphOpen(false)}
             focusSkillIds={skills.map(item => item.id).filter(id => id && !id.startsWith('issue-knowledge'))}
+            sessionId={sessionId}
           />
         </Suspense>
       )}
@@ -1620,10 +1702,58 @@ export function SessionSkillMemoryModal({
   const isGit = initialPanel === 'git'
   const title = isGit ? '项目 Git' : '记忆和技能'
   const subtitle = isGit ? '查看当前项目的 Git 仓库状态' : '管理当前会话使用的 Skill 与 Memory 上下文'
-  const close = () => closeMobileSheet(onClose)
+  // 传自己的遮罩根节点: closeMobileSheet 默认取全局首个 .mobius-sheet-panel,
+  // 同页有别的弹层时退出动画会挂错元素 → 自己这层不淡出, 遮罩残留挡住页面.
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const close = () => closeMobileSheet(onClose, overlayRef.current)
+
+  // 模态无障碍: Esc 关闭、Tab 焦点困在面板内、打开时聚焦搜索、关闭后归还触发器焦点.
+  // (与欢迎页 SkillMemoryPicker 同一套行为, 两处弹窗不再一个能 Esc 一个不能.)
+  useEffect(() => {
+    const panel = panelRef.current
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ) || []).filter(el => el.offsetParent !== null)
+    const focusTimer = window.setTimeout(() => {
+      const input = panel?.querySelector<HTMLInputElement>('input')
+      ;(input || focusables()[0])?.focus()
+    }, 0)
+    // 技能市场/图谱等子弹层会再叠一层 .mobius-sheet-overlay:
+    // 只有最上层的弹窗响应 Esc/Tab, 避免一次按键把两层一起关掉.
+    const isTopmost = () => {
+      const overlays = Array.from(document.querySelectorAll<HTMLElement>('.mobius-sheet-overlay'))
+      return overlays.length > 0 && overlays[overlays.length - 1] === overlayRef.current
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmost()) return
+      if (event.key === 'Escape') { event.preventDefault(); close(); return }
+      if (event.key !== 'Tab') return
+      const list = focusables()
+      if (list.length === 0) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      const active = document.activeElement as HTMLElement | null
+      if (event.shiftKey) {
+        if (active === first || !panel?.contains(active)) { event.preventDefault(); last.focus() }
+      } else if (active === last || !panel?.contains(active)) {
+        event.preventDefault(); first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(focusTimer)
+      document.removeEventListener('keydown', onKeyDown)
+      if (previouslyFocused && previouslyFocused.isConnected && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
-    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -1631,6 +1761,7 @@ export function SessionSkillMemoryModal({
         onClick={close}
       />
       <div
+        ref={panelRef}
         className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(720px,calc(100vh-32px))] w-[min(720px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
         onClick={event => event.stopPropagation()}
@@ -1665,7 +1796,11 @@ export function SessionSkillMemoryModal({
             modalStyle={!isGit}
           />
         </div>
-        <footer className="flex items-center justify-end border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+        <footer className="flex items-center justify-between gap-3 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          {/* 执行页的注入是即时生效的, 与欢迎页的暂存选择语义不同 —— 明确写出来. */}
+          <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+            {isGit ? '' : '注入即时生效，无需保存'}
+          </span>
           <button type="button" onClick={close} className="h-8 rounded-lg px-4 text-[length:var(--fs-sm)] font-medium btn-primary">
             完成
           </button>

@@ -11,7 +11,7 @@
 //
 // 新建项目统一走 NewProjectModal (见 new-project-modal.tsx, 含压缩包导入).
 // =====================================================================
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore, api } from '../store'
 import { useIsMobile } from './resizable-panel'
@@ -522,8 +522,8 @@ export function SkillMemoryPicker({
   disabled, dark,
   singleTrigger = false,
   iconOnlyTrigger = false,
-  emptySkillText = '该任务未启用 Skill',
-  emptyMemoryText = '无可用 Memory',
+  emptySkillText = '暂无 Skill',
+  emptyMemoryText = '暂无 Memory',
   onOpenMarket,
   compact = false,
 }: {
@@ -595,7 +595,67 @@ export function SkillMemoryPicker({
     onBulkToggle?.(isSkill ? 'skill' : 'memory', ids, !enable)
   }
 
-  const close = () => { setPanel(null); setQ('') }
+  const close = useCallback(() => { setPanel(null); setQ('') }, [])
+  const pickerTitleId = useId()
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  // 打开弹窗的入口按钮: 关闭时把焦点还给它 (搜索框 autoFocus 会抢走焦点,
+  // 不能用 effect 里当时的 activeElement 当「之前焦点」).
+  const openerRef = useRef<HTMLElement | null>(null)
+  const openPanel = useCallback((next: 'skill' | 'memory') => {
+    openerRef.current = document.activeElement as HTMLElement | null
+    setPanel(next)
+  }, [])
+  const graphOpenRef = useRef(graphOpen)
+  graphOpenRef.current = graphOpen
+  // 只在「打开/关闭」时跑焦点管理; Tab 切换 (skill⇄memory) 不重跑,
+  // 否则 previouslyFocused 会被记成面板里的 Tab 按钮, 关闭时无处归还.
+  const isPickerOpen = panel !== null
+
+  // 模态无障碍 (critique P1): 聚焦搜索框、Tab 焦点困在面板内、Esc 关闭、
+  // 关闭后把焦点还给打开它的入口按钮。图谱浮层打开时暂停本面板的 Esc/陷阱,
+  // 避免一次 Esc 同时关掉两层。
+  useEffect(() => {
+    if (!isPickerOpen) return
+    const root = panelRef.current
+    const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ) || []).filter(el => el.offsetParent !== null)
+
+    const focusTimer = window.setTimeout(() => {
+      if (graphOpenRef.current) return
+      root?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')?.focus()
+    }, 0)
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (graphOpenRef.current) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        close()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const list = focusables()
+      if (list.length === 0) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      const active = document.activeElement as HTMLElement | null
+      if (event.shiftKey) {
+        if (active === first || !root?.contains(active)) { event.preventDefault(); last.focus() }
+      } else if (active === last || !root?.contains(active)) {
+        event.preventDefault(); first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(focusTimer)
+      document.removeEventListener('keydown', onKeyDown)
+      const opener = openerRef.current
+      if (opener && opener.isConnected && typeof opener.focus === 'function') {
+        opener.focus()
+      }
+    }
+  }, [isPickerOpen, close])
 
   const btnCls = compact
     ? "h-7 min-w-0 rounded-lg border px-1.5 text-[length:var(--fs-2xs)] flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed sm:px-2 sm:text-[length:var(--fs-sm)]"
@@ -656,7 +716,7 @@ export function SkillMemoryPicker({
     <>
       <div className={singleTrigger ? '' : 'grid grid-cols-2 gap-1 sm:gap-2'}>
         {singleTrigger ? (
-          <button type="button" onClick={() => setPanel('skill')} disabled={disabled}
+          <button type="button" onClick={() => openPanel('skill')} disabled={disabled}
             title="选择注入本次会话的 Skill 与 Memory"
             aria-label={`记忆和技能：${enabledTotal}/${availableTotal} 已启用`}
             data-has-value={hasValidValue ? 'true' : 'false'}
@@ -679,10 +739,16 @@ export function SkillMemoryPicker({
               <BrainCircuit className="h-[16px] w-[16px] flex-shrink-0" strokeWidth={2} />
               {!iconOnlyTrigger && '记忆和技能'}
             </span>
+            {/* 与执行页一致: 入口直接显示启用数, 不用先点开才知道当前有多少项会注入. */}
+            {!iconOnlyTrigger && (
+              <span className="shrink-0 tabular-nums text-[length:var(--fs-2xs)]" style={{ color: hasValidValue ? '#60a5fa' : 'var(--text-muted)' }}>
+                {enabledTotal}/{availableTotal}
+              </span>
+            )}
           </button>
         ) : (
           <>
-            <button type="button" onClick={() => setPanel('skill')} disabled={disabled} className={btnCls}
+            <button type="button" onClick={() => openPanel('skill')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
               <span className="flex items-center gap-1 whitespace-nowrap">
                 <span className="hidden sm:inline" style={{ color: '#60a5fa' }}><Lock className="w-3 h-3" /></span>
@@ -690,7 +756,7 @@ export function SkillMemoryPicker({
               </span>
               <span className="hidden text-[length:var(--fs-sm)] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>{enabledSkillCount}/{skills.length}</span>
             </button>
-            <button type="button" onClick={() => setPanel('memory')} disabled={disabled} className={btnCls}
+            <button type="button" onClick={() => openPanel('memory')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
               <span className="flex items-center gap-1 whitespace-nowrap">
                 <span className="hidden sm:inline" style={{ color: '#a855f7' }}><Eye className="w-3 h-3" /></span>
@@ -706,29 +772,32 @@ export function SkillMemoryPicker({
           那种祖先会成为 fixed 定位的包含块并把浮层裁掉. */}
       {graphOpen && createPortal(
         <Suspense fallback={null}>
-          <SkillGraphPanel onClose={() => setGraphOpen(false)} />
+          {/* 新建会话流程: 把「本次将启用的技能」传给图谱, 「本次会话」模式就有意义了 */}
+          <SkillGraphPanel
+            onClose={() => setGraphOpen(false)}
+            focusSkillIds={skills
+              .filter(it => skillLockedOf?.(it.id) || (!skillMutexOf?.(it.id) && !excludedSkills.has(it.id)))
+              .map(it => it.id)
+              .filter(Boolean)}
+          />
         </Suspense>,
         document.body,
       )}
       {panel && createPortal(
         <div data-testid="skill-memory-overlay" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={close}>
-          <div data-testid="skill-memory-panel" className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
+          <div
+            ref={panelRef}
+            data-testid="skill-memory-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={pickerTitleId}
+            className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
             onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
             <div className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <div className="flex items-start justify-between gap-2 px-4 pt-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
-                    <button
-                      type="button"
-                      onClick={() => setGraphOpen(true)}
-                      className="h-6 rounded-lg border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
-                      style={{ borderColor: 'rgba(168,85,247,.3)' }}
-                      data-testid="skill-memory-graph-entry"
-                      title="查看技能之间的关系: 目录归属 / 套件成员 / 市场来源"
-                    >
-                      技能图谱
-                    </button>
+                    <h3 id={pickerTitleId} className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
                   </div>
                   <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>选择本次会话启用的 Skill 与 Memory</p>
                 </div>
@@ -760,7 +829,18 @@ export function SkillMemoryPicker({
                   </div>
                 )}
                 <div className="ml-auto flex flex-shrink-0 items-center gap-1">
-                  {panel === 'skill' && onOpenMarket && (
+                  {/* 技能图谱放在技能市场左侧, 与执行页 Skill/Memory 面板的头部顺序一致 */}
+                  <button
+                    type="button"
+                    onClick={() => setGraphOpen(true)}
+                    className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                    style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                    data-testid="skill-memory-graph-entry"
+                    title="查看技能之间的关系: 目录归属 / 套件成员 / 市场来源"
+                  >
+                    技能图谱
+                  </button>
+                  {onOpenMarket && (
                     <button type="button" onClick={() => { close(); onOpenMarket() }}
                       className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
                       style={{ borderColor: 'rgba(16,185,129,.3)' }}
@@ -772,17 +852,18 @@ export function SkillMemoryPicker({
               </div>
             </div>
             <div className="px-3 pt-3 flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 h-8" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 h-8 focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-[var(--accent-primary)]" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                 <Search className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索名称或描述…" autoFocus
+                  aria-label={panel === 'skill' ? '搜索 Skill 名称或描述' : '搜索 Memory 名称或描述'}
                   className="flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none" style={{ color: dark ? '#f1f5f9' : '#1e293b' }} />
               </div>
               {onBulkToggle && (items.length > 0) && (
                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <button type="button" onClick={() => bulkSet(true)} data-bulk-select="all"
+                  <button type="button" onClick={() => bulkSet(true)} data-bulk-select="all" aria-label="全选当前列表中的项"
                     className="h-8 rounded-lg border px-2.5 text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-card-hover)]"
                     style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>全选</button>
-                  <button type="button" onClick={() => bulkSet(false)} data-bulk-select="none"
+                  <button type="button" onClick={() => bulkSet(false)} data-bulk-select="none" aria-label="取消全选当前列表中的项"
                     className="h-8 rounded-lg border px-2.5 text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-card-hover)]"
                     style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>全不选</button>
                 </div>
@@ -849,8 +930,13 @@ export function SkillMemoryPicker({
                 </div>
               ))}
             </div>
-            <div className="px-4 py-2.5 border-t flex justify-end" style={{ borderColor: 'var(--border-color)' }}>
-              <button type="button" onClick={close} className="h-8 px-4 rounded-lg text-[length:var(--fs-md)] btn-primary">完成</button>
+            {/* 欢迎页是「暂存选择、创建会话时生效」, 与执行页的「注入即时生效」不同 ——
+                在底部把语义讲出来, 而不是让同一个「完成」在两处含义不同. */}
+            <div className="px-4 py-2.5 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
+              <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                将启用 {enabledTotal} 项 · 创建会话时生效
+              </span>
+              <button type="button" onClick={close} title="保存选择, 创建会话时生效" className="h-8 px-4 rounded-lg text-[length:var(--fs-md)] btn-primary">完成选择</button>
             </div>
           </div>
         </div>,

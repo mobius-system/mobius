@@ -121,6 +121,8 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   onInjectSkill?: () => void
   /** 工具菜单: 注入 Memory 回调 */
   onInjectMemory?: () => void
+  /** 记忆和技能入口的计数 (enabled/total), 与弹窗面板同源 */
+  skillMemoryCounts?: { skills: [number, number]; memories: [number, number] } | null
   /** 工具菜单: 注入 Git 回调 */
   onInjectGit?: () => void
   /** 工具菜单: 文件改动回调 */
@@ -167,6 +169,11 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
   // 排队反馈: 运行中发送后按钮短暂显示「已排队」(1.6s), 让用户立刻知道这条已入队
   const [queuedFlash, setQueuedFlash] = useState(false)
   const follow = props.mode === 'follow_session_mode' ? props : null
+  // 入口计数文案: 与打开后的面板计数同源; 无数据时退回不带数字的说明.
+  const smCounts = follow?.skillMemoryCounts
+  const skillMemoryEntryLabel = smCounts
+    ? `记忆和技能（Skill ${smCounts.skills[0]}/${smCounts.skills[1]}，Memory ${smCounts.memories[0]}/${smCounts.memories[1]}）`
+    : '记忆和技能（打开会话 Skill / Memory）'
   const inputFocused = follow ? follow.inputFocused : standaloneFocused
   const isMobile = useIsMobile()
 
@@ -468,13 +475,18 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               onClick={follow.onInjectSkill || follow.onInjectMemory}
               disabled={!follow.sessionId}
               data-testid="easy-session-skill-memory-entry"
-              title="记忆和技能（打开会话 Skill / Memory）"
-              aria-label="记忆和技能"
+              title={skillMemoryEntryLabel}
+              aria-label={skillMemoryEntryLabel}
               className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40 sm:px-2"
               style={{ color: 'var(--text-secondary)' }}
             >
               <BrainCircuit className="h-4 w-4" strokeWidth={1.9} />
               <span className="hidden sm:inline">记忆和技能</span>
+              {smCounts && (
+                <span className="hidden tabular-nums text-[length:var(--fs-2xs)] sm:inline" style={{ color: 'var(--text-muted)' }}>
+                  {smCounts.skills[0]}/{smCounts.skills[1]}
+                </span>
+              )}
             </button>
           )}
         </div>

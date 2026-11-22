@@ -31,6 +31,8 @@ type AdvancedSessionActionsProps = {
   onOpenSkill: () => void
   onOpenMemory: () => void
   onOpenGit: () => void
+  /** 打开技能关系图谱 (与欢迎页 / Skill 面板顶部的入口位置对齐) */
+  onOpenSkillGraph?: () => void
 }
 
 /**
@@ -64,6 +66,7 @@ export function AdvancedSessionActions({
   onOpenSkill,
   onOpenMemory,
   onOpenGit,
+  onOpenSkillGraph,
 }: AdvancedSessionActionsProps) {
   const compact = variant === 'compact'
   const menu = variant === 'menu'
@@ -207,6 +210,23 @@ export function AdvancedSessionActions({
         className={controlClassName}
         icon={<Cpu className="h-4 w-4" strokeWidth={1.9} />}
       />
+      {/* 技能图谱: 与欢迎页「记忆与技能」页签行右侧的入口对齐.
+          放在 condensed 之外 —— 标准布局 (variant='default') 此前没有直接入口,
+          必须先进 Skill 弹窗再点右上角, 跟欢迎页的操作路径不一致. */}
+      {onOpenSkillGraph ? (
+        <UnifiedButton
+          kind="modal"
+          buttonId="skill-graph"
+          onClick={onOpenSkillGraph}
+          disabled={!hasSession}
+          label="技能图谱"
+          tooltip="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
+          accent="violet"
+          displayLabel={displayLabel}
+          className={controlClassName}
+          icon={<Network className="h-4 w-4" strokeWidth={1.9} />}
+        />
+      ) : null}
       {condensed && (
         <>
           <UnifiedButton kind="modal" buttonId="skill" onClick={onOpenSkill} disabled={!hasSession} label="Skill" tooltip="查看当前会话 Skill" accent="blue" displayLabel={displayLabel} icon={<Puzzle className="h-4 w-4" strokeWidth={1.9} />} />

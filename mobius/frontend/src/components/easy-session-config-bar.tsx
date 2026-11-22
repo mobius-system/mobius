@@ -363,7 +363,8 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
         onToggleSkill={id => toggleExcluded('skill', id)}
         onToggleMemory={id => toggleExcluded('memory', id)}
         onBulkToggle={bulkExcluded}
-        emptySkillText={issueId ? '该任务未启用 Skill' : '暂无用户级或内置 Skill'}
+        emptySkillText="暂无 Skill"
+        emptyMemoryText="暂无 Memory"
       />
     </>
   )

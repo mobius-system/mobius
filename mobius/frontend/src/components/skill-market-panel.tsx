@@ -593,7 +593,10 @@ function SkillMarketDetailModal({
     return !!item && String(item.market.version) === String(member.version)
   }
 
-  const close = () => closeMobileSheet(onClose)
+  // 传自己的遮罩根节点: closeMobileSheet 默认取全局首个 .mobius-sheet-panel,
+  // 同页有别的弹层时退出动画会挂错元素 → 自己这层不淡出, 遮罩残留挡住页面.
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const close = () => closeMobileSheet(onClose, overlayRef.current)
   const members = (detail.entries || []).filter(entry => entry.kind === 'skill')
   const unavailableMembers = members.filter(member => member.available === false)
   // 已导入/已安装同版本时, 底部按钮必须反映真实状态, 不能继续显示「导入 / 安装」.
@@ -601,7 +604,7 @@ function SkillMarketDetailModal({
   const installedSuiteSameVersion = !!installedSuite && String(installedSuite.version || '') === String(detail.version)
 
   return createPortal(
-    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能详情" data-testid="skill-market-detail">
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能详情" data-testid="skill-market-detail">
       <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能详情" onClick={close} />
       <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(760px,calc(100vh-32px))] w-[min(660px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -880,9 +883,10 @@ function SuiteUninstallDialog({
   onConfirm: () => void
 }) {
   const label = suite.name || suite.slug
-  const close = () => { if (!busy) closeMobileSheet(onCancel) }
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const close = () => { if (!busy) closeMobileSheet(onCancel, overlayRef.current) }
   return createPortal(
-    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[110] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="卸载套件" data-testid="suite-uninstall-dialog">
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[110] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="卸载套件" data-testid="suite-uninstall-dialog">
       <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭卸载套件" onClick={close} />
       <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(720px,calc(100vh-32px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -942,9 +946,10 @@ function SuiteUninstallDialog({
 
 /** 常规模式/技能管理弹窗里使用的市场模态框. */
 export function SkillMarketModal({ onClose }: { onClose: () => void }) {
-  const close = () => closeMobileSheet(onClose)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const close = () => closeMobileSheet(onClose, overlayRef.current)
   return createPortal(
-    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能市场">
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能市场">
       <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能市场" onClick={close} />
       <div className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(760px,calc(100vh-32px))] w-[min(920px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <header className="flex items-center justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>

@@ -6,10 +6,17 @@
  *   suite(已安装套件) ──member──> skill
  * 三种模式: 结构(默认) / 来源 / 聚焦(选中节点双向 1-2 跳)。
  *
+ * G4 增强 (本轮):
+ *   1. 节点卡片直接显示技能"作用"——description 摘要 + research_role 徽标 + 正文体量,
+ *      不必点开就能判断这个技能干什么用的。
+ *   2. 节点卡片显示"当前会话是否启用该技能"——传 sessionId 时后端按真实注入清单回标
+ *      session_enabled / session_state, 启用=绿色实心点+边框高亮, 未启用=灰色空心点。
+ *   3. 详情抽屉可查看技能正文 (SKILL.md) —— 复用 GET /api/skills/:id 的 body。
+ *
  * 渲染复用 research-graph 的 @xyflow/react + dagre 组合 (设计案 §4.1: 不自绘 Canvas,
  * 几百节点是该组合的舒适区), 样式走主题变量, 移动端走统一底部弹层规范。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ReactFlow,
@@ -21,17 +28,31 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
+  useUpdateNodeInternals,
+  useStore as useFlowStore,
   type Node,
   type Edge,
   type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import dagre from 'dagre'
-import { Box, Boxes, Loader2, RefreshCw, Search, Store, X } from 'lucide-react'
+import {
+  Box,
+  Boxes,
+  CheckCircle2,
+  Circle,
+  FileText,
+  Loader2,
+  RefreshCw,
+  Search,
+  Store,
+  X,
+} from 'lucide-react'
 import { api, useStore } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
+import { useIsMobile } from './resizable-panel'
 
-type GraphMode = 'structure' | 'sources' | 'focused'
+type GraphMode = 'structure' | 'sources' | 'focused' | 'session'
 
 type GNode = {
   id: string
@@ -44,6 +65,18 @@ type GNode = {
   market?: string
   suites?: string[]
   related?: string[]
+  /** SKILL.md frontmatter 的 description —— 技能作用的一句话说明 */
+  description?: string
+  /** SKILL.md frontmatter 的 research_role —— 角色标签 (如 reviewer / writer) */
+  research_role?: string
+  /** SKILL.md 正文字节数 —— 内容体量 */
+  body_size?: number
+  /** SKILL.md 最后修改时间 */
+  updated_at?: string
+  /** 当前会话是否实际注入该技能 */
+  session_enabled?: boolean
+  /** 会话启用态: enabled / disabled / unknown(与该会话无关) */
+  session_state?: 'enabled' | 'disabled' | 'unknown'
 }
 type GEdge = { from: string; to: string; kind: 'contains' | 'member' | 'origin' | 'references' }
 type GraphData = { version: number; nodes: GNode[]; edges: GEdge[] }
@@ -52,6 +85,7 @@ const MODE_LABELS: Array<{ key: GraphMode; label: string; hint: string }> = [
   { key: 'structure', label: '结构', hint: '目录归属: 我的技能/项目/内置 → 技能' },
   { key: 'sources', label: '来源', hint: '技能 → 市场来源 / 所属套件' },
   { key: 'focused', label: '聚焦', hint: '选中技能的双向关联 (1-2 跳)' },
+  { key: 'session', label: '本次会话', hint: '只显示本次会话实际启用的技能及其来源' },
 ]
 
 const EDGE_COLOR: Record<GEdge['kind'], string> = {
@@ -61,10 +95,31 @@ const EDGE_COLOR: Record<GEdge['kind'], string> = {
   references: '#60a5fa',
 }
 
-// ── dagre 布局 (LR: scope → skill → suite/market; 聚焦模式锚点居左) ──
-function layout(nodes: Node[], edges: Edge[]): Node[] {
+/** 会话启用态配色: 绿色=本次会话已注入, 灰色=未注入, 无点=与该会话无关 */
+const SESSION_ENABLED_COLOR = '#22c55e'
+const SESSION_DISABLED_COLOR = 'var(--text-dimmed)'
+
+/** 技能数超过这个值就切紧凑卡片 (省掉角色/体量行), 让整图一屏放得下 */
+const COMPACT_SKILL_THRESHOLD = 24
+
+/** 人类可读的作用说明 (无 description 时给一句兜底, 避免节点只有光秃秃一个名字) */
+function skillSummary(node: GNode): string {
+  if (node.description) return node.description
+  if (node.kind !== 'skill') return ''
+  return '（该技能未填写描述，打开详情查看正文）'
+}
+
+/** 正文体量的可读化 (B / KB) */
+function formatSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+// ── dagre 布局 (聚焦模式用: 锚点居左, 1-2 跳邻居按 rank 展开) ──
+function dagreLayout(nodes: Node[], edges: Edge[]): Node[] {
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 28, ranksep: 90, marginx: 40, marginy: 40 })
+  g.setGraph({ rankdir: 'LR', nodesep: 20, ranksep: 70, marginx: 40, marginy: 40 })
   g.setDefaultEdgeLabel(() => ({}))
   for (const n of nodes) g.setNode(n.id, { width: n.width ?? 200, height: n.height ?? 48 })
   for (const e of edges) g.setEdge(e.source, e.target)
@@ -75,11 +130,225 @@ function layout(nodes: Node[], edges: Edge[]): Node[] {
   })
 }
 
-function nodeSize(kind: GNode['kind']): { width: number; height: number } {
+/**
+ * 分层横向布局 (结构 / 来源 / 本次会话 三种模式用).
+ *
+ * 目标只有一个: **整张图从左到右读**。
+ *
+ * 做法 —— 按关系深度分层 (层号越大越靠右):
+ *   L0 = scope (目录) + suite (套件, 是技能的前置)
+ *   L1 = 技能
+ *   L2 = market (市场来源, 是技能的后继)
+ * 同层节点**不再严格按行列对齐**, 而是在本层里自由排布 (紧凑填充),
+ * 只保证 "层" 越靠右 = 关系越远。所以线条总体一路向右, 不会来回折返。
+ *
+ * 与前两版的区别:
+ *   - ① 竖排网格: 同 scope 的技能被拆到不同列 → 边斜着穿, 乱
+ *   - ② 横向网格: 强制同行同列 → 整齐但死板, 且同一层的技能挤在一行
+ *   - ③ 分层横向 (本版): 层内自由排, 只管"层"从左到右 → 又横又顺
+ */
+function layeredLayout(
+  nodes: Node[],
+  edges: Edge[],
+  viewport: { width: number; height: number },
+): Node[] {
+  const GAP_X = 56      // 层与层之间
+  const GAP_Y = 18      // 同层节点之间 (层内自由排, 间距可以小)
+  const OUTER = 24
+
+  const kindOf = (n: Node) => ((n.data as any)?.gnode?.kind as string) || 'skill'
+  const scopeNodes = nodes.filter(n => kindOf(n) === 'scope')
+  const otherNodes = nodes.filter(n => kindOf(n) !== 'scope')
+  if (otherNodes.length === 0) {
+    return nodes.map(n => ({ ...n, position: { x: 0, y: 0 } }))
+  }
+
+  // ── 分层: 从 scope 出发做 BFS, 深度 = 层号 ──
+  // 注意边的方向:
+  //   scope ──contains──> skill   (向右, 正常)
+  //   skill ──origin────> market  (向右, 正常)
+  //   suite ──member────> skill   (套件在左, 指向右边的技能 —— 也向右!)
+  // 三种边的箭头都是"从左指向右", 所以分层时按"箭头起点更靠左"来定层:
+  // suite 是 skill 的前置节点 → suite 层号 = skill 层号 - 1。
+  const children = new Map<string, string[]>()
+  const hasParent = new Set<string>()
+  // references (技能↔技能引用) 只做跨层连线, 不参与分层:
+  // 引用网会把 BFS 深度拉成几十层 → 每层一列 → 整图几千 px, fitView 缩到 0.2.
+  const structural = (e: Edge) => ((e.data as any)?.kind) !== 'references'
+  for (const e of edges) {
+    if (!structural(e)) continue
+    // React Flow 的边用 source/target (原始图数据是 from/to, 建边时已转换)
+    const from = e.source
+    const to = e.target
+    if (!children.has(from)) children.set(from, [])
+    children.get(from)!.push(to)
+    hasParent.add(to)
+  }
+  // 反向关系 (套件 → 技能): 套件是技能的前置, 层号要比技能小
+  const parentsOf = new Map<string, string[]>()
+  for (const e of edges) {
+    if (!structural(e)) continue
+    if (!parentsOf.has(e.target)) parentsOf.set(e.target, [])
+    parentsOf.get(e.target)!.push(e.source)
+  }
+
+  // 从 scope 出发 BFS 定"技能层", 再把 suite/market 挂到它们该在的层:
+  //   suite (member 指向 skill)  → 层 = skill 层 - 1 (在技能左边, 箭头向右)
+  //   market (origin 来自 skill) → 层 = skill 层 + 1 (在技能右边, 箭头向右)
+  const depth = new Map<string, number>()
+  const roots = [...scopeNodes.map(n => n.id), ...otherNodes.filter(n => !hasParent.has(n.id)).map(n => n.id)]
+  for (const r of roots) depth.set(r, 0)
+  let frontier = roots
+  let guard = 0
+  while (frontier.length && guard++ < 64) {
+    const next: string[] = []
+    for (const id of frontier) {
+      for (const c of children.get(id) || []) {
+        if (depth.has(c)) continue
+        depth.set(c, (depth.get(id) ?? 0) + 1)
+        next.push(c)
+      }
+    }
+    frontier = next
+  }
+  // 兜底: 没被 BFS 到的 (成环等) 放到最后一层
+  const maxDepth = Math.max(0, ...Array.from(depth.values()))
+  for (const n of nodes) if (!depth.has(n.id)) depth.set(n.id, maxDepth + 1)
+
+  // 修正 suite/market 的层号, 让所有箭头都从左指向右
+  for (const n of nodes) {
+    const kind = kindOf(n)
+    if (kind === 'suite') {
+      // suite → member → skill: 取它所有成员技能的层, 放在它们左边一层
+      const members = (children.get(n.id) || [])
+        .map(m => depth.get(m))
+        .filter((d): d is number => typeof d === 'number')
+      if (members.length) depth.set(n.id, Math.min(...members) - 1)
+    } else if (kind === 'market') {
+      // skill → origin → market: 取来源技能的层, 放在它们右边一层
+      const srcs = (parentsOf.get(n.id) || [])
+        .map(m => depth.get(m))
+        .filter((d): d is number => typeof d === 'number')
+      if (srcs.length) depth.set(n.id, Math.max(...srcs) + 1)
+    }
+  }
+
+  // 层内顺序: 保持传入顺序 (scope 组优先), 让同一层的同类挨着
+  const layers = new Map<number, Node[]>()
+  for (const n of nodes) {
+    const d = depth.get(n.id) ?? 0
+    if (!layers.has(d)) layers.set(d, [])
+    layers.get(d)!.push(n)
+  }
+  const layerKeys = Array.from(layers.keys()).sort((a, b) => a - b)
+
+  // ── 每层排布 ──
+  // 层内节点如果全部竖着排, 一层就很高 (16 技能 = 1500px)。所以层内再分列:
+  // 每列最多 perCol 个, 超出就往右并排 → 这一层本身也是"扁的",
+  // 整张图于是既横向舒展、又保持从左到右的层序。
+  // 初值必须是 0, 否则紧凑卡 (58px 高) 永远被 78 兜底盖住 → 每列少放 2 个 → 图更宽.
+  const nodeH = otherNodes.reduce((max, n) => Math.max(max, n.height ?? 0), 0) || 78
+  const nodeW = otherNodes.reduce((max, n) => Math.max(max, n.width ?? 0), 0) || 196
+  const rowStep = nodeH + GAP_Y
+  const maxRows = Math.max(1, Math.floor((viewport.height - OUTER * 2) / rowStep))
+  const layerMetrics = layerKeys.map(key => {
+    const list = layers.get(key)!
+    return {
+      list,
+      count: list.length,
+      layerW: list.reduce((max, n) => Math.max(max, n.width ?? 196), 196),
+    }
+  })
+
+  // 每列最多放几个 —— 搜索「整图缩放比最大」的行数.
+  // 旧算法用 min(按高能放, 按宽能放): 技能一多 (34 个) 就切出十几列,
+  // 整图宽到 5000px, fitView 只剩 0.2, 节点 35×9px 完全不可读.
+  // 正确方向是尽量往竖向装 (行数越多列越少 → 整图越窄), 只要不超视口高即可;
+  // 逐个候选行数估算整图宽高, 取 min(视口宽/图宽, 视口高/图高) 最大的那个.
+  let perCol = 1
+  let bestFit = -1
+  for (let candidate = 1; candidate <= maxRows; candidate++) {
+    let width = 0
+    let height = 0
+    for (const layer of layerMetrics) {
+      const cols = Math.max(1, Math.ceil(layer.count / candidate))
+      width += cols * layer.layerW + (cols - 1) * GAP_X * 0.6
+      height = Math.max(height, Math.min(candidate, layer.count) * rowStep)
+    }
+    width += GAP_X * Math.max(0, layerMetrics.length - 1) + OUTER * 2
+    height += OUTER * 2
+    const fit = Math.min(viewport.width / Math.max(1, width), viewport.height / Math.max(1, height))
+    if (fit > bestFit) { bestFit = fit; perCol = candidate }
+  }
+
+  const out = new Map<string, { x: number; y: number }>()
+  let x = 0
+  for (const key of layerKeys) {
+    const list = layers.get(key)!
+    const layerW = list.reduce((max, n) => Math.max(max, n.width ?? 196), 196)
+    let y = 0
+    let colX = x
+    let colCount = 0
+    for (const n of list) {
+      if (colCount >= perCol) {
+        colX += layerW + GAP_X * 0.6
+        y = 0
+        colCount = 0
+      }
+      out.set(n.id, { x: colX, y })
+      y += (n.height ?? 78) + GAP_Y
+      colCount++
+    }
+    x = colX + layerW + GAP_X
+  }
+
+  // 垂直居中: 各层高度不同, 居中后连线更平直
+  const layerHeights = new Map<number, number>()
+  for (const key of layerKeys) {
+    const list = layers.get(key)!
+    // 层高 = 最高的那一列, 不是整层所有节点高度之和.
+    // (旧算法把 34 个技能的高度全加起来当层高 → 垂直居中偏移上千 px, 整图被撑高.)
+    let maxColHeight = 0
+    for (let i = 0; i < list.length; i += perCol) {
+      const col = list.slice(i, i + perCol)
+      maxColHeight = Math.max(maxColHeight, col.reduce((sum, n) => sum + (n.height ?? 0) + GAP_Y, 0))
+    }
+    layerHeights.set(key, maxColHeight)
+  }
+  const tallest = Math.max(...Array.from(layerHeights.values()))
+  for (const key of layerKeys) {
+    const list = layers.get(key)!
+    const offset = (tallest - (layerHeights.get(key) ?? 0)) / 2
+    for (const n of list) {
+      const p = out.get(n.id)
+      if (p) out.set(n.id, { x: p.x, y: p.y + offset })
+    }
+  }
+
+  return nodes.map(n => ({ ...n, position: out.get(n.id) || { x: 0, y: 0 } }))
+}
+
+/**
+ * 节点尺寸. compact = 紧凑模式 (技能多时启用):
+ * 只留名字 + 作用一行, 去掉角色徽标/体量行, 卡片明显更矮更窄, 一屏能塞更多。
+ */
+/**
+ * 节点尺寸.
+ *
+ * 横向布局下一行能放几个 = (视口宽 - scope 列) / (卡宽 + 间距), 所以卡宽直接决定
+ * 图有多扁。默认 260px 只能放 2-3 个 → 图又变高。故横向模式统一用窄卡
+ * (180px), 一行能放 5-6 个, 整图才是"横向的一条"。
+ *
+ * compact = 紧凑卡片 (技能极多时): 再窄一点, 描述压成一行。
+ */
+function nodeSize(kind: GNode['kind'], compact = false, narrow = false): { width: number; height: number } {
   if (kind === 'scope') return { width: 176, height: 44 }
-  if (kind === 'suite') return { width: 220, height: 72 }
-  if (kind === 'market') return { width: 210, height: 56 }
-  return { width: 224, height: 56 }
+  if (kind === 'suite') return compact ? { width: 168, height: 48 } : narrow ? { width: 190, height: 60 } : { width: 220, height: 72 }
+  if (kind === 'market') return compact ? { width: 160, height: 42 } : narrow ? { width: 180, height: 52 } : { width: 210, height: 56 }
+  // 技能卡片有描述行 (+ 徽标行), 高度按行数走
+  if (compact) return { width: 176, height: 58 }
+  if (narrow) return { width: 196, height: 78 }
+  return { width: 260, height: 96 }
 }
 
 function kindColor(kind: GNode['kind']): string {
@@ -89,43 +358,116 @@ function kindColor(kind: GNode['kind']): string {
   return 'var(--text-primary)'
 }
 
+// ── 会话启用指示灯 ──
+// enabled = 绿实心 (本次会话已注入) / disabled = 灰空心 (未注入) / unknown = 不显示
+function SessionStateDot({ state }: { state?: GNode['session_state'] }) {
+  if (!state || state === 'unknown') return null
+  const enabled = state === 'enabled'
+  return (
+    <span
+      title={enabled ? '当前会话已启用该技能' : '当前会话未启用该技能'}
+      aria-label={enabled ? '当前会话已启用' : '当前会话未启用'}
+      className="flex flex-shrink-0 items-center"
+      style={{ color: enabled ? SESSION_ENABLED_COLOR : SESSION_DISABLED_COLOR }}
+    >
+      {enabled
+        ? <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.2} />
+        : <Circle className="h-3 w-3" strokeWidth={2} />}
+    </span>
+  )
+}
+
 // ── 节点卡片 ──
+// G4: 技能卡片直接展示「作用」(description) 与「会话启用态」, 免点开即可判断。
 function SkillGraphNodeCard({ data, selected }: NodeProps) {
   const node = data.gnode as GNode
-  const Icon = node.kind === 'scope' ? Box : node.kind === 'suite' ? Boxes : node.kind === 'market' ? Store : Boxes
-  const { width, height } = nodeSize(node.kind)
+  const Icon = node.kind === 'scope' ? Box : node.kind === 'suite' ? Boxes : node.kind === 'market' ? Store : FileText
+  const compact = !!(data as any)?.compact
+  const narrow = !!(data as any)?.narrow
+  const mobile = !!(data as any)?.mobile
+  const { width, height } = nodeSize(node.kind, compact, narrow)
+  const isSkill = node.kind === 'skill'
+  const sessionEnabled = node.session_state === 'enabled'
+  const sessionKnown = node.session_state === 'enabled' || node.session_state === 'disabled'
   return (
     <div
       style={{
         width,
         minHeight: height,
         background: 'var(--modal-bg)',
-        borderColor: selected ? 'var(--accent-primary)' : 'var(--border-color)',
-        boxShadow: selected ? '0 0 0 2px color-mix(in srgb, var(--accent-primary) 32%, transparent)' : undefined,
+        // 会话已启用的技能: 绿色边框 + 微光, 一眼从图里挑出来
+        borderColor: selected
+          ? 'var(--accent-primary)'
+          : sessionEnabled
+            ? `color-mix(in srgb, ${SESSION_ENABLED_COLOR} 55%, var(--border-color))`
+            : 'var(--border-color)',
+        boxShadow: selected
+          ? '0 0 0 2px color-mix(in srgb, var(--accent-primary) 32%, transparent)'
+          : sessionEnabled
+            ? `0 0 0 1px color-mix(in srgb, ${SESSION_ENABLED_COLOR} 22%, transparent)`
+            : undefined,
         borderWidth: 1,
         borderRadius: 10,
         borderStyle: node.kind === 'scope' ? 'dashed' : 'solid',
-        padding: '6px 10px',
+        padding: mobile ? '7px 10px' : '6px 10px',
         color: 'var(--text-primary)',
-        fontSize: 'var(--fs-sm)',
+        // 手机端 1:1 初始缩放, 字号不再被 fitView 压到 0.2; 仍给一档加成保证可读.
+        fontSize: mobile ? 'var(--fs-md)' : 'var(--fs-sm)',
         display: 'flex',
-        alignItems: 'center',
-        gap: 8,
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: 2,
+        textAlign: 'left',
       }}
+      data-testid={`skill-graph-node-${node.kind}`}
+      data-session-state={sessionKnown ? node.session_state : undefined}
     >
+      {/* 所有边都从左指向右 (分层时已保证), 统一用左右向连线 */}
       <Handle type="target" position={Position.Left} style={{ opacity: 0 }} />
-      <Icon className="h-3.5 w-3.5 flex-shrink-0" style={{ color: kindColor(node.kind) }} strokeWidth={1.9} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-medium" title={node.name}>{node.name}</div>
-        {node.kind === 'suite' && (
-          <div className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
-            v{node.version} · {node.members ?? 0} 个技能
-          </div>
-        )}
-        {node.kind === 'market' && (
-          <div className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{node.version}</div>
-        )}
+      <div className="flex items-center gap-2">
+        <Icon className="h-3.5 w-3.5 flex-shrink-0" style={{ color: kindColor(node.kind) }} strokeWidth={1.9} />
+        <div className="min-w-0 flex-1 truncate font-medium" title={node.name}>{node.name}</div>
+        {isSkill && <SessionStateDot state={node.session_state} />}
       </div>
+
+      {isSkill ? (
+        <>
+          <div
+            className={`${mobile ? 'text-[length:var(--fs-xs)]' : 'text-[length:var(--fs-2xs)]'} ${narrow ? 'line-clamp-2' : 'truncate'}`}
+            style={{ color: 'var(--text-secondary)' }}
+            title={node.description || '该技能未填写描述'}
+          >
+            {skillSummary(node)}
+          </div>
+          {!compact && (node.research_role || node.body_size) && (
+            <div className="flex items-center gap-1.5 pt-0.5">
+              {node.research_role && (
+                <span
+                  className="max-w-[55%] truncate rounded px-1 py-px text-[length:var(--fs-2xs)]"
+                  style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}
+                  title={`角色: ${node.research_role}`}
+                >
+                  {node.research_role}
+                </span>
+              )}
+              {node.body_size ? (
+                <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-dimmed)' }}>
+                  {formatSize(node.body_size)}
+                </span>
+              ) : null}
+            </div>
+          )}
+        </>
+      ) : null}
+
+      {node.kind === 'suite' && (
+        <div className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+          v{node.version} · {node.members ?? 0} 个技能
+        </div>
+      )}
+      {node.kind === 'market' && (
+        <div className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{node.version}</div>
+      )}
       <Handle type="source" position={Position.Right} style={{ opacity: 0 }} />
     </div>
   )
@@ -133,18 +475,233 @@ function SkillGraphNodeCard({ data, selected }: NodeProps) {
 
 const nodeTypes = { skillGraph: SkillGraphNodeCard }
 
+// ── 技能正文查看 (SKILL.md) ──
+// 图谱详情里直接读正文, 不用跳去技能管理页。
+// 权限与 GET /api/skills/:id 一致; 项目级/内置技能走 /api/skills/catalog/:id。
+function GraphSkillBody({ skillId, scope }: { skillId: string; scope?: string }) {
+  const [body, setBody] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(false)
+
+  const load = useCallback(() => {
+    setLoading(true); setErr('')
+    const base = scope === 'user' ? '/api/skills' : '/api/skills/catalog'
+    api(`${base}/${encodeURIComponent(skillId)}`)
+      .then((d: any) => setBody(d?.body || '(这个技能没有正文内容)'))
+      .catch((e: any) => { setBody(null); setErr(e?.message || '加载正文失败') })
+      .finally(() => setLoading(false))
+  }, [skillId, scope])
+
+  // 点开时才拉正文 (正文可能很大, 不预加载)
+  useEffect(() => { if (open && body === null && !loading && !err) load() }, [open, body, loading, err, load])
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+        style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+        data-testid="skill-graph-view-body"
+      >
+        <FileText className="h-3.5 w-3.5" /> 查看技能正文 (SKILL.md)
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-2" data-testid="skill-graph-body">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>SKILL.md</span>
+        <button
+          type="button"
+          onClick={() => { setOpen(false); setBody(null); setErr('') }}
+          className="text-[length:var(--fs-2xs)]"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          收起
+        </button>
+      </div>
+      {loading ? (
+        <div className="flex items-center gap-1.5 rounded-lg border p-2 text-[length:var(--fs-2xs)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+          <Loader2 className="h-3 w-3 animate-spin" /> 正在读取正文…
+        </div>
+      ) : err ? (
+        <div className="rounded-lg border p-2 text-[length:var(--fs-2xs)]" style={{ borderColor: 'var(--border-color)', color: '#ef4444' }}>
+          {err}
+        </div>
+      ) : (
+        <pre
+          className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border p-2 font-mono text-[length:var(--fs-2xs)] leading-relaxed"
+          style={{ background: 'var(--input-bg)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
+        >{body}</pre>
+      )}
+    </div>
+  )
+}
+
+// ── 详情抽屉 ──
+// 右侧滑出: 作用说明 / 会话启用态 / 关联技能 / 技能正文
+function GraphDetailDrawer({ node, onClose, onFocusRelated, onFocusNode }: {
+  node: GNode
+  onClose: () => void
+  onFocusRelated: (id: string) => void
+  onFocusNode: () => void
+}) {
+  const isSkill = node.kind === 'skill'
+  const sessionEnabled = node.session_state === 'enabled'
+  const sessionKnown = node.session_state === 'enabled' || node.session_state === 'disabled'
+  const kindLabel = { scope: '目录', skill: '技能', suite: '套件', market: '市场来源' }[node.kind]
+
+  return (
+    <aside
+      className="absolute bottom-3 right-3 top-3 z-10 flex w-[min(360px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border shadow-xl"
+      style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}
+      data-testid="skill-graph-detail"
+    >
+      <div className="flex items-start gap-2 border-b px-3 py-2.5" style={{ borderColor: 'var(--border-color)' }}>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{node.name}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+            <span>{kindLabel}</span>
+            {node.scope ? <span>· {{ user: '用户级', project: '项目级', builtin: '内置' }[node.scope] || node.scope}</span> : null}
+            {node.version ? <span>· v{node.version}</span> : null}
+            {node.kind === 'suite' ? <span>· {node.members ?? 0} 个技能</span> : null}
+          </div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="关闭详情" className="flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto px-3 py-2.5">
+        {/* 会话启用态 (G4) */}
+        {isSkill && sessionKnown && (
+          <div
+            className="mb-2 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[length:var(--fs-2xs)]"
+            style={{
+              background: sessionEnabled
+                ? `color-mix(in srgb, ${SESSION_ENABLED_COLOR} 12%, transparent)`
+                : 'var(--bg-card-hover)',
+              color: sessionEnabled ? SESSION_ENABLED_COLOR : 'var(--text-muted)',
+            }}
+            data-testid="skill-graph-session-state"
+          >
+            {sessionEnabled
+              ? <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2.2} />
+              : <Circle className="h-3 w-3 flex-shrink-0" strokeWidth={2} />}
+            <span>{sessionEnabled ? '当前会话已启用该技能（实际注入上下文）' : '当前会话未启用该技能'}</span>
+          </div>
+        )}
+
+        {/* 作用说明 (G4) */}
+        {isSkill && (
+          <div className="mb-2">
+            <div className="mb-1 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>作用</div>
+            <div className="whitespace-pre-wrap text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {node.description || '该技能未填写描述 — 打开下方正文查看它的完整说明。'}
+            </div>
+            {node.research_role ? (
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="rounded px-1.5 py-px text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
+                  角色: {node.research_role}
+                </span>
+                {node.body_size ? (
+                  <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-dimmed)' }}>正文 {formatSize(node.body_size)}</span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* 聚焦此节点: 显式动作 —— 聚焦会收窄到 1-2 跳子图, 所以不自动触发 */}
+        {isSkill && (
+          <button
+            type="button"
+            onClick={onFocusNode}
+            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+            style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+            data-testid="skill-graph-focus-node"
+            title="只看该技能的双向关联 (1-2 跳)"
+          >
+            <Boxes className="h-3.5 w-3.5" /> 聚焦此技能
+          </button>
+        )}
+
+        {/* 正文查看 (G4) */}
+        {isSkill && <GraphSkillBody skillId={node.id} scope={node.scope} />}
+
+        {/* 关联技能 (跨 scope 同名) */}
+        {node.related && node.related.length > 0 && (
+          <div className="mt-2">
+            <div className="mb-1 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+              同名技能存在于其它范围 ({node.related.length} 处)
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {node.related.map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onFocusRelated(id)}
+                  className="max-w-full truncate rounded px-1.5 py-0.5 font-mono text-[length:var(--fs-2xs)]"
+                  style={{ background: 'var(--bg-card-hover)', color: 'var(--text-secondary)' }}
+                  title={id}
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {node.id && (
+          <div className="mt-2 truncate font-mono text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-dimmed)' }} title={node.id}>{node.id}</div>
+        )}
+      </div>
+    </aside>
+  )
+}
+
 // ── 主面板 ──
-function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
+function GraphCanvas({ data, mode, focusId, onSelect, onFocus, selectedId, sessionScopeIds, mobile, dark }: {
   data: GraphData
   mode: GraphMode
   focusId: string | null
   onSelect: (id: string | null) => void
+  onFocus: (id: string) => void
   selectedId: string | null
+  sessionScopeIds: Set<string>
+  mobile: boolean
+  dark: boolean
 }) {
-  const { fitView } = useReactFlow()
+  const { fitView, setViewport: setFlowViewport } = useReactFlow()
+  const updateNodeInternals = useUpdateNodeInternals()
+  // 容器尺寸: 分列网格按视口算每列行数, 窗口缩放时要跟着变.
+  // 用 React Flow 自己的 store 拿 DOM 节点尺寸 (组件在 Provider 内, 拿得到)。
+  const domNode = useFlowStore((state: any) => state.domNode)
+  const [viewport, setViewport] = useState({ width: 1100, height: 700 })
+  useEffect(() => {
+    const el = domNode
+    if (!el) return
+    const read = () => setViewport({ width: el.clientWidth || 1100, height: el.clientHeight || 700 })
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [domNode])
 
   // 模式过滤: sources 隐藏 contains (只看来源链); focused 取锚点双向 1-2 跳
   const visible = useMemo(() => {
+    // 后端会为每个可读项目都建一个 scope 节点, 即使该项目没有任何技能.
+    // 几十个空目录节点会把分层布局撑到几千 px (fitView 缩到 0.2), 所以这里只保留
+    // 真正连着东西的 scope; 无成员套件/市场节点仍保留 (它们描述"装过但没了"的事实).
+    const connectedIds = new Set<string>()
+    for (const e of data.edges) {
+      connectedIds.add(e.from)
+      connectedIds.add(e.to)
+    }
+    const dropEmptyScopes = (nodes: GNode[]) => nodes.filter(n => n.kind !== 'scope' || connectedIds.has(n.id))
     if (mode === 'focused' && focusId) {
       const adj = new Map<string, string[]>()
       for (const e of data.edges) {
@@ -167,14 +724,31 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
     }
     if (mode === 'sources') {
       return {
-        nodes: data.nodes.filter(n => n.kind !== 'scope' || data.edges.some(e => e.kind !== 'contains' && (e.from === n.id || e.to === n.id))).length === 0
-          ? data.nodes.filter(n => n.kind !== 'scope')
-          : data.nodes.filter(n => n.kind !== 'scope'),
+        nodes: data.nodes.filter(n => n.kind !== 'scope'),
         edges: data.edges.filter(e => e.kind !== 'contains'),
       }
     }
-    return data
-  }, [data, mode, focusId])
+    // 「本次会话」: 只保留本次会话启用 (session_state === 'enabled') 的技能,
+    // 连同它们的来源 (市场 / 套件) 与所属目录 —— 让"这次会话到底用了哪些技能、
+    // 它们从哪来"一屏看全, 又不影响用户浏览全量图谱。
+    if (mode === 'session') {
+      const enabledIds = sessionScopeIds
+      if (enabledIds.size === 0) return { nodes: [], edges: [] }
+      // 带上这些技能的来源节点与所属 scope
+      const related = new Set<string>(enabledIds)
+      for (const e of data.edges) {
+        if (enabledIds.has(e.from) || enabledIds.has(e.to)) {
+          related.add(e.from)
+          related.add(e.to)
+        }
+      }
+      return {
+        nodes: data.nodes.filter(n => related.has(n.id)),
+        edges: data.edges.filter(e => related.has(e.from) && related.has(e.to)),
+      }
+    }
+    return { nodes: dropEmptyScopes(data.nodes), edges: data.edges }
+  }, [data, mode, focusId, sessionScopeIds])
 
   // 构造 React Flow 节点/边 (选中态高亮直接邻居)
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([])
@@ -190,9 +764,20 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
     return set
   }, [data, selectedId])
 
+  // 技能多时切紧凑卡片 (省掉角色/体量行), 让整图在一屏内放得下
+  const skillCount = useMemo(
+    () => visible.nodes.filter(n => n.kind === 'skill').length,
+    [visible.nodes],
+  )
+  // 手机端强制紧凑卡片: 卡片更矮, 同一屏能多看到几项, 减少拖拽距离.
+  const compact = skillCount > COMPACT_SKILL_THRESHOLD || mobile
+
+  // 横向模式用窄卡 (一行能放更多 → 整图是横向的一条); 聚焦模式用常规卡
+  const narrow = mode !== 'focused'
+
   useEffect(() => {
     const built: Node[] = visible.nodes.map(n => {
-      const { width, height } = nodeSize(n.kind)
+      const { width, height } = nodeSize(n.kind, compact, narrow)
       const dimmed = !!neighborIds && !neighborIds.has(n.id)
       return {
         id: n.id,
@@ -200,7 +785,7 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
         position: { x: 0, y: 0 },
         width,
         height,
-        data: { gnode: n },
+        data: { gnode: n, compact, narrow, mobile },
         style: { opacity: dimmed ? 0.35 : 1, width },
         selected: n.id === selectedId,
       } as Node
@@ -209,6 +794,10 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
       id: `e${i}:${e.from}->${e.to}`,
       source: e.from,
       target: e.to,
+      // 边类型要带到布局里: references 不参与分层, 否则引用网会把图拉成几十层.
+      data: { kind: e.kind },
+      // 所有边的箭头都从左指向右 (分层时已把 suite 放到技能左边),
+      // 所以统一走左右向连线 —— 线条一路向右, 不折返。
       animated: false,
       style: {
         // 底色必须比背景点阵深一档 (点阵 border-color, 底边 text-muted), 否则普通边融进背景
@@ -217,14 +806,71 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
         opacity: neighborIds && !(e.from === selectedId || e.to === selectedId) ? 0.3 : 1,
       },
     }))
-    setRfNodes(layout(built, builtEdges))
-    setRfEdges(builtEdges)
-    const t = window.setTimeout(() => fitView({ padding: 0.15, duration: 300 }), 60)
-    return () => window.clearTimeout(t)
-  }, [visible, neighborIds, selectedId, setRfNodes, setRfEdges, fitView])
+    // 聚焦模式用 dagre (子图按 rank 展开); 其余模式用分列网格 (整体紧凑, 不用缩太多)
+    const laidOut = mode === 'focused'
+      ? dagreLayout(built, builtEdges)
+      : layeredLayout(built, builtEdges, viewport)
+    setRfNodes(laidOut)
+    // 先让节点提交到 React Flow 的 store, 再设置边:
+    // 两者同批提交时, React Flow 偶尔会在节点入库前处理边并整批丢弃
+    // (实测欢迎页弹层里 8 次有 1 次 nodes=50 / edges=0, 边对象其实已传入).
+    const edgeTimer = window.setTimeout(() => setRfEdges(builtEdges), 0)
+    // 节点 handle 偶尔没被测量到 (欢迎页弹层里挂载时序特殊): 此时 store 里有 46 条边,
+    // 渲染器却一条都不画. 显式要求 React Flow 重新测量这些节点.
+    const measureTimer = window.setTimeout(() => {
+      updateNodeInternals(laidOut.map(n => n.id))
+    }, 150)
+    // 手机端不要把整张图压进 390px 宽: fitView 会缩到 0.2, 节点变成 35×9px 完全不可读.
+    // 改为 ~1:1 初始视图 (看不到全貌, 但能读), 用户可拖拽平移; 控制条的「适应视图」
+    // 仍可一键看全图, 双指缩放也可用.
+    // 注意: 不要用 fitView({ minZoom: 1 }) —— 这个版本会把视口平移到极远位置 (实测 -12306px),
+    // 画布全空; 手动算中心点更可靠.
+    const t = window.setTimeout(() => {
+      if (!mobile) {
+        fitView({ padding: 0.12, duration: 300 })
+        return
+      }
+      const zoom = 0.9
+      const centerOf = (n: Node) => ({
+        x: n.position.x + (n.width ?? 0) / 2,
+        y: n.position.y + (n.height ?? 0) / 2,
+      })
+      // 锚点优先选本次会话已启用的技能: 一打开就落在"有内容的技能"上,
+      // 而不是只看到目录节点、还要往右拖才找到技能.
+      const kindOfNode = (n: Node) => ((n.data as any)?.gnode?.kind) as string | undefined
+      const isEnabled = (n: Node) => ((n.data as any)?.gnode?.session_state === 'enabled')
+      const anchor = laidOut.find(n => kindOfNode(n) === 'skill' && isEnabled(n))
+        || laidOut.find(n => kindOfNode(n) === 'skill')
+        || laidOut.find(n => kindOfNode(n) === 'scope')
+        || null
+      let cx: number
+      let cy: number
+      if (anchor) {
+        const c = centerOf(anchor)
+        cx = c.x
+        cy = c.y
+      } else if (laidOut.length > 0) {
+        const centers = laidOut.map(centerOf)
+        cx = (Math.min(...centers.map(c => c.x)) + Math.max(...centers.map(c => c.x))) / 2
+        cy = (Math.min(...centers.map(c => c.y)) + Math.max(...centers.map(c => c.y))) / 2
+      } else {
+        return
+      }
+      setFlowViewport({
+        x: viewport.width / 2 - cx * zoom,
+        y: viewport.height / 2 - cy * zoom,
+        zoom,
+      }, { duration: 300 })
+    }, 60)
+    return () => {
+      window.clearTimeout(edgeTimer)
+      window.clearTimeout(measureTimer)
+      window.clearTimeout(t)
+    }
+  }, [visible, neighborIds, selectedId, mode, viewport, compact, narrow, mobile, setRfNodes, setRfEdges, fitView, setFlowViewport, updateNodeInternals])
 
   return (
-    <div className="h-full w-full">
+    <div className="h-full w-full" data-testid="skill-graph-canvas">
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
@@ -233,12 +879,18 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
         nodeTypes={nodeTypes}
         onNodeClick={(_, node) => onSelect(node.id)}
         onPaneClick={() => onSelect(null)}
-        onNodeDoubleClick={(_, node) => onSelect(node.id)}
+        // 双击 = 明确进入聚焦 (单击只选中, 避免一点就把视图锁进子图)
+        onNodeDoubleClick={(_, node) => onFocus(node.id)}
+        // React Flow 默认给画布加 .light 类, 会把节点卡片继承到的主题变量
+        // (--modal-bg/--text-primary) 改成浅色 → 深色主题下白底深字. 显式跟随应用主题.
+        colorMode={dark ? 'dark' : 'light'}
         fitView
         minZoom={0.2}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
-        onlyRenderVisibleElements
+        // 仅在超大图 (>200 节点) 开启视口剔除: 该优化在欢迎页弹层的挂载时序下会偶发
+        // 把全部边裁掉 (节点 50 个、边 46 条, DOM 里 0 条), 小图不值得冒这个险.
+        onlyRenderVisibleElements={visible.nodes.length > 200}
       >
         {/* 点阵用 border-color 的 45% 透明度: 实线边(text-muted)与点阵拉开两个层级, 选中边彩色再高一层 */}
         <Background gap={26} color="color-mix(in srgb, var(--border-color) 45%, transparent)" />
@@ -248,70 +900,186 @@ function GraphCanvas({ data, mode, focusId, onSelect, selectedId }: {
   )
 }
 
-export function SkillGraphPanel({ onClose, focusSkillIds }: { onClose: () => void; focusSkillIds?: string[] }) {
+export function SkillGraphPanel({ onClose, focusSkillIds, sessionId }: {
+  onClose: () => void
+  /** 会话/面板里已知的技能 id 清单; 没有 sessionId 时用作「本次会话」作用域的兜底 */
+  focusSkillIds?: string[]
+  /** 传入后图谱按该会话的真实注入清单标注每个技能的「会话启用态」 */
+  sessionId?: string | null
+}) {
   const { theme } = useStore()
   const dark = theme !== 'light'
-  const close = () => closeMobileSheet(onClose)
+  const isMobile = useIsMobile()
+  // 遮罩根节点: closeMobileSheet 默认取全局首个 .mobius-sheet-panel, 页面同时有别的弹层时
+  // 退出动画会挂错元素 —— 自己这层不淡出, 遮罩就留在屏幕上挡住底部页面. 传 root 精确关自己.
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const close = () => closeMobileSheet(onClose, overlayRef.current)
   const [data, setData] = useState<GraphData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<GraphMode>(focusSkillIds?.length ? 'focused' : 'structure')
+  // 默认「结构」模式: 一进来就能看到全部技能 / 套件 / 市场来源, 不被自动聚焦困住。
+  const [mode, setMode] = useState<GraphMode>('structure')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 聚焦锚点: 切走聚焦时不清掉, 方便再切回来 (否则「聚焦」按钮永远禁用)
+  const [focusAnchorId, setFocusAnchorId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  // 手机端画布本来就窄, 图例默认收起, 点「图例」再展开.
+  const [legendOpen, setLegendOpen] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true); setError('')
-    api('/api/skills/graph')
+    // 带 session_id 时后端会回标 session_enabled / session_state
+    const url = sessionId ? `/api/skills/graph?session_id=${encodeURIComponent(sessionId)}` : '/api/skills/graph'
+    api(url)
       .then((g: any) => setData(g))
       .catch((e: any) => { setData(null); setError(e?.message || '构建技能图谱失败') })
       .finally(() => setLoading(false))
-  }, [])
+  }, [sessionId])
   useEffect(() => { load() }, [load])
 
-  // 会话子图: 以第一个注入技能为聚焦锚点 (设计案 §4.4 最有价值的入口形态)
-  useEffect(() => {
-    if (!data || !focusSkillIds?.length) return
-    const anchor = focusSkillIds.find(id => data.nodes.some(n => n.id === id))
-    if (anchor) { setMode('focused'); setSelectedId(anchor) }
-  }, [data, focusSkillIds])
+  // 不再"打开即聚焦": 之前用 focusSkillIds 的第一个 id 当锚点, 而内置技能总是排在
+  // 会话注入清单前面 → 每次打开都锁死在一个内置技能上, 套件/市场来源根本看不到。
+  // 现在: 默认停在「结构」模式 (全量可见), 聚焦只在用户主动双击/点「聚焦此技能」时发生。
+  // 会话子图通过「本次会话」模式按钮显式进入。
 
-  const selected = useMemo(() => data?.nodes.find(n => n.id === selectedId) || null, [data, selectedId])
+  // 欢迎页没有 sessionId, 后台不会回标 session_state; 但它手里有「本次将启用」的
+  // focusSkillIds. 在本地合成同样的 enabled/disabled, 让两个入口的绿色启用态、
+  // 「本次会话」子图和计数看起来一致 —— 区别只在于一个是「将启用」, 一个是「已注入」.
+  const graphData = useMemo(() => {
+    if (!data) return null
+    if (sessionId || !focusSkillIds?.length) return data
+    const wanted = new Set(focusSkillIds.filter(Boolean))
+    return {
+      ...data,
+      nodes: data.nodes.map(n => {
+        if (n.kind !== 'skill') return n
+        const enabled = wanted.has(n.id)
+        return { ...n, session_enabled: enabled, session_state: enabled ? ('enabled' as const) : ('disabled' as const) }
+      }),
+    }
+  }, [data, sessionId, focusSkillIds])
+
+  const selected = useMemo(() => graphData?.nodes.find(n => n.id === selectedId) || null, [graphData, selectedId])
+  // 聚焦锚点的显示名 (按钮上标出"聚焦的是哪个")
+  const anchorName = useMemo(() => {
+    const id = selectedId || focusAnchorId
+    const node = graphData?.nodes.find(n => n.id === id)
+    return node ? node.name : ''
+  }, [graphData, selectedId, focusAnchorId])
+
+  // 本次会话实际启用的技能数 (后端回标优先, 否则用调用方给的清单)
+  const sessionEnabledCount = useMemo(() => {
+    const fromBackend = graphData ? graphData.nodes.filter(n => n.session_state === 'enabled').length : 0
+    if (fromBackend > 0) return fromBackend
+    return !sessionId ? (focusSkillIds || []).filter(Boolean).length : 0
+  }, [graphData, sessionId, focusSkillIds])
+  // 是否有可用的会话作用域:
+  //   有 sessionId → 后端回标的 enabled/disabled 为准 (真相源);
+  //   没有 sessionId → 用调用方给的 focusSkillIds 兜底 (欢迎页「将启用」预览)。
+  const hasSessionScope = useMemo(() => {
+    if (!graphData) return false
+    if (graphData.nodes.some(n => n.session_state === 'enabled' || n.session_state === 'disabled')) return true
+    return !sessionId && !!focusSkillIds?.length
+  }, [graphData, sessionId, focusSkillIds])
+
+  // 只显示当前场景有意义的模式:
+  //   「本次会话」需要有会话作用域 (或调用方给出的待启用清单), 否则是永远点不动的死按钮 → 直接不显示。
+  //   「聚焦」始终显示 (没有锚点时暂不可点, 选中节点后即可用)。
+  const visibleModes = useMemo(
+    () => MODE_LABELS.filter(m => m.key !== 'session' || hasSessionScope),
+    [hasSessionScope],
+  )
+
+  // 「本次会话」不可用时 (没有会话作用域), 若正处于该模式则回落到「结构」,
+  // 否则画布会按空集合过滤 → 整张图空白。
+  useEffect(() => {
+    if (mode === 'session' && !hasSessionScope) setMode('structure')
+  }, [mode, hasSessionScope])
+
+  // 「本次会话」模式实际生效的技能 id 集合 (两种来源合并)
+  const sessionScopeIds = useMemo(() => {
+    const fromBackend = graphData
+      ? graphData.nodes.filter(n => n.session_state === 'enabled').map(n => n.id)
+      : []
+    if (fromBackend.length > 0) return new Set(fromBackend)
+    return new Set((focusSkillIds || []).filter(Boolean))
+  }, [graphData, focusSkillIds])
 
   // 搜索: 包含匹配, 精确 name 优先; 命中后切结构模式并选中 (聚焦由用户双击进入)
   const hits = useMemo(() => {
-    if (!data || !query.trim()) return []
+    if (!graphData || !query.trim()) return []
     const q = query.trim().toLowerCase()
-    return data.nodes
-      .filter(n => n.name.toLowerCase().includes(q) || (n.dir || '').toLowerCase().includes(q) || n.id.toLowerCase().includes(q))
+    return graphData.nodes
+      .filter(n =>
+        n.name.toLowerCase().includes(q)
+        || (n.dir || '').toLowerCase().includes(q)
+        || n.id.toLowerCase().includes(q)
+        // 作用描述也参与搜索: 用户往往按"这个技能干什么用的"来找
+        || (n.description || '').toLowerCase().includes(q))
       .sort((a, b) => (a.name.toLowerCase() === q ? -1 : 0) - (b.name.toLowerCase() === q ? -1 : 0))
       .slice(0, 8)
-  }, [data, query])
+  }, [graphData, query])
 
   return createPortal(
-    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能图谱">
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="技能图谱">
       <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭技能图谱" onClick={close} />
-      <div className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(760px,calc(100vh-32px))] w-[min(1100px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+      <div className="skill-graph-panel mobius-sheet-panel easy-modal-panel-in relative flex h-[min(760px,calc(100vh-32px))] w-[min(1100px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <header className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
           <Boxes className="h-4 w-4 flex-shrink-0" style={{ color: '#a855f7' }} />
           <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>技能图谱</h3>
           <span className="hidden text-[length:var(--fs-xs)] sm:inline" style={{ color: 'var(--text-muted)' }}>
-            {data ? `${data.nodes.filter(n => n.kind === 'skill').length} 技能 · ${data.nodes.filter(n => n.kind === 'suite').length} 套件 · ${data.nodes.filter(n => n.kind === 'market').length} 市场来源` : ''}
+            {graphData ? `${graphData.nodes.filter(n => n.kind === 'skill').length} 技能 · ${graphData.nodes.filter(n => n.kind === 'suite').length} 套件 · ${graphData.nodes.filter(n => n.kind === 'market').length} 市场来源` : ''}
           </span>
+          {sessionEnabledCount > 0 && (
+            <span
+              className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--fs-2xs)]"
+              style={{
+                background: `color-mix(in srgb, ${SESSION_ENABLED_COLOR} 14%, transparent)`,
+                color: SESSION_ENABLED_COLOR,
+              }}
+              title="本次会话实际注入上下文的技能数量"
+              data-testid="skill-graph-session-count"
+            >
+              <CheckCircle2 className="h-3 w-3" strokeWidth={2.4} />
+              {sessionId ? (isMobile ? '已启用' : '本次会话启用') : '将启用'} {sessionEnabledCount}
+            </span>
+          )}
           <div className="ml-auto flex items-center gap-1.5">
             <div className="flex overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border-color)' }}>
-              {MODE_LABELS.map(m => (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => { setMode(m.key); if (m.key !== 'focused') setSelectedId(null) }}
-                  disabled={m.key === 'focused' && !selectedId}
-                  title={m.hint}
-                  className="px-2.5 py-1 text-[length:var(--fs-xs)] transition-colors disabled:opacity-40"
-                  style={mode === m.key
-                    ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
-                    : { color: 'var(--text-muted)' }}
-                >{m.label}</button>
-              ))}
+              {visibleModes.map(m => {
+                // 「聚焦」需要锚点: 优先用当前选中节点, 没有就用记住的上次锚点。
+                //   (之前切走聚焦就清掉 selectedId → 再也点不回来, 按钮永远灰着)
+                const modeDisabled = (m.key === 'focused' && !selectedId && !focusAnchorId)
+                const label = m.key === 'focused' && !selectedId && focusAnchorId
+                  ? `聚焦 · ${anchorName}`
+                  : m.key === 'session' && !sessionId
+                    ? '将启用'
+                    : m.label
+                const hint = m.key === 'session' && !sessionId
+                  ? '只显示本次将启用的技能及其来源'
+                  : m.hint
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => {
+                      setMode(m.key)
+                      // 聚焦模式用锚点 (当前选中 > 上次锚点); 其余模式不清选中,
+                      // 这样来回切模式不会把锚点弄丢。
+                      if (m.key === 'focused') {
+                        const anchor = selectedId || focusAnchorId
+                        if (anchor) { setFocusAnchorId(anchor); setSelectedId(anchor) }
+                      }
+                    }}
+                    disabled={modeDisabled}
+                    title={modeDisabled ? '先点一个节点, 就能聚焦看它的关联' : hint}
+                    className="max-w-[13rem] truncate px-2.5 py-1 text-[length:var(--fs-xs)] transition-colors disabled:opacity-40"
+                    style={mode === m.key
+                      ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
+                      : { color: 'var(--text-muted)' }}
+                  >{label}</button>
+                )
+              })}
             </div>
             <button type="button" onClick={load} disabled={loading} title="刷新" className="flex h-7 w-7 items-center justify-center rounded-lg border" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -359,46 +1127,103 @@ export function SkillGraphPanel({ onClose, focusSkillIds }: { onClose: () => voi
               <span className="text-[length:var(--fs-sm)]" style={{ color: '#ef4444' }}>{error}</span>
               <button type="button" onClick={load} className="text-[length:var(--fs-sm)] underline" style={{ color: 'var(--accent-primary)' }}>重试</button>
             </div>
-          ) : !data || data.nodes.length === 0 ? (
+          ) : !graphData || graphData.nodes.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
               <Boxes className="h-8 w-8 opacity-40" />
               <span>还没有技能 — 从技能市场导入或手动添加后, 这里会展示它们的关系</span>
             </div>
+          ) : mode === 'session' && sessionEnabledCount === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+              <Boxes className="h-8 w-8 opacity-40" />
+              <span>{sessionId ? '本次会话没有启用任何技能' : '本次没有选择任何技能'}</span>
+              <button type="button" onClick={() => setMode('structure')} className="text-[length:var(--fs-sm)] underline" style={{ color: 'var(--accent-primary)' }}>
+                查看全部技能
+              </button>
+            </div>
           ) : (
             <ReactFlowProvider>
-              <GraphCanvas data={data} mode={mode} focusId={selectedId} onSelect={id => { setSelectedId(id); if (id) setMode('focused') }} selectedId={selectedId} />
+              {/* 单击只选中并打开详情 (不切模式) —— 否则点一下节点就被锁进 1-2 跳子图,
+                  套件/市场来源就再也回不来了。聚焦模式用顶部模式按钮或双击进入。 */}
+              <GraphCanvas
+                data={graphData}
+                mode={mode}
+                focusId={mode === 'focused' ? (focusAnchorId || selectedId) : selectedId}
+                onSelect={setSelectedId}
+                onFocus={id => { setSelectedId(id); setFocusAnchorId(id); setMode('focused') }}
+                selectedId={selectedId}
+                sessionScopeIds={sessionScopeIds}
+                mobile={isMobile}
+                dark={dark}
+              />
             </ReactFlowProvider>
           )}
 
-          {/* 选中详情浮层 */}
-          {selected && (
-            <aside
-              className="absolute bottom-3 left-3 z-10 w-[min(320px,calc(100%-24px))] rounded-xl border p-3 shadow-xl"
-              style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}
-              data-testid="skill-graph-detail"
+          {/* 图例: 说明节点卡片上的颜色/徽标含义 (G4). 手机端默认收起, 避免遮住画布. */}
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setLegendOpen(value => !value)}
+              aria-expanded={legendOpen}
+              className="absolute left-3 top-3 z-20 flex h-6 items-center gap-1 rounded-md border px-2 text-[length:var(--fs-2xs)]"
+              style={{
+                background: 'color-mix(in srgb, var(--modal-bg) 92%, transparent)',
+                borderColor: 'var(--border-color)',
+                color: legendOpen ? 'var(--accent-primary)' : 'var(--text-muted)',
+              }}
+              data-testid="skill-graph-legend-toggle"
             >
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selected.name}</div>
-                  <div className="mt-0.5 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
-                    {{ scope: '目录', skill: '技能', suite: '套件', market: '市场来源' }[selected.kind]}
-                    {selected.version ? ` · v${selected.version}` : ''}
-                    {selected.kind === 'suite' ? ` · ${selected.members ?? 0} 个技能` : ''}
-                  </div>
-                </div>
-                <button type="button" onClick={() => setSelectedId(null)} aria-label="关闭详情" className="flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
-                  <X className="h-3.5 w-3.5" />
-                </button>
+              <Circle className="h-2.5 w-2.5" strokeWidth={2} /> 图例
+            </button>
+          )}
+          {(!isMobile || legendOpen) && (
+          <div
+            className="pointer-events-none absolute left-3 z-10 flex flex-col gap-1 rounded-lg border px-2 py-1.5 text-[length:var(--fs-2xs)]"
+            style={{ top: isMobile ? 44 : 12, background: 'color-mix(in srgb, var(--modal-bg) 88%, transparent)', borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+            data-testid="skill-graph-legend"
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full border" style={{ borderColor: 'var(--accent-primary)' }} />
+              <span>目录 / 项目分组</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 flex-shrink-0 rounded-sm" style={{ background: 'var(--text-primary)' }} />
+              <span>技能（副标题=作用）</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 flex-shrink-0 rounded-sm" style={{ background: '#a855f7' }} />
+              <span>套件</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 flex-shrink-0 rounded-sm" style={{ background: 'var(--text-muted)' }} />
+              <span>市场来源</span>
+            </div>
+            {sessionEnabledCount > 0 && (
+              <div className="mt-0.5 flex items-center gap-1.5 border-t pt-1" style={{ borderColor: 'var(--border-color)' }}>
+                <CheckCircle2 className="h-3 w-3 flex-shrink-0" style={{ color: SESSION_ENABLED_COLOR }} strokeWidth={2.2} />
+                <span style={{ color: SESSION_ENABLED_COLOR }}>{sessionId ? '本次会话已启用' : '将启用的技能'}</span>
               </div>
-              {selected.id && (
-                <div className="mt-1.5 truncate font-mono text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }} title={selected.id}>{selected.id}</div>
-              )}
-              {selected.related && selected.related.length > 0 && (
-                <div className="mt-1.5 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
-                  同名技能存在于其它范围 ({selected.related.length} 处)
-                </div>
-              )}
-            </aside>
+            )}
+          </div>
+          )}
+
+          {/* 手机端操作提示: 画布是 1:1 的, 可拖拽平移/双指缩放, 控制条还能一键看全图. */}
+          {isMobile && !selected && (
+            <div
+              className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border px-2.5 py-1 text-[length:var(--fs-2xs)]"
+              style={{ background: 'color-mix(in srgb, var(--modal-bg) 88%, transparent)', borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+            >
+              拖拽平移 · 双指缩放
+            </div>
+          )}
+
+          {/* 选中详情抽屉: 作用说明 + 会话启用态 + 技能正文查看 (G4) */}
+          {selected && (
+            <GraphDetailDrawer
+              node={selected}
+              onClose={() => setSelectedId(null)}
+              onFocusRelated={(id) => setSelectedId(id)}
+              onFocusNode={() => { setFocusAnchorId(selected.id); setMode('focused') }}
+            />
           )}
         </div>
       </div>

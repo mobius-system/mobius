@@ -22,12 +22,20 @@ type GraphNode = {
   name: string;
   scope?: string;          // skill: user | project | builtin
   dir?: string;            // skill: 目录名 (改名即变, 与 id 同源)
-  enabled?: boolean;       // skill: 会话创建时是否默认注入 (与列表口径一致恒 true, 预留)
+  enabled?: boolean;       // skill: 该作用域下默认启用 (会话创建时的静态快照口径)
   version?: string;        // suite / market
   members?: number;        // suite
   market?: string;         // skill: 指向 market 节点 id
   suites?: string[];       // skill: 所属 suite 节点 id
   related?: string[];      // skill: 同目录名跨 scope 的弱提示 (不合并节点)
+  // ── 技能可读信息 (G4: 让图谱一眼看出"这个技能干什么的") ──
+  description?: string;    // skill: SKILL.md frontmatter 的 description
+  research_role?: string;  // skill: SKILL.md frontmatter 的 research_role
+  body_size?: number;      // skill: SKILL.md 正文字节数 (估算内容体量)
+  updated_at?: string;     // skill: SKILL.md 最后修改时间
+  // ── 会话启用态 (G4: 图谱上直接看出当前会话启用了哪些技能) ──
+  session_enabled?: boolean;   // skill: 当前会话实际注入 (true) / 未注入 (false)
+  session_state?: 'enabled' | 'disabled' | 'unknown'; // unknown = 与该会话无关
 };
 
 type GraphEdge = { from: string; to: string; kind: 'contains' | 'member' | 'origin' | 'references' };
@@ -45,9 +53,21 @@ type AnyUser = { id: string; role?: string; [k: string]: any };
  * 构建当前用户可见的技能图谱 (user + 可读 project + builtin + 已装套件)。
  * 权限口径与 GET /api/skills 一致; 管理端 all=1 走 visibleSkillList 同源数据面。
  */
-export function buildSkillGraph(user: AnyUser): SkillGraph {
+export type SkillGraphOptions = {
+  /**
+   * 当前会话实际生效的技能 id 集合。传入后 skill 节点会带上 session_enabled /
+   * session_state, 图谱上直接标出"本次会话启用了哪些技能"。
+   * 不传 = 与会话无关 (session_state = 'unknown')。
+   */
+  sessionSkillIds?: string[] | null;
+};
+
+export function buildSkillGraph(user: AnyUser, options: SkillGraphOptions = {}): SkillGraph {
   const nodes = new Map<string, GraphNode>();
   const edges: GraphEdge[] = [];
+  const sessionSkillSet = Array.isArray(options.sessionSkillIds)
+    ? new Set(options.sessionSkillIds.map((id) => String(id)))
+    : null;
 
   const addNode = (node: GraphNode) => {
     if (!nodes.has(node.id)) nodes.set(node.id, node);
@@ -58,7 +78,18 @@ export function buildSkillGraph(user: AnyUser): SkillGraph {
   };
 
   // ── 收集技能 (先全部入表, 再补 scope 节点保证边端点存在) ──
-  type Row = { id: string; scope: string; name: string; owner_id: string; market?: any; hidden?: boolean };
+  type Row = {
+    id: string;
+    scope: string;
+    name: string;
+    owner_id: string;
+    market?: any;
+    hidden?: boolean;
+    description?: string;
+    research_role?: string;
+    body?: string;
+    updated_at?: string;
+  };
   const rows: Row[] = [];
 
   // 用户级
@@ -101,6 +132,9 @@ export function buildSkillGraph(user: AnyUser): SkillGraph {
     const suites: string[] = Array.isArray(market?.suites)
       ? market.suites.map((s: any) => `suite:${String(s?.slug || '')}`).filter(Boolean)
       : [];
+    const description = String(sk.description || '').trim();
+    const researchRole = String(sk.research_role || '').trim();
+    const bodySize = typeof sk.body === 'string' ? Buffer.byteLength(sk.body, 'utf8') : 0;
     const node: GraphNode = {
       id: String(sk.id),
       kind: 'skill',
@@ -108,8 +142,19 @@ export function buildSkillGraph(user: AnyUser): SkillGraph {
       scope: sk.scope,
       dir: String(sk.id).split(':').pop() || '',
       enabled: true,
+      ...(description ? { description } : {}),
+      ...(researchRole ? { research_role: researchRole } : {}),
+      ...(bodySize > 0 ? { body_size: bodySize } : {}),
+      ...(sk.updated_at ? { updated_at: String(sk.updated_at) } : {}),
       ...(suites.length > 0 ? { suites } : {}),
     };
+    // 会话启用态: 只有 skill 节点带这个字段, scope/suite/market 不带。
+    if (sessionSkillSet) {
+      node.session_enabled = sessionSkillSet.has(node.id);
+      node.session_state = sessionSkillSet.has(node.id) ? 'enabled' : 'disabled';
+    } else {
+      node.session_state = 'unknown';
+    }
     // 市场来源 (sidecar slug+version; 投稿通过与市场导入同口径, 见设计案 §2)
     if (market?.slug && market?.version) {
       const marketId = `market:${market.slug}`;

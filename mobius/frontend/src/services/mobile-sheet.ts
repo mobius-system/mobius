@@ -21,12 +21,15 @@ const SHEET_SELECTOR = [
 const SHEET_EXIT_MS_MOBILE = 180
 const SHEET_EXIT_MS_DESKTOP = 150
 
-export function closeMobileSheet(doClose: () => void) {
+export function closeMobileSheet(doClose: () => void, root?: HTMLElement | null) {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     doClose()
     return
   }
-  const panel = document.querySelector<HTMLElement>(SHEET_SELECTOR)
+  // root = 调用方自己的弹层根节点. 不传时退回全局首个命中 —— 但全局兜底在页面上同时存在
+  // 多个弹层时会加错元素 (退出动画挂到别的面板上, 自己这层原地不动 → 遮罩残留).
+  const scope = root ?? document
+  const panel = scope.querySelector<HTMLElement>(SHEET_SELECTOR)
   if (!panel) {
     doClose()
     return

@@ -76,7 +76,11 @@
     "test:session-reminder-store": "node --require tsx/cjs tests/session-reminder-store.js",
     "test:session-hook-inject": "node --require tsx/cjs tests/session-hook-inject.js",
     "test:session-reminders-route": "node --require tsx/cjs tests/session-reminders-route.js",
-    "test:session-dispatch-identity": "node --require tsx/cjs tests/session-dispatch-identity.js"
+    "test:session-dispatch-identity": "node --require tsx/cjs tests/session-dispatch-identity.js",
+    "test:skill-graph-metadata": "node --require tsx/cjs tests/skill-graph-metadata.js",
+    "test:skill-graph-session-state": "node --require tsx/cjs tests/skill-graph-session-state.js",
+    "test:skill-graph-panel-insights": "node frontend/tests/skill-graph-panel-insights.test.mjs",
+    "test:skill-memory-dialog-a11y": "node frontend/tests/skill-memory-dialog-a11y.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
