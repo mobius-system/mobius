@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
   work_dir TEXT NOT NULL,
   group_id TEXT DEFAULT 'default',
   deleted_at TEXT,
+  -- 会话版本号: JWT 里带 tv, 改密时递增, 旧令牌立刻失效
+  token_version INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE SET NULL
 );

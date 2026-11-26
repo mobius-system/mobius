@@ -3596,10 +3596,14 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     if (newPw !== confirmPw) { setErr('两次输入的新密码不一致'); return }
     setLoading(true); setErr('')
     try {
-      await api('/api/auth/change-password', {
+      const res = await api('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({ old_password: oldPw, new_password: newPw }),
       })
+      // 后端会作废此前所有 JWT; 这里换上新补发的令牌, 避免下一次请求被 401 踢回登录页.
+      if (res && typeof res.token === 'string' && res.token) {
+        localStorage.setItem('cc-token', res.token)
+      }
       setSuccess(true)
       setTimeout(onClose, 1500)
     } catch {

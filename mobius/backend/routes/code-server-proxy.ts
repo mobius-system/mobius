@@ -18,6 +18,8 @@ import httpProxy from 'http-proxy';
 import cookie from 'cookie';
 import { JWT_SECRET } from '../config';
 import { Projects } from '../repositories/projects';
+import { Users } from '../repositories/users';
+import { isReservedAccount } from '../services/reserved-accounts';
 // @ts-ignore — service 仍是 .js
 import { canReadProject, projectAllowsReaderWrite } from '../services/access-control';
 // @ts-ignore — service 仍是 .js
@@ -87,7 +89,13 @@ function extractJwt(req: { url: string; headers: { cookie?: string } | any }): J
 
 function verifyJwt(token: string): { id: string; role?: string; [k: string]: any } | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { id: string; role?: string; [k: string]: any };
+    const payload = jwt.verify(token, JWT_SECRET) as { id?: string; role?: string; tv?: number; [k: string]: any };
+    if (!payload || !payload.id || isReservedAccount(payload.id)) return null;
+    // 账号可能已被软删, 或改过密码: 每次代理请求都以库里为准, 顺带让 tv 过期的票立即失效.
+    const dbUser = Users.findAuthById(String(payload.id)) as { id: string; role?: string; token_version?: number } | undefined;
+    if (!dbUser) return null;
+    if (Number(payload.tv ?? 0) !== Number(dbUser.token_version ?? 0)) return null;
+    return { ...payload, id: dbUser.id, role: dbUser.role };
   } catch {
     return null;
   }

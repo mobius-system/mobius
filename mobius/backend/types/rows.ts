@@ -49,6 +49,8 @@ export interface UserRawRow {
   work_dir: string;
   group_id: string | null;
   deleted_at: string | null;
+  /** 会话版本号; 改密时递增, 旧 JWT 失效 */
+  token_version?: number;
   created_at: string;
 }
 

@@ -2,16 +2,27 @@ import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { JWT_SECRET } from '../config';
 import { Users } from '../repositories/users';
+import { isReservedAccount } from '../services/reserved-accounts';
 
 interface AuthPayload {
   id: string;
+  /** token_version: 改密时递增, 与库里不一致的令牌视为已失效 */
+  tv?: number;
   [key: string]: unknown;
 }
 
 function loadUser(token: string): unknown {
   const payload = jwt.verify(token, JWT_SECRET) as AuthPayload | string;
   const id = typeof payload === 'string' ? payload : payload.id;
-  return Users.findAuthById(id);
+  // 保留账号 (system) 只做命名空间占位, 任何形式的令牌都不认.
+  if (!id || isReservedAccount(id)) return undefined;
+  const dbUser = Users.findAuthById(id) as { token_version?: number } | undefined;
+  if (!dbUser) return undefined;
+  // 旧令牌没有 tv 字段 → 按 0 处理 (与历史库默认值一致);
+  // 改密后库里的 token_version 变成 1, 这些令牌立刻失效.
+  const tv = typeof payload === 'string' ? 0 : Number(payload.tv ?? 0);
+  if (tv !== Number(dbUser.token_version ?? 0)) return undefined;
+  return dbUser;
 }
 
 function extractToken(req: Request): string | undefined {

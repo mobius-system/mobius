@@ -63,6 +63,22 @@ function migrateUsersDeletedAt() {
 }
 migrateUsersDeletedAt();
 
+// ===== 会话版本号: 改密即吊销已签发的 JWT =====
+// JWT 里带 tv (token_version); 鉴权时与库里比对, 不一致即视为失效.
+// 改密 (自己改或被管理员重置) 时递增, 该账号此前签发的所有令牌立刻作废, 包括终端/IDE 的长期连接.
+function migrateUsersTokenVersion() {
+  try {
+    const cols = db.prepare('PRAGMA table_info(users)').all().map((c: any) => c.name);
+    if (!cols.includes('token_version')) {
+      db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0');
+      console.log('[mobius/db] migrate: users.token_version 已加 (改密即吊销 JWT)');
+    }
+  } catch (e) {
+    console.warn('[mobius/db] ⚠️  users.token_version 迁移失败:', e.message);
+  }
+}
+migrateUsersTokenVersion();
+
 // ===== 用户群组轻量迁移 =====
 // 第一版群组只作为员工组织分类, 不参与权限判定。存量用户统一挂到"默认组"。
 function migrateUserGroups() {

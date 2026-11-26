@@ -6,6 +6,7 @@ import { auth } from '../middleware/auth';
 import { Users } from '../repositories/users';
 import { assertUserIsolationAvailable } from '../services/user-isolation';
 import { searchDirectory, resolveDirectoryIds } from '../services/user-directory';
+import { isReservedAccount } from '../services/reserved-accounts';
 
 const router = express.Router();
 
@@ -45,6 +46,13 @@ router.post('/login', (req: express.Request, res: express.Response) => {
     res.status(401).json({ error: 'User not found' });
     return;
   }
+  // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
+  // 以前它"登录不上"仅仅是因为 password_hash 是空串; 管理员/伪造令牌一旦给它设了密码就能进.
+  if (isReservedAccount(user.id)) {
+    console.warn(`[auth] rejected login for reserved account "${user.id}" from ${req.ip || 'unknown'}`);
+    res.status(401).json({ error: 'User not found' });
+    return;
+  }
   try { assertUserIsolationAvailable(user); } catch (e) {
     return res.status((e as any).status || 503).json({ error: (e as Error).message, code: 'AGENT_SANDBOX_UNAVAILABLE' });
   }
@@ -54,7 +62,7 @@ router.post('/login', (req: express.Request, res: express.Response) => {
   }
 
   const token = jwt.sign(
-    { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir },
+    { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0) },
     JWT_SECRET,
     { expiresIn: '7d' },
   );
@@ -106,8 +114,18 @@ router.post('/change-password', auth, (req: express.Request, res: express.Respon
     res.status(401).json({ error: '原密码错误' });
     return;
   }
+  // 改密 → token_version+1, 该账号此前签发的所有 JWT (含终端/IDE/CLI) 立即失效.
   Users.updatePassword(user.id, bcrypt.hashSync(new_password, 10));
-  res.json({ ok: true });
+  // 给当前这次操作补发一枚新令牌, 免得用户改完自己的密码立刻被踢出登录.
+  const fresh = Users.findByLoginId(user.id) as any;
+  const token = fresh
+    ? jwt.sign(
+        { id: fresh.id, display_name: fresh.display_name, role: fresh.role, work_dir: fresh.work_dir, tv: Number(fresh.token_version ?? 0) },
+        JWT_SECRET,
+        { expiresIn: '7d' },
+      )
+    : null;
+  res.json({ ok: true, token });
 });
 
 export = router;

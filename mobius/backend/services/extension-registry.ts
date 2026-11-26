@@ -18,6 +18,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { db } from '../../db';
 import { Projects } from '../repositories/projects';
+import { Users } from '../repositories/users';
+import { AdminAuditLog } from '../repositories/admin-audit-log';
 import {
   APP_DIR,
   EXTENSION_ROOT,
@@ -49,6 +51,22 @@ function ensureSystemUser(): void {
     INSERT OR IGNORE INTO users (id, display_name, password_hash, role, work_dir)
     VALUES (?, ?, '', 'admin', ?)
   `).run(EXTENSION_SYSTEM_USER_ID, '系统(拓展)', '/__extension_system__');
+  // 自愈: 这行一旦被改出密码 / 被降级 / 被软删, 立刻还原成不可登录的占位账号,
+  // 并吊销它可能已签发的令牌. 每次注册表重载 (启动 + 管理员手动 reload) 都会跑一遍,
+  // 所以"给 system 设个密码当后门"最多活到下一次重载.
+  try {
+    if (Users.repairReservedAccount(EXTENSION_SYSTEM_USER_ID)) {
+      console.warn(`[extension-registry] ⚠️ reserved account "${EXTENSION_SYSTEM_USER_ID}" was tampered; restored to non-loginable placeholder`);
+      AdminAuditLog.record({
+        adminId: 'system-selfheal',
+        action: 'repair-reserved-account',
+        resourceType: 'user',
+        resourceId: EXTENSION_SYSTEM_USER_ID,
+      });
+    }
+  } catch (e) {
+    console.warn('[extension-registry] ⚠️ reserved account repair failed:', (e as Error).message);
+  }
 }
 
 function ensureDirSync(p: string): void {
