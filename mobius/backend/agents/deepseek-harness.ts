@@ -30,6 +30,9 @@ const { ensureTempRoot } = require('../services/file-access')
 import { DRIVER as LANDLOCK_DRIVER } from '../services/agent-sandbox'
 // 用户隔离 (docker 模式): spawn 分派进沙箱容器 (node 换容器内 node22)
 const { spawnHarnessChild, isolationActiveFor } = require('../services/user-isolation')
+// 会话级 CLI 环境 (PATH + MOBIUS_BASE + 令牌), 与 claude/codex 两条线同源
+// Per-session CLI env (PATH, backend address, token), same source as claude/codex
+const { buildSessionCliEnv } = require('../services/session-cli-env')
 
 const RUNTIME_FILE = path.join(MOBIUS_DATA_PATH, 'deepseek-harness-runtime.json')
 const ARCHIVE_FILE = path.join(MOBIUS_DATA_PATH, 'deepseek-harness-archive.json')
@@ -253,9 +256,17 @@ class DeepSeekHarnessBackend extends AgentBackend {
     fs.mkdirSync(nativeRoot, { recursive: true })
     if (!fs.existsSync(jsonlPath)) fs.writeFileSync(jsonlPath, '')
     const command = resolveRuntimeCommand({ ...this.runtimeOptions, ...opts, useProxy: !!opts.useProxy })
+    // 会话里的 mobius_* CLI 靠这两个变量工作; harness 直接 spawn (不经过 shell),
+    // 所以把 vars 合进 env, 并自己拼 PATH. 缺了它们 CLI 只会报 "MOBIUS_CLI_JWT is unset".
+    // The mobius_* CLIs inside the session need these; the harness spawns directly
+    // (no shell), so merge the vars and prepend the cli dir to PATH ourselves.
+    const cliEnv = opts.userId
+      ? buildSessionCliEnv({ userId: String(opts.userId), sessionId, isolated: isolationActiveFor(opts.userId) })
+      : null
     const env = {
       ...process.env,
       ...(opts.runtimeEnv || {}),
+      ...(cliEnv ? { ...cliEnv.vars, PATH: `${cliEnv.cliDir}:${process.env.PATH || ''}` } : {}),
       DEEPSEEK_API_KEY: String(opts.harnessSecretValue || ''),
       DEEPSEEK_BASE_URL: String(opts.harnessBaseUrl || 'https://api.deepseek.com'),
       DSH_CWD: cwd,

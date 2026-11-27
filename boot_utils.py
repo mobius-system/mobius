@@ -153,6 +153,9 @@ class EnvFileLoader:
     environ: MutableMapping[str, str] = field(default_factory=lambda: os.environ)
     setting_source: dict[str, str] = field(default_factory=dict)
     loaded_env_keys: set[str] = field(default_factory=set)
+    # 写在文件里、但被外部环境顶掉的键 → {key: 该值原本来自哪个文件}
+    # Keys whose file value lost to an already-present environment variable.
+    skipped_overrides: dict[str, str] = field(default_factory=dict)
 
     def mark_preexisting(self) -> None:
         for key in self.known_settings:
@@ -177,6 +180,9 @@ class EnvFileLoader:
                     current_source = self.setting_source.get(key, "loaded from external environment")
                     self.setting_source[key] = current_source
                     if current_source != source:
+                        # 外部环境优先: 静默跳过是"改了 .env 却不生效"的根因, 必须留痕
+                        # External env wins; record it so a silently ignored .env change is visible
+                        self.skipped_overrides[key] = source
                         continue
 
                 self.environ[key] = value
@@ -184,6 +190,14 @@ class EnvFileLoader:
                 self.loaded_env_keys.add(key)
 
         return "loaded"
+
+    def shadowed_settings(self) -> list[tuple[str, str, str]]:
+        """(key, 被忽略的文件来源, 实际生效来源) — 供启动横幅与日志展示."""
+        rows: list[tuple[str, str, str]] = []
+        for key in sorted(self.skipped_overrides):
+            effective = self.setting_source.get(key, "loaded from external environment")
+            rows.append((key, self.skipped_overrides[key], effective))
+        return rows
 
     def load_runtime_json(self, env_file: Path, source: str) -> str:
         if not env_file.is_file():
