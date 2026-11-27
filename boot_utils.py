@@ -180,9 +180,12 @@ class EnvFileLoader:
                     current_source = self.setting_source.get(key, "loaded from external environment")
                     self.setting_source[key] = current_source
                     if current_source != source:
-                        # 外部环境优先: 静默跳过是"改了 .env 却不生效"的根因, 必须留痕
-                        # External env wins; record it so a silently ignored .env change is visible
-                        self.skipped_overrides[key] = source
+                        # 只看"外部环境顶掉文件"这一种: 文件之间的优先级 (.env > .env.default)
+                        # 是设计如此, 不该报警. 外部环境胜出才是"改了 .env 却不生效"的根因.
+                        # Only external-env shadows are suspicious; file precedence between
+                        # .env and .env.default is by design and must not spam warnings.
+                        if current_source.startswith("loaded from external environment"):
+                            self.skipped_overrides[key] = source
                         continue
 
                 self.environ[key] = value
