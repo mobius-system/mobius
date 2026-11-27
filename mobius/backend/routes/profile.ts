@@ -9,7 +9,8 @@
 // =====================================================================
 import express from 'express';
 import { auth } from '../middleware/auth';
-import { getUserFirstLoginSeen, setUserFirstLoginSeen, getUserSceneSeen, markUserSceneSeen } from '../services/admin-settings';
+import { getUserFirstLoginSeen, setUserFirstLoginSeen, getUserSceneSeen, markUserSceneSeen, getUserIpWhitelist, setUserIpWhitelist } from '../services/admin-settings';
+import { describeRequestIp, isIpWhitelisted } from '../services/ip-whitelist';
 
 const router = express.Router();
 
@@ -56,6 +57,50 @@ router.post('/scene-seen/:scene', auth, (req: express.Request, res: express.Resp
   }
   markUserSceneSeen(user.id, req.params.scene);
   res.json({ seen: true });
+});
+
+// =====================================================================
+// 登录 IP 白名单 (per-user): 每个用户只能读写自己的配置.
+// 启用后只有命中 entries 的客户端 IP 才能登录该账号; 返回体附带服务端
+// 当前识别到的访问者 IP, 供设置页展示 (防止用户把自己锁在外面).
+// =====================================================================
+function ipWhitelistPayload(req: express.Request, userId: string) {
+  const settings = getUserIpWhitelist(userId);
+  const address = describeRequestIp(req);
+  return {
+    ...settings,
+    clientIp: address.clientIp,
+    remoteAddress: address.remoteAddress,
+    viaProxy: address.viaProxy,
+    currentIpInWhitelist: isIpWhitelisted(address.clientIp, settings.entries),
+  };
+}
+
+router.get('/ip-whitelist', auth, (req: express.Request, res: express.Response) => {
+  const user = (req as any).user as { id?: string } | undefined;
+  if (!user?.id) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    res.json(ipWhitelistPayload(req, user.id));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message || String(e) });
+  }
+});
+
+router.put('/ip-whitelist', auth, (req: express.Request, res: express.Response) => {
+  const user = (req as any).user as { id?: string } | undefined;
+  if (!user?.id) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    setUserIpWhitelist(user.id, req.body || {});
+    res.json(ipWhitelistPayload(req, user.id));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message || String(e) });
+  }
 });
 
 export = router;

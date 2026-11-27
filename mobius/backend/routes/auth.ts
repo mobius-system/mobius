@@ -7,6 +7,7 @@ import { Users } from '../repositories/users';
 import { assertUserIsolationAvailable } from '../services/user-isolation';
 import { searchDirectory, resolveDirectoryIds } from '../services/user-directory';
 import { isReservedAccount } from '../services/reserved-accounts';
+import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
 
 const router = express.Router();
 
@@ -58,6 +59,20 @@ router.post('/login', (req: express.Request, res: express.Response) => {
   }
   if (ENABLE_PASSWORD_LOGIN && !bcrypt.compareSync(password || '', user.password_hash)) {
     res.status(401).json({ error: 'Wrong password' });
+    return;
+  }
+  // 该账号自己配置的登录 IP 白名单: 放在密码校验之后, 避免未认证请求借错误提示探测账号.
+  // 未开启时不过问, 行为与以前完全一致.
+  const ipGate = checkUserLoginIpAllowed(user.id, req);
+  if (!ipGate.allowed) {
+    console.warn(
+      `[auth] rejected login for "${user.id}" from ${ipGate.clientIp || 'unknown'}`
+      + ` (peer ${ipGate.remoteAddress || 'unknown'}): IP not in user whitelist`,
+    );
+    res.status(403).json({
+      error: `当前 IP (${ipGate.clientIp || '未知'}) 不在该账号的登录 IP 白名单内`,
+      code: 'IP_NOT_ALLOWED',
+    });
     return;
   }
 

@@ -18,6 +18,7 @@
     "test:mobius-cli": "node tests/mobius-cli.js",
     "test:scheduled-wakeups": "node --require tsx/cjs tests/scheduled-wakeups.js",
     "test:access-control": "node --require tsx/cjs tests/access-control-policy.js",
+    "test:ip-whitelist": "node --require tsx/cjs tests/ip-whitelist.js",
     "test:user-isolation-v3": "node --require tsx/cjs tests/user-isolation-v3.js",
     "test:user-work-dir-role": "node --require tsx/cjs tests/user-work-dir-role.js",
     "test:user-directory-policy": "node --require tsx/cjs tests/user-directory-policy.js",

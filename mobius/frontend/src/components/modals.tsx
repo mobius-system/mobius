@@ -3657,6 +3657,151 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 
 
 // =====================================================================
+// 登录 IP 白名单 (per-user): 用户自己开启后, 只有名单内的 IP / 网段能登录本账号.
+// 服务端从 X-Forwarded-For 最右项取真实客户端 IP (前置 nginx 追加), 这里展示检测结果.
+// =====================================================================
+type IpWhitelistPayload = {
+  enabled: boolean
+  entries: string[]
+  clientIp: string | null
+  remoteAddress: string | null
+  viaProxy: boolean
+  currentIpInWhitelist: boolean
+}
+
+export function IpWhitelistModal({ onClose }: { onClose: () => void }) {
+  const [enabled, setEnabled] = useState(false)
+  const [entriesText, setEntriesText] = useState('')
+  const [meta, setMeta] = useState<IpWhitelistPayload | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+  const [success, setSuccess] = useState('')
+  const { theme } = useStore()
+  const textColor = theme !== 'light' ? '#f1f5f9' : '#1e293b'
+  const mutedColor = theme !== 'light' ? '#9ca3af' : '#64748b'
+
+  const apply = (next: IpWhitelistPayload) => {
+    setMeta(next)
+    setEnabled(next.enabled)
+    setEntriesText((next.entries || []).join('\n'))
+  }
+
+  const parseEntries = () => entriesText.split('\n').map((line) => line.trim()).filter(Boolean)
+
+  useEffect(() => {
+    let alive = true
+    api('/api/profile/ip-whitelist')
+      .then((next: IpWhitelistPayload) => { if (alive) { apply(next); setErr('') } })
+      .catch((e: any) => { if (alive) setErr(e?.message || String(e)) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
+
+  const addCurrentIp = () => {
+    const ip = meta?.clientIp
+    if (!ip) return
+    const lines = parseEntries()
+    if (lines.includes(ip)) return
+    lines.push(ip)
+    setEntriesText(lines.join('\n'))
+  }
+
+  const submit = async () => {
+    const entries = parseEntries()
+    if (enabled && entries.length === 0) { setErr('启用白名单前至少填写一条 IP 或网段'); return }
+    setSaving(true); setErr(''); setSuccess('')
+    try {
+      const next = await api('/api/profile/ip-whitelist', {
+        method: 'PUT',
+        body: JSON.stringify({ enabled, entries }),
+      }) as IpWhitelistPayload
+      apply(next)
+      if (next.enabled && !next.currentIpInWhitelist) {
+        setSuccess('已保存，但当前 IP 不在白名单内')
+      } else {
+        setSuccess('已保存')
+        setTimeout(onClose, 1200)
+      }
+    } catch (e: any) {
+      setErr(e?.message || String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const warnLockout = enabled && !!meta && !loading && !meta.currentIpInWhitelist
+  const inputStyle = { background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: textColor }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+      <div className="relative w-[440px] max-w-[92vw] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: textColor }}>登录 IP 白名单</h3>
+        <p className="mb-4 text-[length:var(--fs-sm)]" style={{ color: mutedColor }}>
+          开启后，只有名单中的 IP 或网段可以登录你的账号。支持单个 IP（如 1.2.3.4）和 CIDR 网段（如 223.104.40.0/24），每行一条。
+        </p>
+
+        <div className="mb-3 rounded-lg px-3 py-2 text-[length:var(--fs-sm)]" style={{ background: 'var(--input-bg)', color: mutedColor }}>
+          <div>
+            当前访问 IP：
+            <span className="ml-1 font-mono" style={{ color: textColor }}>{loading ? '检测中…' : (meta?.clientIp || '未知')}</span>
+            {meta?.viaProxy && meta.remoteAddress && <span>（经代理 {meta.remoteAddress} 转发）</span>}
+          </div>
+          {!loading && meta && (
+            <div className="mt-1" style={{ color: meta.currentIpInWhitelist ? mutedColor : '#f59e0b' }}>
+              {meta.currentIpInWhitelist ? '该 IP 已在当前名单内' : '该 IP 不在当前名单内'}
+            </div>
+          )}
+        </div>
+
+        {warnLockout && (
+          <div className="mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[length:var(--fs-sm)] text-amber-400" style={{ background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.25)' }}>
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>当前 IP 不在名单内。保存后你下次登录会被拒绝，请先点「加入当前 IP」。</span>
+          </div>
+        )}
+
+        <label className="mb-3 flex items-center gap-2 text-[length:var(--fs-lg)]" style={{ color: textColor }}>
+          <input type="checkbox" checked={enabled} disabled={loading || saving} onChange={e => setEnabled(e.target.checked)} />
+          启用登录 IP 白名单
+        </label>
+
+        <textarea
+          value={entriesText}
+          onChange={e => { setEntriesText(e.target.value); setErr(''); setSuccess('') }}
+          rows={7}
+          spellCheck={false}
+          placeholder={'223.104.40.0/24\n111.196.165.0/24'}
+          className="mb-2 w-full rounded-xl px-3 py-2 font-mono text-[length:var(--fs-md)] focus:outline-none focus:border-blue-500/30"
+          style={inputStyle}
+        />
+
+        {err && <ErrBanner>{err}</ErrBanner>}
+        {success && <div className="mb-2 text-[length:var(--fs-md)] text-emerald-400">{success}</div>}
+
+        <div className="flex gap-2">
+          <button onClick={addCurrentIp} disabled={loading || saving || !meta?.clientIp}
+            className="h-9 flex-1 rounded-xl text-[length:var(--fs-lg)] border transition-colors disabled:opacity-40"
+            style={{ color: mutedColor, borderColor: 'var(--input-border)', background: 'var(--bg-card-hover)' }}>
+            加入当前 IP
+          </button>
+          <button onClick={submit} disabled={loading || saving}
+            className="h-9 flex-1 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
+            {saving ? '保存中...' : '保存'}
+          </button>
+          <button onClick={onClose}
+            className="h-9 flex-1 rounded-xl text-[length:var(--fs-lg)] border transition-colors"
+            style={{ color: mutedColor, borderColor: 'var(--input-border)', background: 'var(--bg-card-hover)' }}>
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// =====================================================================
 // AimuxGuideModal — 展示如何用 aimux bridge client 反向连接到当前 server
 //   - 外部 aimux client 不直连 bridge (bridge 只 bind 127.0.0.1)
 //   - 而是走 mobius 反代 /aimux_bridge/*, 用当前用户的 mobius JWT 作 --token
