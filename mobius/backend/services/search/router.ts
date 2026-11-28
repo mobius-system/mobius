@@ -84,7 +84,8 @@ router.get('/', auth, async (req, res) => {
         last_active: row.last_active, model: row.model, fragments: hit.fragments }];
     });
     res.json({ query: parsed.query, results, total: results.length, range, indexing: found.indexing,
-      unavailable_sessions: found.unavailable_sessions, truncated: found.truncated, took_ms: Date.now() - started });
+      unavailable_sessions: found.unavailable_sessions, missing_sessions: found.missing_sessions,
+      truncated: found.truncated, took_ms: Date.now() - started });
   } catch (error: any) {
     if (!controller.signal.aborted) res.status(503).json({ error: error.message });
   }

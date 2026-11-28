@@ -10,7 +10,36 @@ db.pragma('cache_size=-8192');
 let inventory: Array<{ sessionId: string; path: string | null; backend: string }> = [];
 let allowed = new Set<string>();
 let cursor = 0;
+let sweepNeeded = false;
 const sizes = new Map<string, string>();
+
+// ✨ 可用性扫描: 原始记录已不存在 (无路径 / 文件被删) 的会话登记到 history_search_unavailable,
+//    查询端据此把它们从「尚未归集」里剔除; 文件回来或会话退出清单时删标记, 回到正常同步. 只写差量.
+// ✨ Availability sweep: sessions whose transcript is gone (no path / file deleted) are recorded in
+//    history_search_unavailable so queries stop counting them as a backlog; a returning file or a
+//    session leaving the inventory clears its mark and normal syncing resumes. Only the diff is written.
+function sweepAvailability(): void {
+  const mark = db.prepare('INSERT OR REPLACE INTO history_search_unavailable VALUES(?,?,?)');
+  const remove = db.prepare('DELETE FROM history_search_unavailable WHERE session_id=?');
+  db.transaction(() => {
+    const current = new Map((db.prepare('SELECT session_id,reason FROM history_search_unavailable').all() as any[])
+      .map(row => [row.session_id, row.reason] as [string, string]));
+    const next = new Map<string, string>();
+    for (const source of inventory) {
+      if (!source.path) { next.set(source.sessionId, 'no_path'); continue; }
+      let present = true;
+      try { present = fs.statSync(source.path).isFile(); }
+      catch (error: any) {
+        if (error.code !== 'ENOENT') { console.warn('[search] availability:', error.message); continue; }
+        present = false;
+      }
+      if (!present) next.set(source.sessionId, 'missing');
+    }
+    const now = new Date().toISOString();
+    for (const [sessionId, reason] of next) if (current.get(sessionId) !== reason) mark.run(sessionId, reason, now);
+    for (const sessionId of current.keys()) if (!next.has(sessionId)) remove.run(sessionId);
+  }).immediate();
+}
 
 function syncSource(): void {
   for (let count = 0; count < Math.min(20, inventory.length); count++) {
@@ -44,6 +73,7 @@ process.on('message', (message: any) => {
   if (message.type === 'inventory') {
     inventory = message.sources;
     allowed = new Set(inventory.map(source => source.sessionId));
+    sweepNeeded = true;
   } else if (message.type === 'query') {
     try { process.send?.({ id: message.id, result: queryIndex(db, message.request) }); }
     catch (error: any) { process.send?.({ id: message.id, error: error.message }); }
@@ -61,6 +91,10 @@ if (process.env.MOBIUS_SEARCH_WORKER === 'indexer') {
     let more = false;
     try {
       if (inventory.length) {
+        // 扫描成功才清标记: 争锁失败 (SQLITE_BUSY) 时下一轮重试, 不会丢掉这次清单的可用性更新.
+        // Clear the flag only after a successful sweep: a lost lock race (SQLITE_BUSY) retries next cycle
+        // instead of dropping this inventory's availability update.
+        if (sweepNeeded) { sweepAvailability(); sweepNeeded = false; }
         if (Date.now() - lastSync >= 1000) { lastSync = Date.now(); syncSource(); }
         const metrics = {} as BatchMetrics;
         more = indexBatch(db, allowed, 10, metrics);

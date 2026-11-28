@@ -66,5 +66,22 @@ drain()
 assert.strictEqual(search('修复 连接').hits[0].fragments[0].uuid, 'new')
 const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name='history_search_fts'").get().sql
 assert.ok(sql.includes("content=''"), 'index must not store another copy of message text')
+// 「尚未归集」只算真能归集但还没归的: 无状态行和 error 行计入, 已入库的不计;
+// 原始记录已消失 (history_search_unavailable) 的会话单独计数, 撤销标记后恢复计入.
+// "Not yet ingested" counts only sessions that can still be ingested: no state row or an error row
+// count, an ingested one does not; sessions whose transcript is gone (history_search_unavailable)
+// are tallied separately and count again once the mark is withdrawn.
+db.prepare('INSERT INTO ingest_state VALUES(?,?)').run('ingested', null)
+db.prepare('INSERT INTO ingest_state VALUES(?,?)').run('failed', '原生 jsonl 变小')
+const coverage = options => queryIndex(db, { query: '数据库 修复', sessionIds: ['gone', 'pending', 'failed', 'ingested'],
+  limit: 50, maxFragments: 3, ...options })
+assert.strictEqual(coverage().unavailable_sessions, 3)
+assert.strictEqual(coverage().missing_sessions, 0)
+db.prepare('INSERT INTO history_search_unavailable VALUES(?,?,?)').run('gone', 'missing', new Date().toISOString())
+assert.strictEqual(coverage().unavailable_sessions, 2)
+assert.strictEqual(coverage().missing_sessions, 1)
+db.prepare('DELETE FROM history_search_unavailable').run()
+assert.strictEqual(coverage().unavailable_sessions, 3)
+assert.strictEqual(coverage().missing_sessions, 0)
 db.close()
 console.log('indexed-search: ok')

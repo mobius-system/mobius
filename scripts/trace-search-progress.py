@@ -12,11 +12,12 @@ def main():
             position = connection.execute("SELECT last_rowid FROM history_search_state WHERE id=1").fetchone()[0]
             maximum = connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM entries").fetchone()[0]
             pending = connection.execute("SELECT COUNT(*) FROM history_search_pending").fetchone()[0]
+            vanished = connection.execute("SELECT COUNT(*) FROM history_search_unavailable").fetchone()[0]
             now = time.monotonic()
             percent = position / maximum * 100 if maximum else 100
             speed = ((position - previous_position) / (now - previous_time) if previous_time else 0)
             eta = f"{(maximum - position) / speed / 60:.0f} min" if speed > 0 else "n/a"
-            print(f"{time.strftime('%H:%M:%S')} | scan {percent:5.1f}% ({position:,}/{maximum:,}) | pending {pending:,} | {speed:.0f}/s | ETA {eta}", flush=True)
+            print(f"{time.strftime('%H:%M:%S')} | scan {percent:5.1f}% ({position:,}/{maximum:,}) | pending {pending:,} | transcripts gone {vanished:,} | {speed:.0f}/s | ETA {eta}", flush=True)
             metrics = connection.execute(
                 "SELECT updated_at,cpu_percent,read_ms,tokenize_ms,write_ms,processed,skipped FROM history_search_metrics WHERE id=1"
             ).fetchone()

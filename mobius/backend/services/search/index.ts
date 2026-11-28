@@ -13,6 +13,7 @@ export function initializeSearchIndex(db: Database.Database): void {
     INSERT OR IGNORE INTO history_search_state(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS history_search_pending (entry_rowid INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS history_search_processed (entry_rowid INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS history_search_unavailable (session_id TEXT PRIMARY KEY, reason TEXT NOT NULL, recorded_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS history_search_metrics (id INTEGER PRIMARY KEY CHECK(id=1), updated_at TEXT, cpu_percent REAL,
       read_ms REAL, tokenize_ms REAL, write_ms REAL, processed INTEGER, skipped INTEGER);
     CREATE TRIGGER IF NOT EXISTS history_search_insert AFTER INSERT ON entries BEGIN
@@ -95,8 +96,14 @@ export function queryIndex(db: Database.Database, request: IndexedSearchRequest)
   const pending = db.prepare(`SELECT EXISTS(SELECT 1 FROM entries e JOIN readable_sessions s ON s.id=e.session_id
     WHERE e.rowid>?) OR EXISTS(SELECT 1 FROM history_search_pending p JOIN entries e ON e.rowid=p.entry_rowid
     JOIN readable_sessions s ON s.id=e.session_id) AS building`).get(state.last_rowid) as any;
+  // 「尚未归集」只算真能归集但还没归的: 原始记录已消失的会话 (history_search_unavailable) 单独计数, 不冒充待办.
+  // "Not yet ingested" counts only sessions that can still be ingested; sessions whose transcript is
+  // gone (history_search_unavailable) are tallied separately instead of posing as a backlog.
   const missing = db.prepare(`SELECT COUNT(*) AS total FROM readable_sessions s
-    WHERE NOT EXISTS(SELECT 1 FROM ingest_state i WHERE i.session_id=s.id AND i.error IS NULL)`).get() as any;
+    WHERE NOT EXISTS(SELECT 1 FROM ingest_state i WHERE i.session_id=s.id AND i.error IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM history_search_unavailable u WHERE u.session_id=s.id)`).get() as any;
+  const vanished = db.prepare(`SELECT COUNT(*) AS total FROM readable_sessions s
+    WHERE EXISTS(SELECT 1 FROM history_search_unavailable u WHERE u.session_id=s.id)`).get() as any;
   const groups = new Map<string, any[]>();
   let checked = 0;
   let truncated = false;
@@ -119,5 +126,6 @@ export function queryIndex(db: Database.Database, request: IndexedSearchRequest)
     groups.get(row.session_id)!.push({ uuid: row.uuid, role: content.role, snippet, timestamp: row.ts ? new Date(row.ts).toISOString() : null });
   }
   return { hits: [...groups].map(([session_id, fragments]) => ({ session_id, fragments })),
-    indexing: !!pending.building, unavailable_sessions: missing.total, truncated, took_ms: Date.now() - started };
+    indexing: !!pending.building, unavailable_sessions: missing.total, missing_sessions: vanished.total,
+    truncated, took_ms: Date.now() - started };
 }

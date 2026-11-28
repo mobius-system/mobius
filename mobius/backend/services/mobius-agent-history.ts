@@ -1017,7 +1017,15 @@ function syncSession(sessionId: string, primaryPath: string | null | undefined, 
     state = st.getState.get(sessionId) as any;
     created = true;
   }
-  if (state.error) return { ok: false, error: state.error };
+  // 旧版截断检测留下的粘性错误 (markError 现已无调用点): 文件确实比书签短时放行到 scanPrimary 的
+  // 书签重置分支 (那里会清掉 error), 其余错误维持直接返回.
+  // A sticky error left by the old truncation detector (markError has no callers now): when the file
+  // really is shorter than the bookmark, fall through to scanPrimary's bookmark reset, which clears it;
+  // any other error still returns at once.
+  if (state.error) {
+    const size = primaryPath && fs.existsSync(primaryPath) ? fs.statSync(primaryPath).size : null;
+    if (size == null || size >= (state.primary_read_bytes || 0)) return { ok: false, error: state.error };
+  }
   if (!primaryPath) return { ok: true, inserted: 0 };
 
   // 换轨 (respawn 换了原生会话): 先把旧轨读到尾, 再从 0 读新轨.
