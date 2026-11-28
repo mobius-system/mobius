@@ -97,13 +97,17 @@ export function queryIndex(db: Database.Database, request: IndexedSearchRequest)
     WHERE e.rowid>?) OR EXISTS(SELECT 1 FROM history_search_pending p JOIN entries e ON e.rowid=p.entry_rowid
     JOIN readable_sessions s ON s.id=e.session_id) AS building`).get(state.last_rowid) as any;
   // 「尚未归集」只算真能归集但还没归的: 原始记录已消失的会话 (history_search_unavailable) 单独计数, 不冒充待办.
+  // 两个数相加 = 旧口径 (凡无可用状态行即算); vanished 只含确实因此被剔除的, 已入库的会话即便文件没了也仍可搜索.
   // "Not yet ingested" counts only sessions that can still be ingested; sessions whose transcript is
-  // gone (history_search_unavailable) are tallied separately instead of posing as a backlog.
+  // gone (history_search_unavailable) are tallied separately instead of posing as a backlog. The two
+  // sum to the old figure (no usable state row); vanished holds only those actually excluded, since an
+  // already-ingested session stays searchable even after its file disappears.
   const missing = db.prepare(`SELECT COUNT(*) AS total FROM readable_sessions s
     WHERE NOT EXISTS(SELECT 1 FROM ingest_state i WHERE i.session_id=s.id AND i.error IS NULL)
       AND NOT EXISTS(SELECT 1 FROM history_search_unavailable u WHERE u.session_id=s.id)`).get() as any;
   const vanished = db.prepare(`SELECT COUNT(*) AS total FROM readable_sessions s
-    WHERE EXISTS(SELECT 1 FROM history_search_unavailable u WHERE u.session_id=s.id)`).get() as any;
+    WHERE EXISTS(SELECT 1 FROM history_search_unavailable u WHERE u.session_id=s.id)
+      AND NOT EXISTS(SELECT 1 FROM ingest_state i WHERE i.session_id=s.id AND i.error IS NULL)`).get() as any;
   const groups = new Map<string, any[]>();
   let checked = 0;
   let truncated = false;
