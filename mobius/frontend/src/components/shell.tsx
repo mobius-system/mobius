@@ -805,7 +805,6 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
   // 非会话区域 (用户主页/项目页/easy_mode 页本身) 仍走全局 layout_mode 切换页面.
   const sessionEasyEnabled = easyModeEnabled
   const [showChangePw, setShowChangePw] = useState(false)
-  const [showIpWhitelist, setShowIpWhitelist] = useState(false)
   const [showAimuxGuide, setShowAimuxGuide] = useState(false)
   const [showDesktopDownload, setShowDesktopDownload] = useState(false)
   const [showTerminalInstall, setShowTerminalInstall] = useState(false)
@@ -1551,12 +1550,6 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" /></svg>
                   修改密码
                 </button>
-                <button onClick={() => { setShowUserMenu(false); setShowIpWhitelist(true) }}
-                  className="w-full px-3 py-1.5 text-left text-[length:var(--fs-md)] hover:bg-[var(--bg-hover)] flex items-center gap-2"
-                  style={{ color: 'var(--text-primary)' }}>
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 4v5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V7l7-4zm0 5v4m0 3h.01" /></svg>
-                  登录 IP 白名单
-                </button>
                 <button onClick={() => { setShowUserMenu(false); toggleTheme() }}
                   className="w-full px-3 py-1.5 text-left text-[length:var(--fs-md)] hover:bg-[var(--bg-hover)] flex items-center gap-2 md:hidden"
                   style={{ color: 'var(--text-primary)' }}>
@@ -1584,7 +1577,6 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
           first-paint weight on every page. */}
       <Suspense fallback={null}>
         {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
-        {showIpWhitelist && <IpWhitelistModal onClose={() => setShowIpWhitelist(false)} />}
         {showAimuxGuide && <AimuxGuideModal onClose={() => setShowAimuxGuide(false)} />}
         {showDesktopDownload && <DesktopDownloadModal onClose={() => setShowDesktopDownload(false)} />}
         {showTerminalInstall && <TerminalInstallModal onClose={() => setShowTerminalInstall(false)} />}
@@ -1625,7 +1617,6 @@ const AdminPanel = lazyWithRetry(() => import('./panels').then(module => ({ defa
 // is deliberately excluded: it is visible on the normal-mode first paint, and deferring it
 // would make the top-bar button pop in late.
 const ChangePasswordModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.ChangePasswordModal })))
-const IpWhitelistModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.IpWhitelistModal })))
 const AimuxGuideModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.AimuxGuideModal })))
 const DesktopDownloadModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.DesktopDownloadModal })))
 const MobileDownloadModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.MobileDownloadModal })))
