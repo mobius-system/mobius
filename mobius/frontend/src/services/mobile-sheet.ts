@@ -9,7 +9,9 @@
  * 用法: 把 `() => setOpen(false)` 换成 `() => closeMobileSheet(() => setOpen(false))`.
  * 多个弹层同时存在时取 DOM 里第一个命中的 (弹层互斥, 实际只有一个).
  */
-const SHEET_SELECTOR = [
+// 弹层清单同时供聊天快捷键判定「有弹层打开就暂停」复用 (session-keyboard-shortcuts.ts).
+// The layer list is shared with the chat shortcuts, which pause while any of these is open.
+export const SHEET_SELECTOR = [
   '.mobius-sheet-panel',
   '[data-testid="easy-session-project-menu"]',
   '[data-testid="easy-session-model-picker"]',
