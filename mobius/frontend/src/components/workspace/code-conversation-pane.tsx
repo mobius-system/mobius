@@ -1624,7 +1624,9 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
                     aria-selected={isActive}
                     title={tab.entry.abs_path}
                     onClick={() => setActiveKey(tab.key)}
-                    onAuxClick={e => { if (e.button === 1) { e.preventDefault(); closeTab(tab.key) } }}
+                    // ✨ 中键关闭必须在 mousedown 处理: 标签多到横向溢出后容器可滚动, Chromium 会在 auxclick 之前于 mousedown 启动中键自动滚动手势并吞掉事件, auxclick 收不到 → 这里 preventDefault 阻止手势并按下即关 (VS Code 同款做法).
+                    // ✨ Middle-click close must be handled on mousedown: once tabs overflow and the bar scrolls, Chromium starts the autoscroll gesture on mousedown before auxclick and swallows the event → preventDefault here to stop it and close on press (same approach as VS Code).
+                    onMouseDown={e => { if (e.button === 1) { e.preventDefault(); closeTab(tab.key) } }}
                     className={`group relative flex min-w-0 max-w-[220px] flex-shrink-0 cursor-pointer select-none items-center gap-1.5 border-r pl-2.5 pr-1.5 transition-colors ${cc.hover}`}
                     style={{
                       borderColor: cc.border,
