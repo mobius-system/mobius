@@ -135,7 +135,7 @@ function normalizeForgottenFlagMessage(value) {
 
 // 目标 aimux 版本: 安装命令、帮助话术与客户端对齐都从这里取, 避免多处硬编码.
 // 由 .env 注入 (AIMUX_VERSION), 未配置时回退到当前发布版本.
-const AIMUX_VERSION = String(process.env.AIMUX_VERSION || '0.3.91').trim() || '0.3.91';
+const AIMUX_VERSION = String(process.env.AIMUX_VERSION || '0.3.92').trim() || '0.3.92';
 
 module.exports = {
   PORT: parseInt(process.env.MOBIUS_PORT || '45614', 10),
