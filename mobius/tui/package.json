@@ -11,6 +11,8 @@
     "dev": "tsx src/main.tsx",
     "start": "tsx src/main.tsx",
     "typecheck": "tsc --noEmit",
+    "sync:aimux-version": "node scripts/sync-aimux-version.mjs",
+    "prepublishOnly": "node scripts/sync-aimux-version.mjs --check && npm run typecheck",
     "test:integration": "tsx tests/integration.test.ts",
     "test:size": "tsx tests/terminal-size.test.ts",
     "test:ui": "tsx tests/ui.test.tsx",
