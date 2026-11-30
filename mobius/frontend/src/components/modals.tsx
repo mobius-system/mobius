@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
 import { ChevronDown, ExternalLink, Folder, FolderOpen, Loader2, Pencil, AlertTriangle, CopyPlus, Eye, Square, CheckSquare, X } from 'lucide-react'
-import { useStore, api, APP_DIR } from '../store'
+import { useStore, api, APP_DIR, AIMUX_VERSION } from '../store'
 import { GithubIcon, timeAgo } from './shell'
 import { SkillsManager } from './skills'
 import { MemoriesManager } from './memories'
@@ -3718,7 +3718,7 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
   // 输入为空时回退到默认值, 避免生成 --identifier 空参数导致命令非法
   const effectiveIdentifier = identifier.trim() || defaultIdentifier
 
-  const installCmd = 'pip install --force-reinstall aimux==0.3.91'
+  const installCmd = `pip install --force-reinstall aimux==${AIMUX_VERSION}`
   const connectCmd = `aimux reverse connect ${baseUrl} --identifier ${effectiveIdentifier} --token ${userJwt}`
   // 步骤4 话术: 命名占位用第2步输入的 identifier (实时随输入更新); skill 路径用后端 branding 下发的
   // APP_DIR 绝对路径展开 (用户要求显示绝对路径, agent 无论 cwd 在哪都能直达内置 skill 源目录);

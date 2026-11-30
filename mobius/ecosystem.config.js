@@ -8,6 +8,7 @@ const LOG_DIR = process.env.MOBIUS_LOG_DIR || '/data/logs';
 
 const envKeys = [
   'APP_DIR',
+  'AIMUX_VERSION',
   'MOBIUS_HIDDEN_FOLDER_NAME',
   'MOBIUS_PORT',
   'VITE_PORT',
