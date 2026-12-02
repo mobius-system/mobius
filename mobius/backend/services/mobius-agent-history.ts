@@ -60,12 +60,16 @@ function buildStatements(db: Database.Database) {
                              VALUES (?, ?, ?, ?, ?, ?, ?)`),
     getRound: db.prepare('SELECT * FROM rounds WHERE session_id = ? AND group_seq = ?'),
     getEntry: db.prepare('SELECT json FROM entries WHERE session_id = ? AND uuid = ? LIMIT 1'),
+    getGroupOpener: db.prepare('SELECT uuid, json FROM entries WHERE session_id = ? AND group_seq = ? AND round_opener = 1 ORDER BY seq_in_group ASC LIMIT 1'),
     updateRoundCount: db.prepare('UPDATE rounds SET entry_count = ? WHERE session_id = ? AND group_seq = ?'),
     listRounds: db.prepare('SELECT * FROM rounds WHERE session_id = ? ORDER BY group_seq ASC'),
     insertEntry: db.prepare(`INSERT OR IGNORE INTO entries (session_id, uuid, seq, group_seq, seq_in_group, round_opener, origin, ts, json)
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateEntryGroup: db.prepare('UPDATE entries SET group_seq = ?, seq_in_group = ? WHERE session_id = ? AND uuid = ?'),
     listGroupEntries: db.prepare('SELECT uuid, json, round_opener FROM entries WHERE session_id = ? AND group_seq = ? ORDER BY seq_in_group ASC'),
+    listGroupEntriesDesc: db.prepare('SELECT uuid, json FROM entries WHERE session_id = ? AND group_seq = ? ORDER BY seq_in_group DESC'),
+    listSessionEntriesAsc: db.prepare('SELECT seq, json FROM entries WHERE session_id = ? ORDER BY seq ASC'),
+    listSessionEntriesDesc: db.prepare('SELECT seq, json FROM entries WHERE session_id = ? ORDER BY seq DESC'),
     lastEntry: db.prepare('SELECT json FROM entries WHERE session_id = ? ORDER BY seq DESC LIMIT 1'),
     deleteState: db.prepare('DELETE FROM ingest_state WHERE session_id = ?'),
     getSessionByPath: db.prepare('SELECT session_id FROM ingest_state WHERE primary_path = ? LIMIT 1'),
@@ -562,6 +566,10 @@ function flushSink(sessionId: string, sink: CommitSink): void {
 
 // ── 书签式增量读取: 只产完整行, 书签只前进到行尾 ─────────────────────────
 
+/*
+ * Stream complete lines incrementally from a file starting at startByte, concatenating multi-chunk
+ * lines once at the newline boundary to stay O(N) even on multi-MB JSONL records.
+ */
 function* iterateNewLines(filePath: string, startByte: number): Generator<{ text: string; endByte: number }> {
   let fd: number | null = null;
   try {
@@ -577,25 +585,39 @@ function* iterateNewLines(filePath: string, startByte: number): Generator<{ text
     const size = fs.fstatSync(fd).size;
     if (startByte >= size) return;
     let pos = Math.max(0, startByte);
-    let carryStart = pos;
-    let carry = Buffer.alloc(0);
+    let carryChunks: Buffer[] = [];
     const CHUNK = 256 * 1024;
     while (pos < size) {
       const want = Math.min(CHUNK, size - pos);
       const buf = Buffer.alloc(want);
       const n = fs.readSync(fd, buf, 0, want, pos);
       if (n <= 0) break;
-      const data = Buffer.concat([carry, buf.subarray(0, n)]);
-      const dataStart = carryStart;
+      const sub = n === want ? buf : buf.subarray(0, n);
       let from = 0;
-      let nl = data.indexOf(10, from);
-      while (nl >= 0) {
-        yield { text: data.subarray(from, nl).toString('utf8'), endByte: dataStart + nl + 1 };
-        from = nl + 1;
-        nl = data.indexOf(10, from);
+      let nl = sub.indexOf(10, from);
+      // 跨块大行先暂存 chunk 数组, 见换行再一次性 concat, 避免 8MB 行反复复制退化成 O(N^2)
+      // Buffer multi-chunk lines in an array and concat once at '\n' so 8MB lines stay O(N)
+      if (nl < 0) {
+        carryChunks.push(sub);
+        pos += n;
+        continue;
       }
-      carry = data.subarray(from);
-      carryStart = dataStart + from;
+      while (nl >= 0) {
+        let lineBuf: Buffer;
+        if (carryChunks.length > 0) {
+          if (nl > from) carryChunks.push(sub.subarray(from, nl));
+          lineBuf = Buffer.concat(carryChunks);
+          carryChunks = [];
+        } else {
+          lineBuf = sub.subarray(from, nl);
+        }
+        yield { text: lineBuf.toString('utf8'), endByte: pos + nl + 1 };
+        from = nl + 1;
+        nl = sub.indexOf(10, from);
+      }
+      if (from < sub.length) {
+        carryChunks = [sub.subarray(from)];
+      }
       pos += n;
     }
   } finally {
@@ -1083,35 +1105,73 @@ function isEssentialFinalEntry(entry: any): boolean {
   return false;
 }
 
+const ESSENTIAL_DICT_CACHE_MAX = 4000;
+const essentialDictCache = new Map<string, { opener: any | null; final: any | null }>();
+
+/*
+ * Drop cached essential projections for one session when its data is deleted.
+ */
+function clearEssentialDictCacheForSession(sessionId: string): void {
+  const prefix = `${sessionId}:`;
+  for (const key of essentialDictCache.keys()) {
+    if (key.startsWith(prefix)) essentialDictCache.delete(key);
+  }
+}
+
+/*
+ * Resolve only the opener and final assistant entry for one round without materialising the whole
+ * group in memory. Uses point lookup for opener, reverse cursor iteration for final, and an LRU
+ * cache keyed by (sessionId, group_seq, entry_count) because historical rounds are immutable.
+ */
 function essentialDictForRound(sessionId: string, round: any): { opener: any | null; final: any | null } {
+  const cacheKey = `${sessionId}:${round.group_seq}:${round.entry_count || 0}`;
+  const cached = essentialDictCache.get(cacheKey);
+  if (cached) {
+    essentialDictCache.delete(cacheKey);
+    essentialDictCache.set(cacheKey, cached);
+    return cached;
+  }
+
   const st = S();
-  const rows = st.listGroupEntries.all(sessionId, round.group_seq) as any[];
   let opener: any | null = null;
   let openerUuid = '';
+  // ✨ 核心: opener 走主键/首条定位, 不加载整组条目 (单组可能含数百 MB 截图)
+  // ✨ Core: fetch opener via point lookup instead of loading the entire group (which may be hundreds of MB)
   if (round.round_opener_uuid) {
-    const openerRow = rows.find((row) => row.uuid === round.round_opener_uuid);
-    opener = openerRow ? safeParseJson(openerRow.json) : null;
-    openerUuid = openerRow?.uuid || '';
+    const openerRow = st.getEntry.get(sessionId, round.round_opener_uuid) as { json?: string } | undefined;
+    opener = openerRow?.json ? safeParseJson(openerRow.json) : null;
+    openerUuid = opener ? String(round.round_opener_uuid) : '';
   }
   if (!opener) {
-    const openerRow = rows.find((row) => Number(row.round_opener) === 1);
-    opener = openerRow ? safeParseJson(openerRow.json) : null;
-    openerUuid = openerRow?.uuid || '';
+    const openerRow = st.getGroupOpener.get(sessionId, round.group_seq) as { uuid?: string; json?: string } | undefined;
+    opener = openerRow?.json ? safeParseJson(openerRow.json) : null;
+    openerUuid = opener && openerRow?.uuid ? String(openerRow.uuid) : '';
   }
+
   let final: any | null = null;
   let finalUuid = '';
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
-    const entry = safeParseJson(rows[index].json);
+  // ✨ 核心: 逆序游标逐行找最后一条 assistant 文本, 命中即停, 峰值内存 O(1 行)
+  // ✨ Core: stream rows in reverse via cursor and stop on the first assistant text entry (O(1 row) memory)
+  for (const row of st.listGroupEntriesDesc.iterate(sessionId, round.group_seq) as IterableIterator<{ uuid: string; json: string }>) {
+    if (!row?.json || !row.json.includes('assistant')) continue;
+    const entry = safeParseJson(row.json);
     if (isEssentialFinalEntry(entry)) {
       final = entry;
-      finalUuid = rows[index].uuid;
+      finalUuid = row.uuid;
       break;
     }
   }
-  return {
+
+  const result = {
     opener: projectHistoryEntryImages(sessionId, opener, openerUuid),
     final: projectHistoryEntryImages(sessionId, final, finalUuid),
   };
+  if (essentialDictCache.size >= ESSENTIAL_DICT_CACHE_MAX) {
+    const oldestKey = essentialDictCache.keys().next().value;
+    if (oldestKey !== undefined) essentialDictCache.delete(oldestKey);
+  }
+  essentialDictCache.set(cacheKey, result);
+  return result;
 }
 
 function getGroups(sessionId: string, withEssential = false): { session_version: number; groups: GroupMeta[] } {
@@ -1136,7 +1196,8 @@ function getGroups(sessionId: string, withEssential = false): { session_version:
 }
 
 /*
- * Return one group's entry list for protocol ②, replacing image payloads with resource URLs.
+ * Return one group's entry list for protocol ②, streaming via cursor so raw base64 payloads are
+ * projected and released row-by-row rather than stacked in V8 heap all at once.
  */
 function getGroupEntries(sessionId: string, groupSeq: number): { group_id: string; version: number; entries: any[] } | null {
   const st = S();
@@ -1144,11 +1205,17 @@ function getGroupEntries(sessionId: string, groupSeq: number): { group_id: strin
   // 组行不存在 = 该组已被删除或从未存在，调用方按 404 处理
   // A missing group row means the group was deleted or never existed, the caller answers 404
   if (!round) return null;
-  const rows = st.listGroupEntries.all(sessionId, groupSeq) as any[];
+  const entries: any[] = [];
+  // 游标逐行投影图片, 避免整组几百 MB 原始 JSON 与投影结果同时驻留堆内存
+  // Stream rows through a cursor so raw multi-MB base64 strings can be GC'd right after projection
+  for (const r of st.listGroupEntries.iterate(sessionId, groupSeq) as IterableIterator<{ uuid: string; json: string }>) {
+    const parsed = safeParseJson(r.json);
+    if (parsed) entries.push(projectHistoryEntryImages(sessionId, parsed, r.uuid));
+  }
   return {
     group_id: String(groupSeq),
-    version: round.entry_count || rows.length,
-    entries: rows.map((r) => projectHistoryEntryImages(sessionId, safeParseJson(r.json), r.uuid)).filter(Boolean),
+    version: round.entry_count || entries.length,
+    entries,
   };
 }
 
@@ -1158,19 +1225,88 @@ function getEntryImage(sessionId: string, entryUuid: string, imageIndex: number)
   return historyEntryImageAt(safeParseJson(row.json), imageIndex);
 }
 
-/** 旧 getHistory 语义的库版: 全部条目按到达序. assistant 快照 / 标题扫描仍在用. */
+/*
+ * Stream all stored raw JSON rows of a session in arrival order (seq ASC) via a SQLite cursor so
+ * read-only consumers (waterfall, assistant snapshot) stay O(1 row) in heap even on multi-GB sessions.
+ */
+function iterateStoredEntries(
+  sessionId: string,
+  primaryPath: string | null | undefined,
+  onRow: (row: { seq: number; json: string }, index: number) => void,
+  opts: {
+    containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean;
+    pendingInputs?: string[];
+  } = {},
+): { total: number; sentinel: number } {
+  if (primaryPath) {
+    try { syncSession(sessionId, primaryPath, opts.containDequeueEvent, opts.pendingInputs || []); } catch {}
+  }
+  const st = S();
+  let total = 0;
+  // 逐行流式读取, 绝不 .all() 拉空堆内存; 回调内不得对本库发起写事务
+  // Stream one row at a time instead of .all(); callbacks must remain read-only on this DB
+  for (const row of st.listSessionEntriesAsc.iterate(sessionId) as IterableIterator<{ seq: number; json: string }>) {
+    onRow(row, total);
+    total += 1;
+  }
+  const state = st.getState.get(sessionId) as any;
+  return {
+    total,
+    sentinel: state ? (state.primary_read_bytes || 0) : 0,
+  };
+}
+
+/*
+ * Scan a session's stored entries in reverse (seq DESC) via a SQLite cursor and return the first
+ * non-null match. An optional rawFilter skips JSON.parse on non-matching rows.
+ */
+function findLatestStoredEntry<T>(
+  sessionId: string,
+  primaryPath: string | null | undefined,
+  matcher: (entry: any) => T | null | undefined,
+  opts: {
+    containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean;
+    pendingInputs?: string[];
+    rawFilter?: (rawJson: string) => boolean;
+  } = {},
+): { found: boolean; value: T | null; hadRows: boolean } {
+  if (primaryPath) {
+    try { syncSession(sessionId, primaryPath, opts.containDequeueEvent, opts.pendingInputs || []); } catch {}
+  }
+  const st = S();
+  let hadRows = false;
+  for (const row of st.listSessionEntriesDesc.iterate(sessionId) as IterableIterator<{ seq: number; json: string }>) {
+    hadRows = true;
+    if (opts.rawFilter && !opts.rawFilter(row.json)) continue;
+    const entry = safeParseJson(row.json);
+    if (!entry) continue;
+    const matched = matcher(entry);
+    if (matched != null) return { found: true, value: matched, hadRows };
+  }
+  return { found: false, value: null, hadRows };
+}
+
+/** 旧 getHistory 语义的库版: 全部条目按到达序. 仅供兼容/脚本使用; 大会话请改用 iterateStoredEntries. */
 function getHistorySnapshot(sessionId: string, primaryPath: string | null | undefined, containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean, pendingInputs: string[] = []): {
   entries: any[]; total: number; truncated: boolean; sentinel: any;
 } {
   if (primaryPath) {
     try { syncSession(sessionId, primaryPath, containDequeueEvent, pendingInputs); } catch {}
   }
-  const db = openStore();
-  const rows = db.prepare('SELECT json FROM entries WHERE session_id = ? ORDER BY seq ASC').all(sessionId) as any[];
-  const state = S().getState.get(sessionId) as any;
+  const st = S();
+  const entries: any[] = [];
+  let total = 0;
+  // 游标逐行解析, 避免原始 JSON 字符串数组与解析对象同时占满堆内存
+  // Parse through a cursor so raw JSON strings are not retained alongside parsed objects
+  for (const r of st.listSessionEntriesAsc.iterate(sessionId) as IterableIterator<{ seq: number; json: string }>) {
+    total += 1;
+    const parsed = safeParseJson(r.json);
+    if (parsed) entries.push(parsed);
+  }
+  const state = st.getState.get(sessionId) as any;
   return {
-    entries: rows.map((r) => safeParseJson(r.json)).filter(Boolean),
-    total: rows.length,
+    entries,
+    total,
     truncated: false,
     sentinel: state ? (state.primary_read_bytes || 0) : 0,
   };
@@ -1206,19 +1342,24 @@ export function syncAndIterateStoredEntries(
     ? (opts.maxRowChars as number)
     : 0;
   const db = openStore();
-  const PAGE = 1000;
+  // 每页 100 行且超长行在 SQL 层置 NULL, 防止全截图会话单页把数百 MB 搬进 V8
+  // Page 100 rows at a time and null out oversized json inside SQLite so giant rows never enter V8
+  const PAGE = 100;
+  const pageStmt = db.prepare(
+    'SELECT seq, LENGTH(json) AS len, CASE WHEN ? > 0 AND LENGTH(json) > ? THEN NULL ELSE json END AS json FROM entries WHERE session_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?',
+  );
   let lastSeq = 0;
   let recordCount = 0;
   let skippedOversized = 0;
   for (;;) {
-    const rows = db.prepare('SELECT seq, json FROM entries WHERE session_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?')
-      .all(sessionId, lastSeq, PAGE) as Array<{ seq: number; json: string }>;
+    const rows = pageStmt.all(maxRowChars, maxRowChars, sessionId, lastSeq, PAGE) as Array<{ seq: number; len: number; json: string | null }>;
     if (!rows.length) break;
     for (const row of rows) {
       lastSeq = row.seq;
       // 与旧文件直读同一守卫语义: 单行超长 (整图 base64) 跳过并计数, 不进解析管线
       // Same guard as the old file reader: skip+count oversized rows, never parse them
-      if (maxRowChars && row.json.length > maxRowChars) { skippedOversized += 1; continue; }
+      if (maxRowChars && (row.json === null || row.len > maxRowChars)) { skippedOversized += 1; continue; }
+      if (!row.json) continue;
       const entry = safeParseJson(row.json);
       if (!entry) continue;
       onEntry(entry, recordCount);
@@ -1257,6 +1398,7 @@ function deleteSessionData(sessionId: string): void {
   });
   try { tx.immediate(); } catch {}
   subscribers.delete(sessionId);
+  clearEssentialDictCacheForSession(sessionId);
 }
 
 /*
@@ -1275,6 +1417,8 @@ export {
   getEntryImage,
   getPendingOpeners,
   getHistorySnapshot,
+  iterateStoredEntries,
+  findLatestStoredEntry,
   writeMobiusCoreEntry,
   writeMobiusErrorEntry,
   flushPendingOpeners,

@@ -161,6 +161,31 @@ class AgentBackend {
   // Subclasses with a better source override this:
   //   - tmux-codex: the title Codex generated for the thread, from state_5.sqlite → threads.name.
   getSessionTitle(sessionId: string, opts: QueryOpts = {}) {
+    // 优先逆序流式扫历史库并按 'ai-title' 预过滤, 绝不把 GB 级会话整库读进堆内存
+    // Prefer reverse streaming scan with an 'ai-title' prefilter so multi-GB sessions never OOM
+    try {
+      const { agentJsonlPathOf } = require('../services/agent-jsonl-path')
+      const primaryPath = agentJsonlPathOf(this, sessionId)
+      if (primaryPath) {
+        const { findLatestStoredEntry } = require('../services/mobius-agent-history')
+        const hit = findLatestStoredEntry(
+          sessionId,
+          primaryPath,
+          (entry: unknown) => extractAgentSessionTitleFromEntry(entry),
+          {
+            containDequeueEvent: typeof (this as any).containDequeueEvent === 'function'
+              ? (this as any).containDequeueEvent.bind(this)
+              : undefined,
+            rawFilter: (raw: string) => raw.includes('ai-title'),
+          },
+        )
+        if (hit.found) return hit.value
+        if (hit.hadRows) return null
+      }
+    } catch {
+      // 单测环境未初始化 DB/JWT_SECRET 时回落到 getHistory
+      // Fall back to getHistory in isolated tests where the store is unavailable
+    }
     const hist = this.getHistory(sessionId, opts) || {}
     const entries = Array.isArray(hist.entries) ? hist.entries : []
     for (let i = entries.length - 1; i >= 0; i--) {

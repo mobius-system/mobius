@@ -30,7 +30,8 @@ import { aimuxRemoteNameFromMeta, aimuxGuiAuthorizedFromMeta } from '../services
 // @ts-ignore — service 仍是 .js
 import { syncSkillsToWorkspace } from '../services/session-skills-sync';
 import { sessionPromptKind } from '../services/mobius-kinds';
-import { buildMobiusPromptRecord } from '../services/mobius-agent-history';
+import { buildMobiusPromptRecord, iterateStoredEntries } from '../services/mobius-agent-history';
+import { agentJsonlPathOf } from '../services/agent-jsonl-path';
 // @ts-ignore — service 仍是 .js
 import {
   ASSISTANT_SESSION_KEY_PREFIX,
@@ -800,9 +801,38 @@ function readAssistantSnapshot(user: any, sessionId: string): any {
   }
 
   const backend = backendForSession(session);
-  const history = backend.getHistory(sessionId);
-  const entries = Array.isArray(history?.entries) ? history.entries : [];
-  const responses = assistantResponsesFromEntries(entries);
+  const primaryPath = agentJsonlPathOf(backend, sessionId);
+  const responses: any[] = [];
+  let previous = '';
+  // 流式遍历历史库抽 assistant 文本, 避免 getHistory 把 GB 级会话整库载入 V8 堆触发 OOM
+  // Stream the history store row-by-row for assistant replies so multi-GB sessions never OOM
+  const streamed = iterateStoredEntries(
+    sessionId,
+    primaryPath,
+    (row, i) => {
+      const raw = row.json;
+      if (!raw || (!raw.includes('assistant') && !raw.includes('"output_text"') && !raw.includes('"type":"text"'))) return;
+      let entry: any;
+      try { entry = JSON.parse(raw); } catch { return; }
+      const texts = assistantTextsFromEntry(entry);
+      for (const text of texts) {
+        const normalized = text.replace(/\s+/g, ' ').trim();
+        if (!normalized || normalized === previous) continue;
+        previous = normalized;
+        responses.push({
+          id: `${i}:${responses.length}`,
+          content: text,
+          created_at: entry?.timestamp || entry?.created_at || entry?.payload?.timestamp || null,
+          source_type: entry?.type || 'assistant',
+        });
+      }
+    },
+    {
+      containDequeueEvent: typeof backend?.containDequeueEvent === 'function'
+        ? backend.containDequeueEvent.bind(backend)
+        : undefined,
+    },
+  );
   const question = readQuestion(sessionId);
   const messages = conversationMessages(sessionId, responses);
   const status = sessionStatus(session);
@@ -841,9 +871,9 @@ function readAssistantSnapshot(user: any, sessionId: string): any {
     job_accomplished,
     unavailable_reason: modelUnavailableReason,
     jsonl: {
-      total: history?.total ?? entries.length,
-      total_approximate: !!history?.totalApproximate,
-      truncated: !!history?.truncated,
+      total: streamed.total,
+      total_approximate: false,
+      truncated: false,
       response_count: responses.length,
     },
   };

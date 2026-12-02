@@ -157,26 +157,70 @@ export function taskSnapshotSignature(anchorUuid: string | null | undefined, tas
   return `${anchor}${body}`
 }
 
-// 全量回放原生 jsonl 重建任务表: 依次吸收 task_reminder 快照 (权威覆盖) 与任务工具调用。
-// 只在首次遇到任务事件时执行一次 (懒初始化); 回放时当前触发行已落盘, 会被一并吸收,
-// 调用方据此跳过对当前行的重复 apply (TaskCreate 双应用会凭空多出一个任务)。
+/*
+ * Replay a native jsonl file in bounded 256 KB chunks to rebuild the task map without loading
+ * multi-hundred-MB files into a single V8 string.
+ */
 export function buildTaskStateFromJsonl(jsonlPath: string): Map<string, TaskRecord> {
   const state = new Map<string, TaskRecord>()
-  let raw = ''
-  try { raw = fs.readFileSync(jsonlPath, 'utf8') } catch { return state }
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    let entry: any
-    try { entry = JSON.parse(trimmed) } catch { continue }
-    const reminder = extractTaskReminderSnapshot(entry)
-    if (reminder) {
-      state.clear()
-      for (const task of reminder) state.set(task.id, task)
-      continue
+  let fd: number | null = null
+  try {
+    fd = fs.openSync(jsonlPath, 'r')
+    const size = fs.fstatSync(fd).size
+    const CHUNK = 256 * 1024
+    let pos = 0
+    let carryChunks: Buffer[] = []
+
+    const consumeLine = (lineBuf: Buffer) => {
+      if (lineBuf.length === 0) return
+      const line = lineBuf.toString('utf8')
+      // 廉价预过滤: 只解析含任务关键字的行, 跳过 4-8MB 截图等无关大行
+      // Cheap prefilter: parse only lines mentioning task tools/reminders, skipping giant image rows
+      if (!line.includes('TaskCreate') && !line.includes('TaskUpdate') && !line.includes('task_reminder')) return
+      let entry: any
+      try { entry = JSON.parse(line) } catch { return }
+      const reminder = extractTaskReminderSnapshot(entry)
+      if (reminder) {
+        state.clear()
+        for (const task of reminder) state.set(task.id, task)
+        return
+      }
+      const calls = extractTaskToolCalls(entry)
+      if (calls.length > 0) applyTaskCalls(state, calls)
     }
-    const calls = extractTaskToolCalls(entry)
-    if (calls.length > 0) applyTaskCalls(state, calls)
+
+    while (pos < size) {
+      const want = Math.min(CHUNK, size - pos)
+      const buf = Buffer.alloc(want)
+      const n = fs.readSync(fd, buf, 0, want, pos)
+      if (n <= 0) break
+      const sub = n === want ? buf : buf.subarray(0, n)
+      let from = 0
+      let nl = sub.indexOf(10, from)
+      if (nl < 0) {
+        carryChunks.push(sub)
+        pos += n
+        continue
+      }
+      while (nl >= 0) {
+        if (carryChunks.length > 0) {
+          if (nl > from) carryChunks.push(sub.subarray(from, nl))
+          consumeLine(Buffer.concat(carryChunks))
+          carryChunks = []
+        } else {
+          consumeLine(sub.subarray(from, nl))
+        }
+        from = nl + 1
+        nl = sub.indexOf(10, from)
+      }
+      if (from < sub.length) carryChunks = [sub.subarray(from)]
+      pos += n
+    }
+    if (carryChunks.length > 0) consumeLine(Buffer.concat(carryChunks))
+  } catch {
+    return state
+  } finally {
+    if (fd != null) { try { fs.closeSync(fd) } catch {} }
   }
   return state
 }
