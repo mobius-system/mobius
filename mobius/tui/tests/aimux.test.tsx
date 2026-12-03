@@ -463,10 +463,12 @@ function testGuiModeAvailability() {
 }
 
 function testAlignTarget() {
-  console.log('\n[AIMUX 6e] connect-time version target: the server wins, in both directions')
-  // 连接时读服务端 broker 的 aimux 版本，本地跟它对齐 —— 比 pin 新就升，比 pin 老就降。
-  ok(alignTarget('0.3.72', '0.3.61') === '0.3.72', 'a server newer than the pin is the target (upgrade)')
-  ok(alignTarget('0.3.60', '0.3.61') === '0.3.60', 'a server older than the pin is the target too (downgrade)')
+  console.log('\n[AIMUX 6e] connect-time version target only moves forward')
+  // AIMUX 只升不降：服务端 / pin / 已安装三者取最高，服务端回滚不能把客户端拽回旧版。
+  ok(alignTarget('0.3.72', '0.3.61') === '0.3.72', 'a server newer than the pin upgrades to it')
+  ok(alignTarget('0.3.60', '0.3.61') === '0.3.61', 'a server older than the pin does not downgrade below the pin')
+  ok(alignTarget('0.3.60', '0.3.61', '0.3.70') === '0.3.70', 'an already-installed newer aimux is always kept')
+  ok(alignTarget('0.3.80', '0.3.61', '0.3.70') === '0.3.80', 'a server newer than both still upgrades')
   ok(alignTarget(null) === AIMUX_VERSION, 'an unknown server version falls back to the pin')
   ok(alignTarget(undefined) === AIMUX_VERSION, 'a missing server version falls back to the pin')
   ok(alignTarget('   ') === AIMUX_VERSION, 'a blank server version falls back to the pin')
@@ -618,17 +620,30 @@ async function fakeVenv(home: string, version: string | null, failInstall = fals
 }
 
 async function testEnsureAimuxVersionSwap() {
-  console.log('\n[AIMUX 6g] connecting swaps the local aimux to the server version')
-  for (const [installed, target, what] of [['0.3.60', '0.3.71', 'upgrade'], ['0.3.72', '0.3.71', 'downgrade']] as const) {
+  console.log('\n[AIMUX 6g] connecting upgrades aimux and never downgrades it')
+  {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), 'mobius-tui-swap-'))
     const savedHome = process.env.MOBIUS_TUI_HOME
     process.env.MOBIUS_TUI_HOME = home
     try {
-      const fake = await fakeVenv(home, installed)
-      const r = await ensureAimux(undefined, target)
-      ok(r.ok && r.version === target, `${what}: ensureAimux(${target}) over ${installed} reports the new version`)
-      ok(await fake.version() === target, `${what}: pip install aimux==${target} actually ran`)
-      ok(!r.versionWarning, `${what}: no warning when the swap succeeds`)
+      const fake = await fakeVenv(home, '0.3.60')
+      const r = await ensureAimux(undefined, '0.3.71')
+      ok(r.ok && r.version === '0.3.71', 'upgrade: ensureAimux(0.3.71) over 0.3.60 reports the new version')
+      ok(await fake.version() === '0.3.71', 'upgrade: pip install aimux==0.3.71 actually ran')
+      ok(!r.versionWarning, 'upgrade: no warning when the swap succeeds')
+    } finally { if (savedHome === undefined) delete process.env.MOBIUS_TUI_HOME; else process.env.MOBIUS_TUI_HOME = savedHome; await fs.rm(home, { recursive: true, force: true }) }
+  }
+  {
+    // AIMUX 只升不降：即使调用方传了更低目标，也必须保留本地较新版本。
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'mobius-tui-swap-'))
+    const savedHome = process.env.MOBIUS_TUI_HOME
+    process.env.MOBIUS_TUI_HOME = home
+    try {
+      const fake = await fakeVenv(home, '0.3.72')
+      const r = await ensureAimux(undefined, '0.3.71')
+      ok(r.ok && r.version === '0.3.72', 'downgrade request: the newer installed version is kept')
+      ok(await fake.version() === '0.3.72', 'downgrade request: pip install aimux==0.3.71 never runs')
+      ok(!r.versionWarning, 'downgrade request: keeping the newer version is not an error')
     } finally { if (savedHome === undefined) delete process.env.MOBIUS_TUI_HOME; else process.env.MOBIUS_TUI_HOME = savedHome; await fs.rm(home, { recursive: true, force: true }) }
   }
 

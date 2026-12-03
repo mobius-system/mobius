@@ -8,7 +8,7 @@ import * as path from "node:path";
 
 // 自动连接对齐服务端版本，手动更新才安装最新版。
 // Automatic connections match the broker; only manual updates install the latest release.
-import { AIMUX_TARGET_VERSION, alignTarget } from "../../../tui/src/lib/aimux-protocol";
+import { AIMUX_TARGET_VERSION, alignTarget, compareVersionStrings } from "../../../tui/src/lib/aimux-protocol";
 export const AIMUX_PIN = `aimux==${AIMUX_TARGET_VERSION}`;
 
 /*
@@ -160,8 +160,9 @@ async function verifyVenvPython(): Promise<{ ok: boolean; reason?: string }> {
 }
 
 /*
- * Ensure a working runtime matching the broker, including downgrades. If a
- * version swap fails, continue only when the existing runtime still imports.
+ * Ensure a working runtime matching the broker, upgrades only — a broker
+ * rollback never downgrades a newer local AIMUX. If a version swap fails,
+ * continue only when the existing runtime still imports.
  */
 export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onRaw?: (data: string) => void, target = AIMUX_TARGET_VERSION): Promise<AimuxReady> {
   // Fast-path：aimux 已装好 → 验证 venv python 真实可用才跳过
@@ -172,6 +173,13 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onR
       if (current === target) {
         onProgress?.({ phase: "ready" });
         return { ok: true, version: current };
+      }
+      // AIMUX 只升不降：服务端回滚时保留本地较新版本，绝不向下重装。
+      if ((compareVersionStrings(current, target) ?? 0) > 0) {
+        const versionWarning = `AIMUX 只升不降：保留本地 ${current}（服务端 ${target}）`;
+        onRaw?.(`[ensureAimux] ${versionWarning}\n`);
+        onProgress?.({ phase: "ready", detail: versionWarning });
+        return { ok: true, version: current, versionWarning };
       }
       onProgress?.({ phase: "install", detail: `对齐 AIMUX ${current} → ${target}…` });
       const swap = await run(venvPython(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", `aimux==${target}`], undefined, onRaw);

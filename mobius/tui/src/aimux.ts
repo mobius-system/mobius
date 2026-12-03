@@ -13,7 +13,7 @@ import { Readable } from 'node:stream'
 import extract from 'extract-zip'
 import { mobiusHome } from './config.js'
 import { windowsElevated } from './lib/windows-admin.js'
-import { alignTarget, aimuxWorkspaceHash, daemonAlive, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, currentUsername, AIMUX_TARGET_VERSION, type GuiMode } from './lib/aimux-protocol.js'
+import { alignTarget, compareVersionStrings, aimuxWorkspaceHash, daemonAlive, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, currentUsername, AIMUX_TARGET_VERSION, type GuiMode } from './lib/aimux-protocol.js'
 export { alignTarget, aimuxWorkspaceHash, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, type GuiMode } from './lib/aimux-protocol.js'
 
 export type AimuxState = 'starting' | 'connected' | 'failed' | 'stopped' | 'disabled'
@@ -404,6 +404,12 @@ export async function fetchServerAimuxVersion(server: string, token: string, tim
  * 所以**升级和降级是同一条命令**，不需要先卸载、更不需要重建 venv。
  */
 async function swapAimuxVersion(python: string, target: string, current: string, onProgress?: (p: InstallProgress) => void): Promise<{ ok: boolean; error?: string }> {
+  // 最后一道防线：任何调用路径都不允许把 aimux 换回旧版本。
+  const cmp = compareAimuxVersions(target, current)
+  if (cmp !== null && cmp < 0) {
+    logInstall(`aimux version swap refused: ${current} → ${target} is a downgrade\n`)
+    return { ok: false, error: `拒绝降级 aimux ${current} → ${target}（只允许升级）` }
+  }
   logInstall(`aimux version swap ${current} → ${target} via ${python}\n`)
   onProgress?.({ phase: 'install', detail: `切换 AIMUX ${current} → ${target}…` })
   const r = await run(python, [
@@ -431,19 +437,24 @@ export interface AimuxReady {
 /**
  * 保证本地有一个能跑的 aimux，且版本恰好是 `target`。
  *
- * `target` 默认是 pin；连接时上层传的是**服务端 broker 的版本**（见 alignTarget），
- * 所以本地比服务端新也会被换下去——版本不匹配本身就会让 bridge 出各种怪问题。
+ * `target` 默认是 pin；连接时上层按 alignTarget 取服务端版本 / pin / 已安装版本的**最高值**。
+ * 本函数还有一道硬约束：目标低于已安装版本时直接保留现有版本——AIMUX 只能升、不能降。
  * 换版本失败不阻断连接：记一条 `versionWarning`，按现有版本继续。
  */
 export async function ensureAimux(onProgress?: (p: InstallProgress) => void, target = AIMUX_TARGET_VERSION): Promise<AimuxReady> {
-  // Fast-path：版本正好对上 → 直接用。
+  // 硬约束：AIMUX 只升不降。即使调用方传了更低的目标（例如服务端回滚），也保留本地较新版本。
   const existing = installedAimuxVersion()
+  const downgrade = compareAimuxVersions(target, existing)
+  if (downgrade !== null && downgrade < 0) {
+    logInstall(`ensureAimux refuses to downgrade ${existing} → ${target}; keeping ${existing}\n`)
+    target = existing as string
+  }
   if (existing === target) {
     logInstall(`ensureAimux fast-path: venv aimux ${existing} == target ${target}\n`)
     onProgress?.({ phase: 'ready' })
     return { ok: true, launcher: { kind: 'exe', path: aimuxExe() }, version: existing }
   }
-  // 手上已经有 venv，只是版本不对 → 原地换版本（升级/降级同一条路）。
+  // 手上已经有 venv，只是版本偏旧 → 原地升级（目标低于本地时已在上面被拦下）。
   if (existing !== null) {
     const swap = await swapAimuxVersion(venvPython(), target, existing, onProgress)
     if (swap.ok) { onProgress?.({ phase: 'ready' }); return { ok: true, launcher: { kind: 'exe', path: aimuxExe() }, version: target } }
@@ -484,7 +495,9 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, tar
   if (bundle.ok && bundle.launcher) {
     const py2 = bundle.launcher.kind === 'module' ? bundle.launcher.python : null
     const bundled = py2 ? pythonAimuxVersion(py2) : null
-    if (py2 && bundled !== null && bundled !== target) {
+    // 内置包比目标新时保留包内版本；只有更旧才用 pip 升上去。
+    const bundledVsTarget = compareAimuxVersions(bundled, target)
+    if (py2 && bundled !== null && bundledVsTarget !== null && bundledVsTarget < 0) {
       const swap = await swapAimuxVersion(py2, target, bundled, onProgress)
       if (!swap.ok) {
         logInstall(`########## bundle version swap failed: ${swap.error}；按现有 ${bundled} 继续 ##########\n`)
@@ -1092,7 +1105,10 @@ export async function startAimuxConnection(opts: StartOptions): Promise<void> {
     skipAutoAlignOnce = false
     const installedBefore = installedAimuxVersion()
     const serverVersion = skipAlign ? null : await fetchServerAimuxVersion(opts.server, opts.token)
-    const target = skipAlign ? (installedBefore ?? AIMUX_TARGET_VERSION) : alignTarget(serverVersion)
+    // 只升不降：服务端版本、pin、已安装版本三者取最高，服务端回滚不会把本地拽回旧版。
+    const target = skipAlign
+      ? (installedBefore ?? AIMUX_TARGET_VERSION)
+      : alignTarget(serverVersion, AIMUX_TARGET_VERSION, installedBefore)
     logInstall(`aimux target=${target} server=${serverVersion ?? '(unknown)'} pin=${AIMUX_TARGET_VERSION} installed=${installedBefore ?? '(none)'}${skipAlign ? ' (auto-align skipped once after /upgrade)' : ''}\n`)
     const ready = await ensureAimux(p => onStatus({
       state: 'starting',
