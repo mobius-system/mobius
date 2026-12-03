@@ -135,7 +135,7 @@ function normalizeForgottenFlagMessage(value) {
 
 // 目标 aimux 版本: 安装命令、帮助话术与客户端对齐都从这里取, 避免多处硬编码.
 // 由 .env 注入 (AIMUX_VERSION), 未配置时回退到当前发布版本.
-const AIMUX_VERSION = String(process.env.AIMUX_VERSION || '0.3.92').trim() || '0.3.92';
+const AIMUX_VERSION = String(process.env.AIMUX_VERSION || '0.3.93').trim() || '0.3.93';
 // Windows 一键安装脚本序号: 由 .env 注入 (TUI_INSTALLER_VER), 前端据此拼 install-v<N>.ps1 / tui-install-v<N>.cmd.
 const TUI_INSTALLER_VERSION = String(process.env.TUI_INSTALLER_VER || '21').trim() || '21';
 
