@@ -146,7 +146,12 @@ export function bundleHealthCheckCode(
   const imports = platform === 'win32'
     ? 'import aimux, aimux.bridge_client, win32_setctime'
     : 'import aimux, aimux.bridge_client'
-  return expected ? `${imports}; assert aimux.__version__ == '${expected}'` : imports
+  // 断言必须带消息并回显实际版本：裸 assert 只会留下空的 "AssertionError"，
+  // 日志里分不清是包坏了还是装的是另一个版本。成功时也打印版本，便于和 pin 对照。
+  // 用字符串拼接而不是 f-string，避免和外壳的引号冲突。
+  return expected
+    ? `${imports}; assert aimux.__version__ == '${expected}', 'bundled aimux ' + aimux.__version__ + ' != expected ${expected}'; print(aimux.__version__)`
+    : imports
 }
 
 function bundleReady(expected: string | null = BUNDLE_AIMUX_VERSION): boolean {
@@ -231,6 +236,14 @@ async function extractBundle(zipPath: string, onProgress?: (p: InstallProgress) 
   return { ok: true }
 }
 
+/** 从 Python 的 stderr 里挑一行最能说明原因的输出（异常行优先，其次最后一行）。
+ *  用途：既写进完整日志，也带进用户可见的错误文案，避免再出现"无法 import"这种错误归纳。 */
+function stderrReason(stderr: string): string {
+  const lines = stderr.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  const exception = [...lines].reverse().find(l => /^\w*(Error|Exception)\b/.test(l))
+  return (exception ?? lines[lines.length - 1] ?? '').slice(0, 200)
+}
+
 /** 解压后校验内置 python 能 import aimux。用 spawn（非阻塞 spawnSync）避免冻结 Ink 渲染；
  *  60s 上限强杀（首次 import 在慢盘上可能慢，但不会无限）；stderr(traceback) 落日志，让"解压完仍卡"可诊断。 */
 async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
@@ -244,14 +257,17 @@ async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected:
     catch (e: any) { resolve({ ok: false, error: `校验失败: ${e?.message ?? e}` }); return }
     let stderr = ''
     const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {}; resolve({ ok: false, error: `校验超时（60s 未完成 import aimux，疑似慢盘）· 日志: ${aimuxLogPath()}` }) }, 60_000)
-    child.stdout?.on('data', b => logInstall(`  verify stdout: ${b.toString('utf8').slice(-200)}`))
+    child.stdout?.on('data', b => logInstall(`  verify stdout: ${b.toString('utf8').slice(-500)}`))
     child.stderr?.on('data', b => { stderr += b.toString('utf8') })
     child.on('error', e => { clearTimeout(timer); resolve({ ok: false, error: `校验失败: ${e.message}` }) })
     child.on('close', code => {
       clearTimeout(timer)
-      logInstall(`  verify exit code=${code} elapsed=${Date.now() - startedAt}ms stderr=${stderr.slice(-300) || '(empty)'}\n`)
+      // 完整打印 stderr：只截尾部会把 traceback 的上下文一起切掉。4KB 已能容纳常规 traceback。
+      const fullStderr = stderr.trim() || '(empty)'
+      logInstall(`  verify exit code=${code} elapsed=${Date.now() - startedAt}ms\n  verify stderr:\n${fullStderr.length > 4096 ? fullStderr.slice(-4096) + '\n  …(truncated)' : fullStderr}\n`)
       if (code === 0) resolve({ ok: true })
-      else resolve({ ok: false, error: `内置运行时无法 import aimux (code=${code}) · 日志: ${aimuxLogPath()}` })
+      // 区分"import 失败"和"版本不符"：把 Python 的异常行原样带进错误文案。
+      else resolve({ ok: false, error: `内置运行时校验失败 (code=${code}): ${stderrReason(stderr) || '无输出'} · 日志: ${aimuxLogPath()}` })
     })
   })
 }

@@ -553,6 +553,7 @@ function testBundleHealthCheck() {
   const linux = bundleHealthCheckCode('linux')
   ok(win.includes('aimux.bridge_client') && win.includes('win32_setctime'), 'Windows bundle probe imports the real bridge path and its platform dependency')
   ok(win.includes(`aimux.__version__ == '${AIMUX_VERSION}'`), 'bundle probe pins the expected AIMUX version by default')
+  ok(win.includes("'bundled aimux ' + aimux.__version__") && win.includes(`!= expected ${AIMUX_VERSION}`), 'the assertion reports the actual bundled version instead of a bare AssertionError')
   ok(!bundleHealthCheckCode('linux', null).includes('__version__'), 'a null expectation only asks the bundle to import aimux (the swap happens through pip)')
   ok(!linux.includes('win32_setctime'), 'non-Windows bundle probe does not require the Windows-only package')
 }
