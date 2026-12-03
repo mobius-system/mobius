@@ -95,6 +95,15 @@ async function pythonForAimux(onProgress?: (p: InstallProgress) => void): Promis
 /** Plan B 内置运行时包版本；每次发版跟 aimux pin 一起 +1，测试也从这里取。 */
 export const BUNDLE_VER = '18'
 const BUNDLE_AIMUX_VERSION = AIMUX_TARGET_VERSION
+/**
+ * 内置运行时里 aimux 的最低兼容版本。
+ *
+ * 校验用「至少」而不是「恰好等于 pin」：包比 pin 旧但仍在兼容线以上时 TUI 照常启动，
+ * 随后由 ensureAimux 用 pip 就地升到目标版本；包比 pin 新也照样通过。只有低于这条线
+ * （reverse connect 需要的 flag 可能缺失）才判定为不可用并重下整包。
+ * 0.3.72 是 v18 内置包实测可用的版本。
+ */
+export const BUNDLE_MIN_AIMUX_VERSION = '0.3.72'
 /** Version expected from the installed or bundled AIMUX runtime. */
 export const AIMUX_VERSION = BUNDLE_AIMUX_VERSION
 const bundleDir = () => path.join(mobiusHome(), 'python-bundle')
@@ -135,26 +144,34 @@ export const bundleBaseUrl = () => (process.env.MOBIUS_TUI_PYTHON_BUNDLE_URL || 
 export const bundleUrl = (arch: string) => `${bundleBaseUrl()}/mobius-python-${arch}-v${BUNDLE_VER}.zip`
 
 /**
- * 内置运行时校验脚本。`expected` 非 null 时额外断言 aimux 版本——版本对不上就重下整包
+ * 内置运行时校验脚本。`minimum` 非 null 时要求 aimux 版本不低于它——低于兼容线就重下整包
  * （老行为，pin 与包版本一致时用）。传 null 表示"只要求能 import"：服务端要求另一个
  * 版本时靠 pip 就地换，而不是重下几百 MB 的包。
  */
 export function bundleHealthCheckCode(
   platform: NodeJS.Platform = process.platform,
-  expected: string | null = BUNDLE_AIMUX_VERSION,
+  minimum: string | null = BUNDLE_MIN_AIMUX_VERSION,
 ): string {
   const imports = platform === 'win32'
     ? 'import aimux, aimux.bridge_client, win32_setctime'
     : 'import aimux, aimux.bridge_client'
+  const floor = minimumVersionTuple(minimum)
+  if (!floor) return imports
   // 断言必须带消息并回显实际版本：裸 assert 只会留下空的 "AssertionError"，
-  // 日志里分不清是包坏了还是装的是另一个版本。成功时也打印版本，便于和 pin 对照。
+  // 日志里分不清是包坏了还是版本太低。成功时也打印版本，便于和 pin 对照。
+  // 比较用 >=：内置包比 pin 旧但仍在兼容线以上时仍可用，随后由 pip 就地升级。
   // 用字符串拼接而不是 f-string，避免和外壳的引号冲突。
-  return expected
-    ? `${imports}; assert aimux.__version__ == '${expected}', 'bundled aimux ' + aimux.__version__ + ' != expected ${expected}'; print(aimux.__version__)`
-    : imports
+  return `${imports}; import re as _re; _m = _re.match(r'(\\d+)\\.(\\d+)\\.(\\d+)', aimux.__version__); assert _m and tuple(map(int, _m.groups())) >= ${floor}, 'bundled aimux ' + aimux.__version__ + ' is older than required ${minimum}'; print(aimux.__version__)`
 }
 
-function bundleReady(expected: string | null = BUNDLE_AIMUX_VERSION): boolean {
+/** ``0.3.72`` -> ``(0, 3, 72)``；无法解析时返回 null（此时只要求 import 成功）。 */
+function minimumVersionTuple(version: string | null): string | null {
+  if (!version) return null
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim())
+  return match ? `(${Number(match[1])}, ${Number(match[2])}, ${Number(match[3])})` : null
+}
+
+function bundleReady(expected: string | null = BUNDLE_MIN_AIMUX_VERSION): boolean {
   return existsSync(bundlePython()) && spawnSync(
     bundlePython(),
     ['-c', bundleHealthCheckCode(process.platform, expected)],
@@ -246,7 +263,7 @@ function stderrReason(stderr: string): string {
 
 /** 解压后校验内置 python 能 import aimux。用 spawn（非阻塞 spawnSync）避免冻结 Ink 渲染；
  *  60s 上限强杀（首次 import 在慢盘上可能慢，但不会无限）；stderr(traceback) 落日志，让"解压完仍卡"可诊断。 */
-async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
+async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_MIN_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
   onProgress?.({ phase: 'install', detail: '校验内置运行时（首次 import aimux，可能耗时）…' })
   const py = bundlePython()
   logInstall(`  verify start: ${py} -c "import aimux…" (expect ${expected ? `v${expected}` : 'any version'})\n`)
@@ -272,7 +289,7 @@ async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected:
   })
 }
 
-export async function ensureFromBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_AIMUX_VERSION): Promise<{ ok: boolean; error?: string; launcher?: AimuxLauncher }> {
+export async function ensureFromBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_MIN_AIMUX_VERSION): Promise<{ ok: boolean; error?: string; launcher?: AimuxLauncher }> {
   if (bundleReady(expected)) { logInstall(`bundle fast-path: python-bundle already ready\n`); return { ok: true, launcher: { kind: 'module', python: bundlePython() } } }
   const arch = bundleArch()
   if (!arch) return { ok: false, error: `当前平台无内置运行时 (platform=${process.platform} arch=${process.arch})` }
@@ -431,9 +448,9 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, tar
   // ── Plan B 兜底：本地 python/venv 不可用 → 下载内置 python+aimux 运行时 ──
   logInstall(`  venv path failed (${venvError || ''}) → falling back to bundle\n`)
   onProgress?.({ phase: 'install', detail: '本地 Python 不可用，改用内置运行时…' })
-  // 目标就是 pin 时仍按老规矩校验包内版本（版本不对就重下整包）；目标是服务端版本时
-  // 只要求包能 import，随后用 pip 就地换成目标版本——否则每次都得重下整包还会校验失败。
-  const expected = target === AIMUX_TARGET_VERSION ? BUNDLE_AIMUX_VERSION : null
+  // 内置包只要达到兼容下限就能用；与目标的差异交给下面的 pip 换版处理，
+  // 不再因为「包内版本 ≠ 当前 pin」而整包重下或直接失败。
+  const expected = BUNDLE_MIN_AIMUX_VERSION
   const bundle = await ensureFromBundle(onProgress, expected)
   if (bundle.ok && bundle.launcher) {
     const py2 = bundle.launcher.kind === 'module' ? bundle.launcher.python : null

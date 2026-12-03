@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { render } from 'ink-testing-library'
 import { AimuxStatusLine } from '../src/components/AimuxStatus.js'
-import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode } from '../src/aimux.js'
+import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode, BUNDLE_MIN_AIMUX_VERSION } from '../src/aimux.js'
 import { aimuxVersionLabel } from '../src/components/AimuxStatus.js'
 import { daemonAlive, DAEMON_HEARTBEAT_STALE_MS } from '../src/lib/aimux-protocol.js'
 import { WelcomeCard } from '../src/components/Chat.js'
@@ -552,9 +552,11 @@ function testBundleHealthCheck() {
   const win = bundleHealthCheckCode('win32')
   const linux = bundleHealthCheckCode('linux')
   ok(win.includes('aimux.bridge_client') && win.includes('win32_setctime'), 'Windows bundle probe imports the real bridge path and its platform dependency')
-  ok(win.includes(`aimux.__version__ == '${AIMUX_VERSION}'`), 'bundle probe pins the expected AIMUX version by default')
-  ok(win.includes("'bundled aimux ' + aimux.__version__") && win.includes(`!= expected ${AIMUX_VERSION}`), 'the assertion reports the actual bundled version instead of a bare AssertionError')
-  ok(!bundleHealthCheckCode('linux', null).includes('__version__'), 'a null expectation only asks the bundle to import aimux (the swap happens through pip)')
+  ok(win.includes('>= (0, 3, 72)'), 'bundle probe accepts any AIMUX at or above the compatibility floor')
+  ok(!win.includes(`== '${AIMUX_VERSION}'`), 'the probe no longer demands an exact match with the pin')
+  ok(win.includes("'bundled aimux ' + aimux.__version__") && win.includes(`older than required ${BUNDLE_MIN_AIMUX_VERSION}`), 'the assertion reports the actual bundled version and the floor instead of a bare AssertionError')
+  ok(win.includes('print(aimux.__version__)'), 'the probe echoes the bundled version on success')
+  ok(!bundleHealthCheckCode('linux', null).includes('__version__'), 'a null floor only asks the bundle to import aimux (the swap happens through pip)')
   ok(!linux.includes('win32_setctime'), 'non-Windows bundle probe does not require the Windows-only package')
 }
 
