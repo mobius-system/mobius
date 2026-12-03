@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -230,8 +231,16 @@ def publish_files(key: str, version: str, formats: list[str]) -> None:
 
 
 def regenerate_manifest() -> None:
-    """构建发布后重写 /desktop-builds/manifest.json (只登记当前版本, 旧版留作回滚不进清单)。"""
+    """构建发布后重写 /desktop-builds/manifest.json (只登记当前版本, 旧版留作回滚不进清单)。
+
+    同时写 .local-publish: 本地构建产物优先于 GitHub Release 自动同步,
+    否则任何后端实例（含用同一份代码起的测试进程）的下一次同步都会把它删除。
+    """
     run([sys.executable, str(DESKTOP_MANIFEST_PY), "generate", "--dir", str(SERVE_DIR)], cwd=REPO_ROOT)
+    (SERVE_DIR / ".local-publish").write_text(
+        json.dumps({"generatedAt": datetime.now(timezone.utc).isoformat()}, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
 
 
 def current_menu_version() -> str | None:
