@@ -10,6 +10,8 @@
 //                     -> ../backend/config.js            (env fallback)
 //                     -> ../frontend/src/store.ts        (DEFAULT_BRANDING)
 //                     -> ../scripts/setup-aimux-bridge.sh (env fallback)
+//                     -> ../desktop/package.json         (version)
+//                     -> ../desktop/package-lock.json    (root + packages[""])
 //   AIMUX_BUNDLE_VER  -> src/aimux.ts                  (BUNDLE_VER)
 //                     -> scripts/build-python-bundles.sh (BUNDLE_VER)
 //
@@ -113,6 +115,33 @@ const targets = [
     current: /^AIMUX_VERSION="\$\{AIMUX_VERSION:-([0-9.]+)\}"/m,
     rewrite: (source, value) =>
       source.replace(/^AIMUX_VERSION="\$\{AIMUX_VERSION:-[0-9.]+\}"/m, `AIMUX_VERSION="\${AIMUX_VERSION:-${value}}"`),
+  },
+  {
+    key: 'AIMUX_VERSION',
+    expected: version,
+    file: join(repoRoot, 'mobius', 'desktop', 'package.json'),
+    current: /"name": "mobius-desktop",\s*"version": "([^"]*)"/,
+    rewrite: (source, value) =>
+      source.replace(/("name": "mobius-desktop",\s*"version": ")[^"]*"/, `$1${value}"`),
+  },
+  {
+    key: 'AIMUX_VERSION',
+    expected: version,
+    file: join(repoRoot, 'mobius', 'desktop', 'package-lock.json'),
+    current: /"name": "mobius-desktop",\s*"version": "([^"]*)"/,
+    rewrite: (source, value) =>
+      source.replace(/("name": "mobius-desktop",\s*"version": ")[^"]*"/, `$1${value}"`),
+  },
+  {
+    key: 'AIMUX_VERSION',
+    expected: version,
+    file: join(repoRoot, 'mobius', 'desktop', 'package-lock.json'),
+    current: /"packages": \{\s*"": \{\s*"name": "mobius-desktop",\s*"version": "([^"]*)"/,
+    rewrite: (source, value) =>
+      source.replace(
+        /("packages": \{\s*"": \{\s*"name": "mobius-desktop",\s*"version": ")[^"]*"/,
+        `$1${value}"`,
+      ),
   },
 ]
 
