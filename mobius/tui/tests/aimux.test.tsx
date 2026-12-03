@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { render } from 'ink-testing-library'
 import { AimuxStatusLine } from '../src/components/AimuxStatus.js'
-import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode, BUNDLE_MIN_AIMUX_VERSION } from '../src/aimux.js'
+import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, bundleFailure, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode, BUNDLE_MIN_AIMUX_VERSION } from '../src/aimux.js'
 import { aimuxVersionLabel } from '../src/components/AimuxStatus.js'
 import { daemonAlive, DAEMON_HEARTBEAT_STALE_MS } from '../src/lib/aimux-protocol.js'
 import { WelcomeCard } from '../src/components/Chat.js'
@@ -560,6 +560,19 @@ function testBundleHealthCheck() {
   ok(!linux.includes('win32_setctime'), 'non-Windows bundle probe does not require the Windows-only package')
 }
 
+function testBundleFailureWording() {
+  console.log('\n[AIMUX 6c] bundle failures are named by cause')
+  const version = bundleFailure(
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nAssertionError: bundled aimux 0.3.72 is older than required 0.3.92\n",
+    1,
+  )
+  ok(version.includes('版本不符') && version.includes('0.3.72') && version.includes('0.3.92'), 'a version assertion is reported as a version mismatch, not an import failure')
+  ok(!version.includes('未找到 Python'), 'a failed bundled runtime never claims Python is missing')
+  ok(bundleFailure("ModuleNotFoundError: No module named 'aimux'", 1).includes('缺少 aimux'), 'a missing module is reported as an incomplete bundle')
+  ok(bundleFailure("ModuleNotFoundError: No module named 'win32_setctime'", 1).includes('缺少 win32_setctime'), 'the Windows-only dependency is named explicitly')
+  ok(bundleFailure('some unexpected traceback', 2).includes('校验失败 (code=2)'), 'unknown failures keep the exit code for diagnosis')
+}
+
 async function testFetchServerAimuxVersion() {
   console.log('\n[AIMUX 6f] the broker reports the aimux version it runs')
   const realFetch = globalThis.fetch
@@ -707,6 +720,7 @@ async function main() {
   await testEnsureAimuxVersionSwap()
   testAimuxIdentifierScopesWorkspace()
   testBundleHealthCheck()
+  testBundleFailureWording()
   await testEnsureFromBundleReady()
   await testDownloadBundleStream()
   console.log(`\n==== AIMUX RESULT: ${pass} passed, ${fail} failed ====\n`)

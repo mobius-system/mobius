@@ -25,6 +25,7 @@
     "test:scroll": "tsx tests/scroll.test.tsx",
     "test:viewport": "tsx tests/viewport.test.ts",
     "test:selection": "FORCE_COLOR=1 tsx tests/selection.test.tsx",
+    "test:picker": "FORCE_COLOR=1 tsx tests/picker-default.test.tsx",
     "test": "npm run typecheck && npm run test:size && npm run test:ui && npm run test:integration"
   },
   "dependencies": {

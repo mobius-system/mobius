@@ -201,7 +201,13 @@ async function downloadBundle(arch: string, onProgress?: (p: InstallProgress) =>
     logInstall(`  fetch error: ${e?.name} ${e?.message ?? e} elapsed=${Date.now() - startedAt}ms\n`)
     return { ok: false, error: msg }
   }
-  if (!res.ok) { if (timer) clearTimeout(timer); logInstall(`  HTTP ${res.status} ${res.statusText}\n`); return { ok: false, error: `下载失败: HTTP ${res.status} (${url})` } }
+  if (!res.ok) {
+    if (timer) clearTimeout(timer)
+    logInstall(`  HTTP ${res.status} ${res.statusText}\n`)
+    // 404 几乎总是“包没以这个 BUNDLE_VER 上传”，直接给出文件名，别再让人猜网络问题。
+    const hint = res.status === 404 ? `（CDN 上没有这个 bundle 版本，检查 AIMUX_BUNDLE_VER / 是否已上传）` : ''
+    return { ok: false, error: `下载内置运行时失败: HTTP ${res.status} ${hint} · ${url}` }
+  }
   const total = Number(res.headers.get('content-length') || 0)
   logInstall(`  200 OK content-length=${total || 'unknown (chunked)'}\n`)
   const ws = createWriteStream(zipPath)
@@ -261,30 +267,53 @@ function stderrReason(stderr: string): string {
   return (exception ?? lines[lines.length - 1] ?? '').slice(0, 200)
 }
 
+/**
+ * Turn the health-check stderr into a user-facing reason.
+ *
+ * The bundled runtime can fail for very different causes: a too-old aimux, a
+ * truncated zip (missing module), or a broken interpreter. Collapsing them to
+ * "cannot import aimux" made the 2026-12-03 version mismatch surface as
+ * "Python not found" — always classify before wording the error.
+ */
+export function bundleFailure(stderr: string, code: number | null): string {
+  const text = stderr.trim()
+  const version = /bundled aimux (\S+) is older than required (\S+)/.exec(text)
+  if (version) {
+    return `内置运行时 aimux 版本不符：包内 ${version[1]}，要求 ≥ ${version[2]}（请重新下载内置运行时）`
+  }
+  if (/No module named '?win32_setctime'?/.test(text)) {
+    return '内置运行时缺少 win32_setctime，包不完整'
+  }
+  if (/No module named '?aimux'?/.test(text)) {
+    return '内置运行时缺少 aimux，包不完整'
+  }
+  return `内置运行时校验失败 (code=${code ?? '?'}): ${stderrReason(text) || '无输出'}`
+}
+
 /** 解压后校验内置 python 能 import aimux。用 spawn（非阻塞 spawnSync）避免冻结 Ink 渲染；
  *  60s 上限强杀（首次 import 在慢盘上可能慢，但不会无限）；stderr(traceback) 落日志，让"解压完仍卡"可诊断。 */
 async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_MIN_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
   onProgress?.({ phase: 'install', detail: '校验内置运行时（首次 import aimux，可能耗时）…' })
   const py = bundlePython()
-  logInstall(`  verify start: ${py} -c "import aimux…" (expect ${expected ? `v${expected}` : 'any version'})\n`)
+  logInstall(`  verify start: ${py} -c "import aimux…" (minimum ${expected ? `v${expected}` : 'any version'})\n`)
   const startedAt = Date.now()
   return new Promise(resolve => {
     let child: ChildProcess
     try { child = spawn(py, ['-c', bundleHealthCheckCode(process.platform, expected)], { windowsHide: true }) }
-    catch (e: any) { resolve({ ok: false, error: `校验失败: ${e?.message ?? e}` }); return }
+    catch (e: any) { resolve({ ok: false, error: `无法启动内置运行时解释器 ${py}: ${e?.message ?? e}` }); return }
     let stderr = ''
-    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {}; resolve({ ok: false, error: `校验超时（60s 未完成 import aimux，疑似慢盘）· 日志: ${aimuxLogPath()}` }) }, 60_000)
+    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {}; resolve({ ok: false, error: `内置运行时校验超时（60s 未完成 import aimux，解释器 ${py}，疑似慢盘）· 日志: ${aimuxLogPath()}` }) }, 60_000)
     child.stdout?.on('data', b => logInstall(`  verify stdout: ${b.toString('utf8').slice(-500)}`))
     child.stderr?.on('data', b => { stderr += b.toString('utf8') })
-    child.on('error', e => { clearTimeout(timer); resolve({ ok: false, error: `校验失败: ${e.message}` }) })
+    child.on('error', e => { clearTimeout(timer); resolve({ ok: false, error: `无法启动内置运行时解释器 ${py}: ${e.message}` }) })
     child.on('close', code => {
       clearTimeout(timer)
       // 完整打印 stderr：只截尾部会把 traceback 的上下文一起切掉。4KB 已能容纳常规 traceback。
       const fullStderr = stderr.trim() || '(empty)'
       logInstall(`  verify exit code=${code} elapsed=${Date.now() - startedAt}ms\n  verify stderr:\n${fullStderr.length > 4096 ? fullStderr.slice(-4096) + '\n  …(truncated)' : fullStderr}\n`)
       if (code === 0) resolve({ ok: true })
-      // 区分"import 失败"和"版本不符"：把 Python 的异常行原样带进错误文案。
-      else resolve({ ok: false, error: `内置运行时校验失败 (code=${code}): ${stderrReason(stderr) || '无输出'} · 日志: ${aimuxLogPath()}` })
+      // 区分"版本不符 / 缺模块 / 其他 import 失败"，不再把它们统称成 "无法 import aimux"。
+      else resolve({ ok: false, error: `${bundleFailure(stderr, code)} · 日志: ${aimuxLogPath()}` })
     })
   })
 }
@@ -466,8 +495,13 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, tar
     onProgress?.({ phase: 'ready' })
     return { ok: true, launcher: bundle.launcher, version: py2 ? pythonAimuxVersion(py2) ?? undefined : undefined }
   }
-  logInstall(`########## ensureAimux FAILED: ${venvError}；内置运行时也失败: ${bundle.error} ##########\n`)
-  return { ok: false, error: `${venvError}；内置运行时也失败: ${bundle.error}` }
+  // 内置运行时才是兜底路径：它的失败原因通常最具体（版本/缺模块/下载），放在前面。
+  // 本地 Python 只是“另一种尝试”，没有 Python 时不能把它说成整体失败的主因。
+  const localLine = py
+    ? `本地安装失败：${venvError}`
+    : '本地 Python 不可用：未找到 Python 3.10+（或 uv）'
+  logInstall(`########## ensureAimux FAILED: ${bundle.error}；${localLine} ##########\n`)
+  return { ok: false, error: `AIMUX 启动失败：${bundle.error}；${localLine}` }
 }
 
 // ── GUI (computer use) authorization ─────────────────────────────────────
