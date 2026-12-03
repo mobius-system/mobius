@@ -24,13 +24,39 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import pathlib
+import re
 import sys
 
 STUB_PS1 = pathlib.Path(__file__).resolve().parents[1] / "install.ps1"
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 OUT_DIR = REPO_ROOT / "mobius" / "installers"
 MARKER = "#__MOBIUS_INSTALLER_PAYLOAD__"
+
+
+def env_value(key: str) -> str | None:
+    """Read one key from the repository .env, then .env.default (release source of truth)."""
+    for name in (".env", ".env.default"):
+        path = REPO_ROOT / name
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = re.match(rf"^\s*{key}\s*=\s*(.+?)\s*$", line)
+            if match:
+                return match.group(1).strip().strip("\"'")
+    return None
+
+
+def resolve_version(explicit: str | None) -> str:
+    """v21 / 21 / unset -> v21. The value lives in .env, never as a literal here."""
+    raw = explicit or os.environ.get("TUI_INSTALLER_VER") or env_value("TUI_INSTALLER_VER")
+    if not raw:
+        raise SystemExit("error: TUI_INSTALLER_VER is not set in --version, the environment, .env or .env.default")
+    version = raw if raw.startswith("v") else f"v{raw}"
+    if not re.fullmatch(r"v[0-9]+", version):
+        raise SystemExit(f"error: installer version must look like v21, got {raw!r}")
+    return version
 
 STUB = r"""@echo off
 rem ===================================================================
@@ -84,8 +110,13 @@ exit /b %MOBIUS_RC%
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build the double-clickable Windows installer.")
-    parser.add_argument("--version", default="v21", help="installer version used in the file name")
+    parser.add_argument(
+        "--version",
+        default=None,
+        help="installer version (v21 / 21); defaults to TUI_INSTALLER_VER from env/.env/.env.default",
+    )
     args = parser.parse_args()
+    version = resolve_version(args.version)
 
     payload = STUB_PS1.read_text(encoding="utf-8")
     if MARKER in payload:
@@ -108,7 +139,7 @@ def main() -> int:
     content = (STUB + MARKER + "\r\n" + payload).replace("\r\n", "\n").replace("\n", "\r\n")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / f"tui-install-{args.version}.cmd"
+    out = OUT_DIR / f"tui-install-{version}.cmd"
     with out.open("w", encoding="utf-8", newline="") as handle:
         handle.write(content)
 

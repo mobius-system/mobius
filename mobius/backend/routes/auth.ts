@@ -1,7 +1,7 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR, AIMUX_VERSION } from '../config';
+import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR, AIMUX_VERSION, TUI_INSTALLER_VERSION } from '../config';
 import { auth } from '../middleware/auth';
 import { Users } from '../repositories/users';
 import { assertUserIsolationAvailable } from '../services/user-isolation';
@@ -28,6 +28,8 @@ router.get('/branding', (_req: express.Request, res: express.Response) => {
     appDir: APP_DIR,
     // 目标 aimux 版本: 安装命令等用户可见文案从这里取, 不在前端硬编码.
     aimuxVersion: AIMUX_VERSION,
+    // Windows 一键安装脚本序号: 前端安装弹窗据此拼 CDN 文件名, 不在前端硬编码.
+    tuiInstallerVersion: TUI_INSTALLER_VERSION,
   });
 });
 

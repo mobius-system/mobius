@@ -136,10 +136,13 @@ function normalizeForgottenFlagMessage(value) {
 // 目标 aimux 版本: 安装命令、帮助话术与客户端对齐都从这里取, 避免多处硬编码.
 // 由 .env 注入 (AIMUX_VERSION), 未配置时回退到当前发布版本.
 const AIMUX_VERSION = String(process.env.AIMUX_VERSION || '0.3.92').trim() || '0.3.92';
+// Windows 一键安装脚本序号: 由 .env 注入 (TUI_INSTALLER_VER), 前端据此拼 install-v<N>.ps1 / tui-install-v<N>.cmd.
+const TUI_INSTALLER_VERSION = String(process.env.TUI_INSTALLER_VER || '21').trim() || '21';
 
 module.exports = {
   PORT: parseInt(process.env.MOBIUS_PORT || '45614', 10),
   AIMUX_VERSION,
+  TUI_INSTALLER_VERSION,
   AGENT_TMUX_SOCKET,
   MOBIUS_DATA_PATH,
   DB_PATH: process.env.DB_PATH || path.join(MOBIUS_DATA_PATH, 'mobuis.db'),
