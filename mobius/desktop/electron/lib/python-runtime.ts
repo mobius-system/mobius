@@ -184,7 +184,14 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onR
       onProgress?.({ phase: "install", detail: `对齐 AIMUX ${current} → ${target}…` });
       const swap = await run(venvPython(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", `aimux==${target}`], undefined, onRaw);
       const actual = await getAimuxVersion();
-      if (actual === "未知" || actual === "未安装") return { ok: false, error: "AIMUX 安装后无法导入，请重新安装" };
+      // TUI 的换版失败不阻断连接：保留现有版本并继续（只升不降）。
+      // TUI continues with the existing version when the swap fails; match it.
+      if (actual === "未知" || actual === "未安装") {
+        const versionWarning = `AIMUX 版本未对齐：本地 ${current}／目标 ${target}，按现有版本继续`;
+        onRaw?.(`${versionWarning}\n`);
+        onProgress?.({ phase: "ready", detail: versionWarning });
+        return { ok: true, version: current, versionWarning };
+      }
       const versionWarning = swap.code !== 0 || actual !== target ? `AIMUX 版本未对齐：本地 ${actual}／目标 ${target}，按现有版本继续` : undefined;
       if (versionWarning) onRaw?.(`${versionWarning}\n`);
       onProgress?.({ phase: "ready", detail: versionWarning });
@@ -227,10 +234,11 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onR
   if (r.code !== 0) return { ok: false, error: `pip install 失败: ${r.stderr || r.stdout}` };
   if (!fs.existsSync(aimuxExe())) return { ok: false, error: `aimux 可执行未生成: ${aimuxExe()}` };
 
+  // 与 TUI 首装完全一致：pip 成功且可执行文件存在即视为安装成功，不强制版本号相等；
+  // 读不到版本时按目标版本继续（TUI 的 pythonAimuxVersion() ?? target 同义）。
   const version = await getAimuxVersion();
-  if (version !== target) return { ok: false, error: `AIMUX 安装版本校验失败: ${version} / ${target}` };
   onProgress?.({ phase: "ready" });
-  return { ok: true, version };
+  return { ok: true, version: version === "未知" || version === "未安装" ? target : version };
 }
 
 /** 查询当前 venv 里 aimux 的版本（状态面板展示用）。 */

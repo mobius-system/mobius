@@ -152,7 +152,7 @@ function serverOrigin(): string {
 
 function defaultIdentifier(): string {
   const host = os.hostname().toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
-  return `${getAimuxGuiMode() === "off" ? "desktop" : "gui"}-${host || "pc"}-${aimuxWorkspaceHash(undefined, app.getPath("userData"))}`;
+  return `${getAimuxGuiMode() === "off" ? "desktop" : "gui-desktop"}-${host || "pc"}-${aimuxWorkspaceHash(undefined, app.getPath("userData"))}`;
 }
 
 function resolveLocalProjectPath(projectId: string, rawPath: unknown = "/"): { error: string } | { root: string; relPath: string; absPath: string } {
