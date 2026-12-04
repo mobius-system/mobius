@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
+import { PanelRightClose } from 'lucide-react'
 import { useStore } from '../store'
 
 // 移动端默认断点 (px). 窗口 ≤ 此值即进入「最小移动端」(汉堡菜单 + 抽屉侧栏 +
@@ -104,6 +105,11 @@ type ResizablePanelProps = {
   // 嵌套在另一个移动端抽屉里的面板要关掉抽屉化: 否则内外两层都变抽屉,
   // 内层 (如文件侧栏里的文件树) 会作为「关闭的抽屉」渲染到屏幕外, 打开外抽屉什么也看不到.
   noMobileDrawer?: boolean
+  // 桌面端右侧栏改为覆盖式抽屉: position:absolute 贴在父容器右侧, 不占文档流,
+  // 打开时不再压缩聊天/主内容宽度. 父容器需 position:relative. 移动端仍走底部抽屉.
+  overlay?: boolean
+  /** 覆盖式抽屉的关闭回调 (桌面右上角关闭按钮)。未传时回落到 onMobileClose。 */
+  onClose?: () => void
 }
 
 function clampWidth(value: number, min: number, max: number) {
@@ -137,6 +143,8 @@ export function ResizablePanel({
   mobileOpen,
   onMobileClose,
   noMobileDrawer = false,
+  overlay = false,
+  onClose,
 }: ResizablePanelProps) {
   const [width, setWidth] = useState<number>(() => readStoredWidth(storageKey, defaultWidth, minWidth, maxWidth))
   const isMobile = useIsMobile()
@@ -396,14 +404,37 @@ export function ResizablePanel({
       className={['mobius-resizable', className || ''].filter(Boolean).join(' ')}
       style={{
         // width 不在此处: 由 panelRef + useLayoutEffect / 拖拽直接写 DOM 控制
+        ...(overlay && side === 'right'
+          ? {
+              top: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 40,
+              background: 'var(--bg-secondary)',
+              boxShadow: '-18px 0 48px rgba(0, 0, 0, 0.28)',
+            }
+          : {}),
         minWidth,
         maxWidth,
         flexShrink: 0,
-        position: 'relative',
+        position: overlay && side === 'right' ? 'absolute' : 'relative',
         ...style,
       }}
     >
       {children}
+      {overlay && side === 'right' && (onClose || onMobileClose) ? (
+        <button
+          type="button"
+          onClick={onClose || onMobileClose}
+          aria-label="收起文件浏览栏"
+          title="收起文件浏览栏（Esc）"
+          data-testid="files-sidebar-close"
+          className="absolute right-1.5 top-1.5 z-[60] inline-flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-secondary)]"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <PanelRightClose className="h-3.5 w-3.5" strokeWidth={1.8} />
+        </button>
+      ) : null}
       <div
         ref={handleRef}
         className={handleClass}

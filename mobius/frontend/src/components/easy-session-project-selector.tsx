@@ -247,7 +247,7 @@ export function EasySessionProjectSelector({
                   <FolderOpen className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   {p.kind && (
-                    <span className="text-[10px] flex-shrink-0 px-1.5 py-0.5 rounded"
+                    <span className="text-[length:var(--fs-xs)] flex-shrink-0 px-1.5 py-0.5 rounded"
                           style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
                       {p.kind}
                     </span>

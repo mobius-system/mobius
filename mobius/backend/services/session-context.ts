@@ -143,6 +143,7 @@ function stripContextItemBodies(sources: any): any {
     research_role: sk.research_role || '',
     dirName: sk.dirName || null,
     contributor_id: sk.contributor_id || null,
+    meta: sk.meta || null,
   } : sk;
   const mapMemory = (memory: any) => memory && typeof memory === 'object' ? {
     id: memory.id,
@@ -322,6 +323,12 @@ function shapeSkillForContext(s: any): any {
     contributor_id: s.scope === 'project' ? (s.created_by || null) : null,
     // 技能来源/投稿状态: 会话 Skill 面板显示「来自市场 / 来自套件 / 未发布」.
     market: s.market || null,
+    // 实现细则元数据 (frontmatter allowed-tools/compatibility/license), 供欢迎页列表渲染徽标.
+    meta: {
+      allowed_tools: s.allowed_tools || '',
+      compatibility: s.compatibility || '',
+      license: s.license || '',
+    },
   };
 }
 

@@ -20,12 +20,14 @@ import { readListCache, writeListCache } from '../services/list-swr-cache'
 import { PROJECTS_SCOPE, issuesScope, researchesScope } from '../services/warm-create-lists'
 import { fetchGlobalDefaultModel, resolveDefaultModelKey } from '../services/global-default-model'
 import { ErrBanner } from './error-banner'
-import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
+import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder, getSkillMarketArtifact, type MarketArtifact } from '../services/skill-market'
 import { PcTaskModeSection } from './pc-task-mode-section'
 import { formatDefaultSessionName } from '../services/session-naming'
 import { projectHref } from '../services/project-url'
 
 import { ToggleSwitch } from './toggle-switch'
+import { SkillPreviewModal } from './skill-preview-modal'
+import { SkillMetaBadges, type SkillMeta } from './skill-meta-badges'
 import { SessionModelPicker } from './session-model-picker'
 import { ExpandableTextarea } from './expandable-textarea'
 import { type Attachment, newAttId, formatFileSize, uploadAttachmentFile, appendAttachmentsToDesc } from './attachments'
@@ -80,6 +82,8 @@ type PickItem = {
   dirName?: string | null
   /** 技能市场来源/投稿状态 */
   market?: any
+  /** 实现细则元数据 (allowed_tools/compatibility/license), 供徽标渲染 */
+  meta?: SkillMeta | null
 }
 export type { PickItem, SessionLanguage }
 const SCOPE_LABEL: Record<string, string> = { user: '用户级', project: '项目级', builtin: '内置', issue: '任务级' }
@@ -113,7 +117,7 @@ export function TextInput(props: { value: string; onChange: (v: string) => void;
       onKeyDown={e => { if (e.key === 'Enter' && onEnter) onEnter() }}
       placeholder={placeholder}
       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/40"
-      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: dark ? '#f1f5f9' : '#1e293b' }}
+      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }}
     />
   )
 }
@@ -310,11 +314,11 @@ export function DropdownSelect({
         style={{
           background: 'var(--input-bg)',
           border: open || (iconOnly && hasValidValue) || (selectedAccent && hasValidValue) ? '1px solid rgba(59,130,246,0.72)' : '1px solid var(--input-border)',
-          color: (selectedAccent && hasValidValue) ? '#60a5fa' : (dark ? '#f1f5f9' : '#1e293b'),
+          color: (selectedAccent && hasValidValue) ? 'var(--accent-primary)' : ('var(--text-primary)'),
           boxShadow: (iconOnly || selectedAccent) && hasValidValue ? '0 0 0 1px rgba(59,130,246,0.08)' : undefined,
         }}>
         <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${iconOnly ? 'justify-center' : ''}`}>
-          {icon && <span className="flex-shrink-0" style={{ color: (iconOnly || selectedAccent) && hasValidValue ? '#60a5fa' : 'var(--text-muted)' }}>{icon}</span>}
+          {icon && <span className="flex-shrink-0" style={{ color: (iconOnly || selectedAccent) && hasValidValue ? 'var(--accent-primary)' : 'var(--text-muted)' }}>{icon}</span>}
           {!iconOnly && <span className={`truncate ${selected ? '' : 'opacity-60'}`}>
             {selected ? selected.label : (placeholder || '— 请选择 —')}
           </span>}
@@ -331,7 +335,7 @@ export function DropdownSelect({
                   <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                   <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索…" autoFocus
                     className="flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none placeholder:!text-[var(--placeholder-color)]"
-                    style={{ color: dark ? '#f1f5f9' : '#1e293b' }} />
+                    style={{ color: 'var(--text-primary)' }} />
                   {q && (
                     <button type="button" onClick={() => setQ('')} className="flex-shrink-0 rounded hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
                       <X className="w-3 h-3" />
@@ -351,7 +355,7 @@ export function DropdownSelect({
                     panelAction.onClick()
                   }}
                   className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[length:var(--fs-md)] font-medium transition-colors hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ color: '#60a5fa' }}
+                  style={{ color: 'var(--accent-primary)' }}
                 >
                   <FolderPlus className="h-3.5 w-3.5 flex-shrink-0" />
                   <span className="truncate">{panelAction.label}</span>
@@ -369,14 +373,14 @@ export function DropdownSelect({
                     style={{ background: active ? 'rgba(59,130,246,0.10)' : 'transparent' }}>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="truncate text-[length:var(--fs-md)]" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{opt.label}</span>
+                        <span className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{opt.label}</span>
                         {opt.badge && (
-                          <span className="text-[length:var(--fs-2xs)] px-1 py-0.5 rounded shrink-0" style={{ background: opt.badge.bg, color: opt.badge.color }}>{opt.badge.text}</span>
+                          <span className="text-[length:var(--fs-xs)] px-1 py-0.5 rounded shrink-0" style={{ background: opt.badge.bg, color: opt.badge.color }}>{opt.badge.text}</span>
                         )}
                       </div>
                       {opt.description && <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{opt.description}</div>}
                     </div>
-                    {active && <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" style={{ color: '#60a5fa' }} />}
+                    {active && <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />}
                   </button>
                 )
               })}
@@ -456,14 +460,14 @@ export function DescriptionWithAttachments({ value, onValueChange, placeholder, 
             {attachments.map(a => (
               <div key={a.id} className="relative group flex-shrink-0" title={`${a.name}${a.size ? ` · ${formatFileSize(a.size)}` : ''}`}>
                 {a.kind === 'image' && a.previewUrl ? (
-                  <div className="w-9 h-9 rounded-md overflow-hidden relative" style={{ background: dark ? '#111827' : '#fff', border: '1px solid var(--input-border)' }}>
+                  <div className="w-9 h-9 rounded-md overflow-hidden relative" style={{ background: 'var(--modal-bg)', border: '1px solid var(--input-border)' }}>
                     <img src={a.previewUrl} alt={a.name} className="w-full h-full object-cover" />
                     {a.status === 'uploading' && <div className="absolute inset-0 bg-black/40" />}
-                    {a.status === 'error' && <div className="absolute inset-0 bg-red-500/60 text-white text-[length:var(--fs-2xs)] flex items-center justify-center">失败</div>}
+                    {a.status === 'error' && <div className="absolute inset-0 bg-red-500/60 text-white text-[length:var(--fs-xs)] flex items-center justify-center">失败</div>}
                   </div>
                 ) : (
                   <div className="h-9 px-2 rounded-md flex items-center gap-1 text-[length:var(--fs-xs)]"
-                    style={{ background: dark ? '#111827' : '#fff', border: '1px solid var(--input-border)', color: 'var(--text-secondary)' }}>
+                    style={{ background: 'var(--modal-bg)', border: '1px solid var(--input-border)', color: 'var(--text-secondary)' }}>
                     <Paperclip className="w-3 h-3" /><span className="max-w-[80px] truncate">{a.name}</span>
                   </div>
                 )}
@@ -478,7 +482,7 @@ export function DescriptionWithAttachments({ value, onValueChange, placeholder, 
         <ExpandableTextarea value={value} onValueChange={onValueChange} placeholder={placeholder}
           overlayTitle="编辑目的 / 问题描述"
           className="w-full bg-transparent resize-none border-0 px-3 py-2 text-[length:var(--fs-lg)] leading-relaxed placeholder:!text-[var(--placeholder-color)] focus:outline-none"
-          style={{ minHeight: 72, color: dark ? '#f1f5f9' : '#1e293b' }} />
+          style={{ minHeight: 72, color: 'var(--text-primary)' }} />
         <div className="flex items-center gap-2 px-3 pb-2">
           <button type="button" onClick={() => fileRef.current?.click()}
             className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-card-hover)]"
@@ -526,6 +530,8 @@ export function SkillMemoryPicker({
   emptyMemoryText = '暂无 Memory',
   onOpenMarket,
   compact = false,
+  triggerless = false,
+  openRequest = null,
 }: {
   skills: PickItem[]
   memories: PickItem[]
@@ -550,11 +556,23 @@ export function SkillMemoryPicker({
   onOpenMarket?: () => void
   /** 紧凑高度: 用于极简模式欢迎页配置条 */
   compact?: boolean
+  /** 不渲染自身触发按钮 (由外部提供触发入口, 仅保留弹窗) */
+  triggerless?: boolean
+  /** 由外部控制打开到哪个 tab (欢迎页 Quick Picker 的「打开完整面板」). seq 变化即打开 */
+  openRequest?: { kind: 'skill' | 'memory'; seq: number } | null
 }) {
   const [panel, setPanel] = useState<null | 'skill' | 'memory'>(null)
   const [graphOpen, setGraphOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
+  // 预览 (技能正文) + 列表筛选 (scope / 已选)
+  const [previewItem, setPreviewItem] = useState<PickItem | null>(null)
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'user' | 'project' | 'builtin'>('all')
+  const [onlySelected, setOnlySelected] = useState(false)
+  // 主从双栏: 当前在右侧详情面板展示的条目 (默认第一项)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 左栏套件两级导航: 当前套件筛选 ('all' | '__standalone__' | 套件 slug)
+  const [selectedSuite, setSelectedSuite] = useState('all')
+  const [suiteMenuOpen, setSuiteMenuOpen] = useState(false)
 
   const enabledSkillCount = skills.filter(it => (skillLockedOf?.(it.id) || (!skillMutexOf?.(it.id) && !excludedSkills.has(it.id)))).length
   const enabledMemoryCount = memories.filter(it => !excludedMemories.has(it.id)).length
@@ -563,11 +581,37 @@ export function SkillMemoryPicker({
   const hasValidValue = !disabled && enabledTotal > 0
 
   const items = panel === 'skill' ? skills : memories
+  // 右侧详情面板的选中项: 点行选中, 无选中/失效时回落第一项
+  const selectedItem = items.find(it => it.id === selectedId) ?? items[0] ?? null
+  const detailIsSkill = panel === 'skill'
+  const detailChecked = !!selectedItem && (detailIsSkill
+    ? (!!skillLockedOf?.(selectedItem.id) || (!skillMutexOf?.(selectedItem.id) && !excludedSkills.has(selectedItem.id)))
+    : !excludedMemories.has(selectedItem.id))
+  const detailLocked = detailIsSkill && !!selectedItem && !!skillLockedOf?.(selectedItem.id)
+  const detailMutex = detailIsSkill && !!selectedItem && !!skillMutexOf?.(selectedItem.id)
+  const detailMarket = selectedItem && detailIsSkill ? skillMarketBadge(selectedItem.market) : null
   const filtered = useMemo(() => {
     const kw = q.trim().toLowerCase()
-    if (!kw) return items
-    return items.filter(it => `${it.name} ${it.description || ''}`.toLowerCase().includes(kw))
-  }, [items, q])
+    return items.filter(it => {
+      if (kw && !`${it.name} ${it.description || ''}`.toLowerCase().includes(kw)) return false
+      // scope 筛选 (仅技能有意义; Memory 全是用户级)
+      if (panel === 'skill' && scopeFilter !== 'all' && it.scope !== scopeFilter) return false
+      // 只看已选
+      if (onlySelected) {
+        const on = panel === 'skill'
+          ? (skillLockedOf?.(it.id) || (!skillMutexOf?.(it.id) && !excludedSkills.has(it.id)))
+          : !excludedMemories.has(it.id)
+        if (!on) return false
+      }
+      return true
+    })
+  }, [items, q, panel, scopeFilter, onlySelected, skillLockedOf, skillMutexOf, excludedSkills, excludedMemories])
+
+  // scope 筛选的可用项 (只列真正存在的 scope, 避免出现空的筛选按钮)
+  const scopeOptions = useMemo(() => {
+    const set = new Set(skills.map(it => it.scope))
+    return (['all', 'user', 'project', 'builtin'] as const).filter(key => key === 'all' || set.has(key))
+  }, [skills])
 
   const groupedItems = useMemo(() => (
     panel === 'skill'
@@ -575,20 +619,89 @@ export function SkillMemoryPicker({
       : filtered.map(it => ({ key: `item:${it.id}`, suite: null, skills: [it] }))
   ), [filtered, panel])
 
-  const toggleSuite = (slug: string) => {
-    setCollapsedSuites(previous => {
-      const next = new Set(previous)
-      if (next.has(slug)) next.delete(slug)
-      else next.add(slug)
-      return next
-    })
+  // 套件两级导航: 顶部套件筛选 chips + 下方所选套件的扁平技能列表
+  const suiteOptions = useMemo(() => (
+    panel === 'skill'
+      ? groupedItems.filter(g => g.suite).map(g => ({ slug: g.suite.slug, name: g.suite.name || g.suite.slug, count: g.skills.length }))
+      : []
+  ), [groupedItems, panel])
+  const hasStandalone = panel === 'skill' && groupedItems.some(g => !g.suite)
+  const suiteMenuOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [{ value: 'all', label: '全部' }]
+    for (const s of suiteOptions) opts.push({ value: s.slug, label: `${s.name} (${s.count})` })
+    if (hasStandalone) opts.push({ value: '__standalone__', label: '非套件' })
+    return opts
+  }, [suiteOptions, hasStandalone])
+  const currentSuiteLabel = selectedSuite === 'all' ? '全部'
+    : selectedSuite === '__standalone__' ? '非套件'
+    : (suiteOptions.find(s => s.slug === selectedSuite)?.name || '全部')
+  // 选中具体套件时, 右侧详情面板展示套件整体介绍 (而非单个技能)
+  const selectedSuiteGroup = selectedSuite !== 'all' && selectedSuite !== '__standalone__'
+    ? (groupedItems.find(g => g.suite?.slug === selectedSuite) ?? null)
+    : null
+  // 套件说明来自 market.suite.folder_md (frontmatter: name/description/order + markdown 正文)
+  let suiteDescription = ''
+  let suiteBody = ''
+  if (selectedSuiteGroup?.suite?.folder_md) {
+    const md = String(selectedSuiteGroup.suite.folder_md)
+    const match = md.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*\r?\n?/)
+    if (match) {
+      const dm = match[1].match(/^description\s*:\s*(.*)$/m)
+      if (dm) suiteDescription = dm[1].trim().replace(/^["']|["']$/g, '')
+      suiteBody = md.slice(match[0].length)
+    } else {
+      suiteBody = md
+    }
   }
+  // 套件流程图: 按 market.suite.path 的第一段(阶段目录)把成员分阶段, 供「流程」横向流程图渲染
+  const suiteStages: { key: string; num: string; name: string; skills: PickItem[] }[] = []
+  if (selectedSuiteGroup) {
+    const map = new Map<string, { num: string; name: string; skills: PickItem[] }>()
+    for (const sk of selectedSuiteGroup.skills) {
+      const seg = String(sk.market?.suite?.path || '').split('/')[0] || ''
+      const m = seg.match(/^(\d+)[-—_]?(.*)$/)
+      const num = m ? m[1] : ''
+      const name = m ? (m[2] || seg) : seg
+      const key = seg || '其他'
+      if (!map.has(key)) map.set(key, { num, name, skills: [] })
+      map.get(key)!.skills.push(sk)
+    }
+    for (const [key, v] of map) suiteStages.push({ key, ...v })
+    suiteStages.sort((a, b) => a.num.localeCompare(b.num, undefined, { numeric: true }))
+  }
+  // 套件封面/市场元数据 (coverUrl + presentation.workflow): 按需从市场拉取, 失败静默回落
+  const [suiteArtifact, setSuiteArtifact] = useState<MarketArtifact | null>(null)
+  useEffect(() => {
+    setSuiteArtifact(null)
+    const suite = selectedSuiteGroup?.suite
+    if (suite?.slug && suite?.version) {
+      let alive = true
+      getSkillMarketArtifact('suite', suite.slug, suite.version)
+        .then(art => { if (alive) setSuiteArtifact(art) })
+        .catch(() => {})
+      return () => { alive = false }
+    }
+  }, [selectedSuiteGroup?.suite?.slug, selectedSuiteGroup?.suite?.version])
+  const displayedItems = useMemo(() => {
+    const rows: PickItem[] = []
+    for (const g of groupedItems) {
+      const matches = selectedSuite === 'all'
+        || (g.suite ? g.suite.slug === selectedSuite : selectedSuite === '__standalone__')
+      if (!matches) continue
+      rows.push(...g.skills)
+    }
+    return rows
+  }, [groupedItems, selectedSuite])
+
+  // 切面板时重置套件筛选 (记忆面板无套件概念)
+  useEffect(() => { setSelectedSuite('all') }, [panel])
 
   // 全选 / 全不选: 只作用于当前列表 (搜索过滤后看到的那批), 锁定(主Skill)与互斥项不参与.
   // Select-all / select-none acts on the visible (filtered) rows; locked and mutex rows are skipped.
   const bulkSet = (enable: boolean) => {
     const isSkill = panel === 'skill'
-    const ids = filtered
+    // 作用于当前显示的那批 (含套件筛选后的结果), 所以「选套件 → 全选」= 一键注入整个套件.
+    const ids = displayedItems
       .filter(it => !(isSkill && (skillLockedOf?.(it.id) || skillMutexOf?.(it.id))))
       .map(it => it.id)
     if (ids.length === 0) return
@@ -605,6 +718,19 @@ export function SkillMemoryPicker({
     openerRef.current = document.activeElement as HTMLElement | null
     setPanel(next)
   }, [])
+  // 外部打开控制 (欢迎页 Quick Picker 的「打开完整面板」): seq 变化即打开对应 tab.
+  const openRequestRef = useRef(openRequest)
+  openRequestRef.current = openRequest
+  useEffect(() => {
+    if (openRequest == null) return
+    const req = openRequestRef.current
+    if (!req) return
+    setPanel(req.kind)
+    setQ('')
+    setOnlySelected(false)
+    setScopeFilter('all')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest?.seq])
   const graphOpenRef = useRef(graphOpen)
   graphOpenRef.current = graphOpen
   // 只在「打开/关闭」时跑焦点管理; Tab 切换 (skill⇄memory) 不重跑,
@@ -658,7 +784,7 @@ export function SkillMemoryPicker({
   }, [isPickerOpen, close])
 
   const btnCls = compact
-    ? "h-7 min-w-0 rounded-lg border px-1.5 text-[length:var(--fs-2xs)] flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed sm:px-2 sm:text-[length:var(--fs-sm)]"
+    ? "h-7 min-w-0 rounded-lg border px-1.5 text-[length:var(--fs-xs)] flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed sm:px-2 sm:text-[length:var(--fs-sm)]"
     : "h-9 min-w-0 rounded-lg border px-2 text-[length:var(--fs-md)] flex items-center justify-between gap-2 transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
 
   const renderItem = (it: PickItem, nested = false) => {
@@ -674,37 +800,69 @@ export function SkillMemoryPicker({
     return (
       <div
         key={it.id}
-        className={`flex items-start gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-3 border-l pl-2' : ''}`}
-        style={nested ? { borderColor: 'var(--border-color)' } : undefined}
+        onClick={() => setSelectedId(it.id)}
+        className={`flex cursor-pointer items-start gap-2 rounded-md py-2.5 pl-2.5 pr-1.5 transition-colors hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-3 border-l pl-3' : ''}`}
+        style={{
+          // 状态用左侧色条 + 浅底表达 (不用 opacity 压文字);
+          // 互斥项仍可读, 只是明确不可选; 选中项(右侧详情展示)再叠一层强调.
+          ...(nested ? { borderColor: 'var(--border-color)' } : {}),
+          ...(it.id === selectedId
+            ? { borderLeft: '2px solid var(--accent-primary)', background: 'color-mix(in srgb, var(--accent-primary) 7%, transparent)' }
+            : mutex
+              ? { borderLeft: '2px solid var(--border-color-strong)' }
+              : checked
+                ? { borderLeft: '2px solid var(--accent-primary)', background: 'color-mix(in srgb, var(--accent-primary) 5%, transparent)' }
+                : { borderLeft: '2px solid transparent' }),
+        }}
       >
-        <label className={`flex min-w-0 flex-1 items-start gap-2 ${locked ? 'cursor-default' : mutex ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-          <input type="checkbox" checked={checked} disabled={locked || mutex}
-            onChange={() => !locked && !mutex && onToggle(it.id)} className="mt-0.5 accent-blue-500" />
-          <div className="min-w-0 flex-1" style={{ opacity: mutex ? 0.4 : checked ? 1 : 0.5 }}>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="truncate text-[length:var(--fs-md)]" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{it.name}</span>
-              {nested && folder && (
-                <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
-              )}
-              {it.research_role && <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>{it.research_role}</span>}
-              <span className="px-1 py-0.5 rounded text-[length:var(--fs-2xs)] shrink-0" style={{ background: 'rgba(168,85,247,0.15)', color: '#a855f7' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>
-              {showBadge && marketBadge && (
-                <span
-                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-[length:var(--fs-2xs)]"
-                  style={MARKET_TONE_STYLE[marketBadge.tone]}
-                  title={it.market?.submission_error || undefined}
-                >{marketBadge.label}</span>
-              )}
-              {showBadge && !marketBadge && it.scope !== 'builtin' && (
-                <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
-              )}
-            </div>
-            {it.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
+        <input type="checkbox" checked={checked} disabled={locked || mutex}
+          onChange={() => !locked && !mutex && onToggle(it.id)}
+          onClick={event => event.stopPropagation()}
+          aria-label={`${checked ? '排除' : '包含'} ${it.name}`}
+          className="mt-1 h-4 w-4 flex-shrink-0 accent-blue-500" />
+        {/* 文字保持满对比度: 未选/互斥用状态表达 (勾选框 + 浅底 + 左侧状态条),
+            不用 opacity 压正文 —— 压过的描述只有 ~2.7:1, 恰恰是用户最需要读的。 */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+            {nested && folder && (
+              <span className="shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
+            )}
+            {it.research_role && <span className="px-1 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: 'rgba(16,185,129,0.15)', color: 'var(--text-success)' }}>{it.research_role}</span>}
+            <span className="px-1 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: 'rgba(168,85,247,0.15)', color: 'var(--accent-suite)' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>
+            {/* 选择场景只保留有决策价值的市场徽标 (来自市场/套件);
+                "未发布" 是投稿状态, 对"选择上下文"无意义, 移到预览里。 */}
+            {showBadge && marketBadge && marketBadge.tone !== 'muted' && (
+              <span
+                className="max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-[length:var(--fs-xs)]"
+                style={MARKET_TONE_STYLE[marketBadge.tone]}
+                title={it.market?.submission_error || undefined}
+              >{marketBadge.label}</span>
+            )}
           </div>
-        </label>
+          {it.description && (
+            <div className="text-[length:var(--fs-sm)] truncate" style={{ color: 'var(--text-secondary)' }} title={it.description}>
+              {it.description}
+            </div>
+          )}
+        </div>
+        {/* 正文预览: 截断的描述不足以判断技能用途, 允许就地查看 */}
+        {isSkill && it.description ? (
+          <button
+            type="button"
+            onClick={event => { event.stopPropagation(); setPreviewItem(it) }}
+            aria-label={`预览 ${it.name} 的正文`}
+            title="查看技能正文"
+            data-testid={`skill-preview-entry-${it.id}`}
+            className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-card-hover)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Eye className="h-4 w-4" strokeWidth={1.8} />
+          </button>
+        ) : null}
         {accent && (
-          <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[length:var(--fs-2xs)]"
-            style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}>
+          <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[length:var(--fs-xs)]"
+            style={{ background: 'rgba(59,130,246,0.15)', color: 'var(--accent-primary)' }}>
             {accent === '互斥' ? <Ban className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}{accent}
           </span>
         )}
@@ -714,8 +872,9 @@ export function SkillMemoryPicker({
 
   return (
     <>
-      <div className={singleTrigger ? '' : 'grid grid-cols-2 gap-1 sm:gap-2'}>
-        {singleTrigger ? (
+      {!triggerless && (
+        <div className={singleTrigger ? '' : 'grid grid-cols-2 gap-1 sm:gap-2'}>
+          {singleTrigger ? (
           <button type="button" onClick={() => openPanel('skill')} disabled={disabled}
             title="选择注入本次会话的 Skill 与 Memory"
             aria-label={`记忆和技能：${enabledTotal}/${availableTotal} 已启用`}
@@ -728,11 +887,11 @@ export function SkillMemoryPicker({
                   /* 图标形态与输入框按钮同款: 无边框圆形, 与左邻右舍图标恒同色 (issue 2026-10-20 统一).
                      启用状态不再变色 (邻居可合作计算机无此状态, 变蓝会显得一个蓝一个白),
                      已启用数量保留在 tooltip / aria-label 里。 */
-                  color: dark ? '#d1d5db' : '#374151',
+                  color: dark ? 'var(--text-secondary)' : '#374151',
                 }
               : {
                   borderColor: hasValidValue ? 'rgba(59,130,246,0.72)' : 'var(--input-border)',
-                  color: hasValidValue ? '#60a5fa' : 'var(--text-secondary)',
+                  color: hasValidValue ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   boxShadow: hasValidValue ? '0 0 0 1px rgba(59,130,246,0.08)' : undefined,
                 }}>
             <span className={`flex min-w-0 items-center gap-1.5 truncate ${iconOnlyTrigger ? 'justify-center' : ''}`}>
@@ -741,7 +900,7 @@ export function SkillMemoryPicker({
             </span>
             {/* 与执行页一致: 入口直接显示启用数, 不用先点开才知道当前有多少项会注入. */}
             {!iconOnlyTrigger && (
-              <span className="shrink-0 tabular-nums text-[length:var(--fs-2xs)]" style={{ color: hasValidValue ? '#60a5fa' : 'var(--text-muted)' }}>
+              <span className="shrink-0 tabular-nums text-[length:var(--fs-xs)]" style={{ color: hasValidValue ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
                 {enabledTotal}/{availableTotal}
               </span>
             )}
@@ -751,7 +910,7 @@ export function SkillMemoryPicker({
             <button type="button" onClick={() => openPanel('skill')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
               <span className="flex items-center gap-1 whitespace-nowrap">
-                <span className="hidden sm:inline" style={{ color: '#60a5fa' }}><Lock className="w-3 h-3" /></span>
+                <span className="hidden sm:inline" style={{ color: 'var(--accent-primary)' }}><Lock className="w-3 h-3" /></span>
                 Skill
               </span>
               <span className="hidden text-[length:var(--fs-sm)] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>{enabledSkillCount}/{skills.length}</span>
@@ -759,14 +918,15 @@ export function SkillMemoryPicker({
             <button type="button" onClick={() => openPanel('memory')} disabled={disabled} className={btnCls}
               style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
               <span className="flex items-center gap-1 whitespace-nowrap">
-                <span className="hidden sm:inline" style={{ color: '#a855f7' }}><Eye className="w-3 h-3" /></span>
+                <span className="hidden sm:inline" style={{ color: 'var(--accent-suite)' }}><Eye className="w-3 h-3" /></span>
                 Memory
               </span>
               <span className="hidden text-[length:var(--fs-sm)] tabular-nums sm:inline" style={{ color: 'var(--text-muted)' }}>{enabledMemoryCount}/{memories.length}</span>
             </button>
           </>
         )}
-      </div>
+        </div>
+      )}
 
       {/* 走 portal: 调用方可能位于 backdrop-filter/overflow:hidden 的容器内 (简易模式输入框),
           那种祖先会成为 fixed 定位的包含块并把浮层裁掉. */}
@@ -791,41 +951,76 @@ export function SkillMemoryPicker({
             role="dialog"
             aria-modal="true"
             aria-labelledby={pickerTitleId}
-            className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(720px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
+            className="flex max-h-[min(720px,calc(100vh-64px))] w-[min(920px,calc(100vw-32px))] flex-col rounded-2xl shadow-2xl"
             onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
             <div className="border-b" style={{ borderColor: 'var(--border-color)' }}>
               <div className="flex items-start justify-between gap-2 px-4 pt-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 id={pickerTitleId} className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>记忆和技能</h3>
+                    <h3 id={pickerTitleId} className="text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>记忆和技能</h3>
                   </div>
-                  <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>选择本次会话启用的 Skill 与 Memory</p>
+                  <p className="mt-0.5 hidden text-[length:var(--fs-sm)] sm:block" style={{ color: 'var(--text-secondary)' }}>选择本次会话启用的 Skill 与 Memory</p>
                 </div>
-                <button type="button" onClick={close} className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }} aria-label="关闭记忆和技能弹窗">
+                <button type="button" onClick={close} className="w-9 h-9 flex-shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)] sm:w-7 sm:h-7" style={{ color: 'var(--text-muted)' }} aria-label="关闭记忆和技能弹窗">
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2">
+              {/* 模式条: 明确"这里在做什么、什么时候生效" —— 与执行页的"即时注入"区分开 */}
+              <div className="mx-4 mb-2 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[length:var(--fs-xs)]" style={{ background: 'color-mix(in srgb, var(--accent-primary) 8%, transparent)', color: 'var(--text-secondary)' }}>
+                <Sparkles className="h-3 w-3 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <span>创建会话前选择 · 创建时生效</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-0">
                 {singleTrigger ? (
                   <div className="inline-flex items-center gap-1 rounded-lg p-0.5" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                     {(['skill', 'memory'] as const).map(kind => (
-                      <button key={kind} type="button" onClick={() => { setPanel(kind); setQ('') }}
-                        className="h-7 rounded-md px-2.5 text-[length:var(--fs-md)] transition-colors"
+                      <button key={kind} type="button" onClick={() => { setPanel(kind); setQ(''); setOnlySelected(false); setScopeFilter('all') }}
+                        className="h-9 rounded-md px-2.5 text-[length:var(--fs-md)] transition-colors sm:h-7"
                         title={kind === 'skill'
                           ? `本次会话将启用 ${enabledSkillCount}/${skills.length} 个 Skill`
                           : `本次会话将启用 ${enabledMemoryCount}/${memories.length} 个 Memory`}
                         style={panel === kind
                           ? (kind === 'memory'
-                            ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' }
-                            : { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' })
+                            ? { background: 'rgba(34,211,238,0.16)', color: 'var(--accent-secondary)' }
+                            : { background: 'rgba(59,130,246,0.18)', color: 'var(--accent-primary)' })
                           : { color: 'var(--text-muted)' }}>
                         {kind === 'skill' ? `Skill ${enabledSkillCount}/${skills.length}` : `Memory ${enabledMemoryCount}/${memories.length}`}
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <div className="text-[length:var(--fs-xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
+                  <div className="text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>
                     {panel === 'skill' ? 'Skill 选择' : 'Memory 选择'}
+                  </div>
+                )}
+                {/* 筛选: scope + 只看已选 (20+ 项时定位"已选了什么") */}
+                {panel === 'skill' && (
+                  <div className="flex items-center gap-1">
+                    {scopeOptions.map(key => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setScopeFilter(key)}
+                        aria-pressed={scopeFilter === key}
+                        className="h-7 rounded-full px-2 text-[length:var(--fs-xs)] transition-colors"
+                        style={scopeFilter === key
+                          ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
+                          : { color: 'var(--text-muted)' }}
+                      >
+                        {key === 'all' ? '全部' : SCOPE_LABEL[key] || key}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setOnlySelected(v => !v)}
+                      aria-pressed={onlySelected}
+                      className="h-7 rounded-full px-2 text-[length:var(--fs-xs)] transition-colors"
+                      style={onlySelected
+                        ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
+                        : { color: 'var(--text-muted)' }}
+                    >
+                      只看已选
+                    </button>
                   </div>
                 )}
                 <div className="ml-auto flex flex-shrink-0 items-center gap-1">
@@ -854,93 +1049,296 @@ export function SkillMemoryPicker({
             <div className="px-3 pt-3 flex items-center gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 h-8 focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-[var(--accent-primary)]" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                 <Search className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-                <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索名称或描述…" autoFocus
+                <input
+                  value={q}
+                  onChange={e => setQ(e.target.value)}
+                  placeholder="搜索名称或描述…"
+                  autoFocus
                   aria-label={panel === 'skill' ? '搜索 Skill 名称或描述' : '搜索 Memory 名称或描述'}
-                  className="flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none" style={{ color: dark ? '#f1f5f9' : '#1e293b' }} />
-              </div>
-              {onBulkToggle && (items.length > 0) && (
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <button type="button" onClick={() => bulkSet(true)} data-bulk-select="all" aria-label="全选当前列表中的项"
-                    className="h-8 rounded-lg border px-2.5 text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-card-hover)]"
-                    style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>全选</button>
-                  <button type="button" onClick={() => bulkSet(false)} data-bulk-select="none" aria-label="取消全选当前列表中的项"
-                    className="h-8 rounded-lg border px-2.5 text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-card-hover)]"
-                    style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>全不选</button>
-                </div>
-              )}
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto p-2.5">
-              {filtered.length === 0 ? (
-                <p className="text-[length:var(--fs-sm)] italic px-2 py-6 text-center" style={{ color: 'var(--text-muted)' }}>
-                  {panel === 'skill' ? emptySkillText : emptyMemoryText}
-                </p>
-              ) : groupedItems.map(group => (
-                <div key={group.key}>
-                  {group.suite ? (() => {
-                    const selectable = group.skills.filter(it => !skillLockedOf?.(it.id) && !skillMutexOf?.(it.id))
-                    const selectedCount = selectable.filter(it => !excludedSkills.has(it.id)).length
-                    const allSelected = selectable.length > 0 && selectedCount === selectable.length
-                    const someSelected = selectedCount > 0 && !allSelected
-                    const toggleSuiteSelection = () => {
-                      const ids = selectable.map(it => it.id)
-                      if (ids.length === 0) return
-                      if (onBulkToggle) onBulkToggle('skill', ids, allSelected)
-                      else ids.forEach(id => onToggleSkill(id))
+                  // 键盘效率: Esc 清空搜索, Cmd/Ctrl+A 全选当前结果, ↓ 进入列表第一行.
+                  onKeyDown={e => {
+                    if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); return }
+                    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && onBulkToggle) {
+                      e.preventDefault()
+                      bulkSet(true)
+                      return
                     }
-                    return (
-                      <>
-                        <div className="flex items-center gap-2 rounded-md px-2 py-1.5" style={{ background: 'color-mix(in srgb, #a855f7 6%, transparent)' }}>
-                          <input
-                            type="checkbox"
-                            checked={allSelected}
-                            ref={element => { if (element) element.indeterminate = someSelected }}
-                            onChange={toggleSuiteSelection}
-                            disabled={selectable.length === 0 || disabled}
-                            onClick={event => event.stopPropagation()}
-                            className="flex-shrink-0 accent-blue-500"
-                            aria-label={`选择套件 ${group.suite.name || group.suite.slug} 的全部技能`}
-                            data-testid={`picker-suite-select-${group.suite.slug}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => toggleSuite(group.suite.slug)}
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                            data-testid={`picker-suite-group-${group.suite.slug}`}
-                            aria-expanded={!collapsedSuites.has(group.suite.slug)}
-                          >
-                            {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
-                            <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#c084fc' }} />
-                            <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
-                              {group.suite.name || group.suite.slug}
-                            </span>
-                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
-                            <span className="shrink-0 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>{selectedCount}/{group.skills.length}</span>
-                          </button>
-                        </div>
-                        {!collapsedSuites.has(group.suite.slug) && (
-                          <div className="space-y-0.5">
-                            {group.skills.map(it => renderItem(it, true))}
-                          </div>
-                        )}
-                      </>
-                    )
-                  })() : (
-                    group.skills.map(it => renderItem(it, false))
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      const first = panelRef.current?.querySelector<HTMLElement>('input[type="checkbox"]:not([disabled])')
+                      first?.focus()
+                    }
+                  }}
+                  className="flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none" style={{ color: 'var(--text-primary)' }}
+                />
+              </div>
+            </div>
+            <div className="flex min-h-0 flex-1">
+              <div className="w-[320px] flex-shrink-0 overflow-y-auto border-r p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}>
+              {filtered.length === 0 ? (
+                <div className="flex flex-col items-center gap-1 px-2 py-8 text-center">
+                  <p className="text-[length:var(--fs-md)]" style={{ color: 'var(--text-secondary)' }}>
+                    {panel === 'skill' ? emptySkillText : emptyMemoryText}
+                  </p>
+                  {(scopeFilter !== 'all' || onlySelected || q.trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => { setScopeFilter('all'); setOnlySelected(false); setQ('') }}
+                      className="text-[length:var(--fs-sm)] underline"
+                      style={{ color: 'var(--accent-primary)' }}
+                    >
+                      清除筛选条件
+                    </button>
                   )}
                 </div>
-              ))}
+              ) : (
+                <>
+                  {panel === 'skill' && suiteOptions.length > 0 && (
+                    <div className="relative mb-2">
+                      <button
+                        type="button"
+                        onClick={() => setSuiteMenuOpen(v => !v)}
+                        aria-haspopup="listbox"
+                        aria-expanded={suiteMenuOpen}
+                        className="flex h-8 w-full items-center justify-between gap-1 rounded-lg border px-2 text-[length:var(--fs-sm)]"
+                        style={{ borderColor: 'var(--input-border)', color: 'var(--text-primary)', background: 'var(--input-bg)' }}
+                      >
+                        <span className="truncate">套件: {currentSuiteLabel}</span>
+                        <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                      </button>
+                      {suiteMenuOpen && (
+                        <>
+                          <div className="fixed inset-0 z-[5]" onClick={() => setSuiteMenuOpen(false)} />
+                          <div
+                            role="listbox"
+                            className="absolute left-0 right-0 top-full z-[6] mt-1 max-h-56 overflow-y-auto rounded-lg border p-1 shadow-xl"
+                            style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}
+                          >
+                            {suiteMenuOptions.map(opt => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="option"
+                                aria-selected={selectedSuite === opt.value}
+                                onClick={() => { setSelectedSuite(opt.value); setSuiteMenuOpen(false); setSelectedId(null) }}
+                                className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                                style={{ color: selectedSuite === opt.value ? 'var(--accent-primary)' : 'var(--text-primary)' }}
+                              >
+                                <span className="truncate">{opt.label}</span>
+                                {selectedSuite === opt.value && <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {onBulkToggle && displayedItems.length > 0 && (
+                    <div className="mb-2 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => bulkSet(true)}
+                        data-bulk-select="all"
+                        title={selectedSuite === 'all' ? `全选全部 ${displayedItems.length} 项` : `全选本套件 ${displayedItems.length} 项`}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ borderColor: 'var(--input-border)', color: 'var(--text-primary)' }}
+                      >
+                        <CheckCircle2 className="h-3 w-3" style={{ color: 'var(--accent-primary)' }} />
+                        全选{selectedSuite === 'all' ? '' : '本套件'} {displayedItems.length}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => bulkSet(false)}
+                        data-bulk-select="none"
+                        title={`取消选择当前 ${displayedItems.length} 项`}
+                        className="inline-flex h-7 items-center rounded-lg border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}
+                      >
+                        全不选
+                      </button>
+                    </div>
+                  )}
+                  {displayedItems.map(item => renderItem(item, false))}
+                </>
+              )}
+            </div>
+              <div className="min-w-0 flex-1 overflow-y-auto p-4">
+                {selectedSuiteGroup && !selectedId ? (
+                  <div>
+                    <div className="flex items-start gap-2">
+                      <Package className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedSuiteGroup.suite.name || selectedSuiteGroup.suite.slug}</h4>
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: 'var(--accent-suite)', background: 'color-mix(in srgb, var(--accent-suite) 22%, transparent)' }}>套件</span>
+                        </div>
+                        <div className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                          {selectedSuiteGroup.suite.version ? `v${selectedSuiteGroup.suite.version} · ` : ''}{selectedSuiteGroup.skills.length} 个成员
+                        </div>
+                      </div>
+                    </div>
+
+                    {suiteArtifact?.coverUrl && (
+                      <img
+                        src={suiteArtifact.coverUrl}
+                        alt=""
+                        className="mt-4 w-full rounded-xl object-cover"
+                        style={{ aspectRatio: '16 / 9', maxHeight: '200px' }}
+                      />
+                    )}
+
+                    {suiteStages.length > 1 && (
+                      <div className="mt-4">
+                        <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>流程</div>
+                        <div className="mt-2 flex items-stretch gap-1.5">
+                          {suiteStages.map((stage, i) => (
+                            <div key={stage.key} className="flex min-w-0 flex-1 items-center gap-1.5">
+                              <div className="min-w-0 flex-1 rounded-lg border p-2" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card-hover)' }}>
+                                <div className="flex items-center gap-1 text-[length:var(--fs-xs)] font-semibold" style={{ color: 'var(--accent-suite)' }}>
+                                  {stage.num && <span className="rounded px-1 text-[length:var(--fs-2xs)]" style={{ background: 'color-mix(in srgb, var(--accent-suite) 18%, transparent)', color: 'var(--accent-suite)' }}>{stage.num}</span>}
+                                  <span className="truncate">{stage.name}</span>
+                                </div>
+                                <div className="mt-1.5 space-y-1">
+                                  {stage.skills.map(sk => (
+                                    <div key={sk.id} className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-secondary)' }} title={sk.name}>{sk.name}</div>
+                                  ))}
+                                </div>
+                              </div>
+                              {i < suiteStages.length - 1 && <ChevronRight className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {suiteDescription && (
+                      <div className="mt-4">
+                        <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>说明</div>
+                        <p className="mt-1 whitespace-pre-wrap text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{suiteDescription}</p>
+                      </div>
+                    )}
+
+                    <div className="mt-4">
+                      <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>成员 ({selectedSuiteGroup.skills.length})</div>
+                      <ul className="mt-1.5 space-y-1">
+                        {selectedSuiteGroup.skills.map(it => (
+                          <li key={it.id}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedId(it.id)}
+                              className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+                                {it.scope && <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>{SCOPE_LABEL[it.scope] || it.scope}</span>}
+                              </div>
+                              {it.description && <div className="truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {suiteBody && (
+                      <div className="mt-4">
+                        <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>套件说明</div>
+                        <pre className="mt-1.5 whitespace-pre-wrap break-words rounded-lg p-3 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-primary)', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                          {suiteBody}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                ) : selectedItem ? (
+                  <div>
+                    {selectedItem?.market?.suite?.slug && (
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedSuite(selectedItem.market?.suite?.slug || 'all'); setSelectedId(null) }}
+                        className="mb-3 inline-flex items-center gap-1 text-[length:var(--fs-sm)] transition-colors hover:underline"
+                        style={{ color: 'var(--accent-suite)' }}
+                      >
+                        ← 返回套件介绍
+                      </button>
+                    )}
+                    <div className="flex items-start gap-2">
+                      <BrainCircuit className="mt-0.5 h-4 w-4 flex-shrink-0" strokeWidth={1.8} style={{ color: 'var(--accent-primary)' }} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedItem.name}</h4>
+                          {detailMarket && detailMarket.tone !== 'muted' && (
+                            <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE[detailMarket.tone]}>{detailMarket.label}</span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                          {selectedItem.scope ? `${SCOPE_LABEL[selectedItem.scope] || selectedItem.scope}` : ''}
+                          {selectedItem.meta?.license ? ` · ${selectedItem.meta.license}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-4">
+                      <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>作用</div>
+                      <p className="mt-1 whitespace-pre-wrap text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        {selectedItem.description || '未填写描述'}
+                      </p>
+                    </div>
+
+                    {detailIsSkill && (
+                      <div className="mt-4">
+                        <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>实现细则</div>
+                        <div className="mt-1.5">
+                          <SkillMetaBadges meta={selectedItem.meta} />
+                        </div>
+                        {selectedItem.meta?.compatibility && (
+                          <p className="mt-1.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{selectedItem.meta.compatibility}</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-5 flex items-center gap-2">
+                      {detailIsSkill && selectedItem.description && (
+                        <button type="button" onClick={() => setPreviewItem(selectedItem)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                          style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
+                          <Eye className="h-3.5 w-3.5" strokeWidth={1.8} /> 查看全文
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={detailLocked || detailMutex}
+                        onClick={() => { if (!detailLocked && !detailMutex && selectedItem) (detailIsSkill ? onToggleSkill : onToggleMemory)(selectedItem.id) }}
+                        className="inline-flex h-8 items-center rounded-lg px-2.5 text-[length:var(--fs-sm)] font-medium transition-colors disabled:opacity-50"
+                        style={{
+                          background: detailChecked ? 'color-mix(in srgb, var(--text-danger) 12%, transparent)' : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                          color: detailChecked ? 'var(--text-danger)' : 'var(--accent-primary)',
+                        }}
+                      >
+                        {detailChecked ? '排除此项' : '包含此项'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                    从左侧列表选择一个条目查看详情
+                  </div>
+                )}
+              </div>
             </div>
             {/* 欢迎页是「暂存选择、创建会话时生效」, 与执行页的「注入即时生效」不同 ——
                 在底部把语义讲出来, 而不是让同一个「完成」在两处含义不同. */}
             <div className="px-4 py-2.5 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
+              {/* 摘要拆成技能/记忆两项, 决策更直观; 同时说清"何时生效". */}
               <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-                将启用 {enabledTotal} 项 · 创建会话时生效
+                将启用 {enabledSkillCount} 技能 · {enabledMemoryCount} 记忆 · 创建会话时生效
               </span>
-              <button type="button" onClick={close} title="保存选择, 创建会话时生效" className="h-8 px-4 rounded-lg text-[length:var(--fs-md)] btn-primary">完成选择</button>
+              <button type="button" onClick={close} title="保存选择, 创建会话时生效" className="h-11 px-4 rounded-lg text-[length:var(--fs-md)] btn-primary sm:h-8">完成选择</button>
             </div>
           </div>
         </div>,
         document.body
+      )}
+      {previewItem && (
+        <SkillPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
       )}
     </>
   )
@@ -956,11 +1354,11 @@ function CreateSuccessDialog({ kind, name, detailUrl, onClose }: { kind: CreateK
       <div className="mobius-sheet-panel relative w-[400px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center"
         style={modalShellStyle(isDark)}>
         <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ background: 'rgba(34,197,94,0.15)' }}>
-          <CheckCircle2 className="w-7 h-7" style={{ color: '#22c55e' }} />
+          <CheckCircle2 className="w-7 h-7" style={{ color: 'var(--text-success)' }} />
         </div>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>创建成功</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>创建成功</h3>
         <p className="text-[length:var(--fs-md)] mb-5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {labelMap[kind]}「<span style={{ color: isDark ? '#e2e8f0' : '#334155' }}>{name || '(未命名)'}</span>」已创建。是否跳转详情？
+          {labelMap[kind]}「<span style={{ color: 'var(--text-primary)' }}>{name || '(未命名)'}</span>」已创建。是否跳转详情？
         </p>
         <div className="flex gap-2 w-full">
           <button type="button" onClick={onClose}
@@ -988,7 +1386,7 @@ export function CreateModalShell({ title, onClose, children, footer, dark, width
         style={{ ...modalShellStyle(dark), maxWidth: `min(${width}px, calc(100vw - 24px))` }}>
         <div className="flex items-center justify-between px-5 py-3.5 border-b shrink-0 gap-2" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{title}</h3>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
             {headerExtra}
           </div>
           <button type="button" onClick={onClose} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card-hover)] flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
@@ -1009,7 +1407,7 @@ export function Footer({ loading, submitText, onClose, onSubmit, disabled, previ
           Loading hint: the create request can take seconds, so show a spinner + copy instead of a frozen-looking dialog. */}
       {loading && hint && (
         <div role="status" aria-live="polite" className="flex items-center gap-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" style={{ color: '#60a5fa' }} />
+          <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
           <span className="min-w-0">{hint}</span>
         </div>
       )}
@@ -1021,7 +1419,7 @@ export function Footer({ loading, submitText, onClose, onSubmit, disabled, previ
         {preview && (
           <button onClick={preview.onClick} disabled={loading || preview.disabled}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] border transition-colors hover:bg-blue-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{ borderColor: 'rgba(59,130,246,0.4)', color: '#60a5fa', background: 'rgba(59,130,246,0.08)' }}>预览</button>
+            style={{ borderColor: 'rgba(59,130,246,0.4)', color: 'var(--accent-primary)', background: 'rgba(59,130,246,0.08)' }}>预览</button>
         )}
         <button onClick={onSubmit} disabled={loading || disabled} aria-busy={loading}
           className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5">
@@ -1104,7 +1502,7 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
       <div className="absolute inset-0 bg-black/55 backdrop-blur-sm" onClick={() => setPermissionOpen(false)} />
       <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
         onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>修改任务权限</h4>
+        <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>修改任务权限</h4>
         <p className="mb-4 text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>设置谁能看到这个任务。可选范围受所属项目权限限制。</p>
         <div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -1113,7 +1511,7 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
               return (
                 <button key={opt.value} type="button" onClick={() => { setVisibility(opt.value); setErr('') }} title={opt.desc}
                   className="h-8 rounded-lg border text-[length:var(--fs-md)] transition-colors"
-                  style={active ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: '#60a5fa' } : { background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
+                  style={active ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: 'var(--accent-primary)' } : { background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
                   {opt.label}
                 </button>
               )
@@ -1145,7 +1543,7 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
               value: String(p.id),
               label: String(p.name),
               description: p.description ? String(p.description) : undefined,
-              badge: p.research_enabled ? { text: '研究', color: '#10b981', bg: 'rgba(16,185,129,0.15)' } : undefined,
+              badge: p.research_enabled ? { text: '研究', color: 'var(--text-success)', bg: 'rgba(16,185,129,0.15)' } : undefined,
             })),
           ]}
         />
@@ -1158,25 +1556,25 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
         <SectionLabel hint="默认同标题, 选填">任务描述</SectionLabel>
         <ExpandableTextarea value={effectiveDesc} onValueChange={v => { setDesc(v); setDescTouched(true); setErr('') }} placeholder="详细说明任务目标与约束" overlayTitle="编辑任务描述"
           className="w-full h-24 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/40 resize-none"
-          style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: dark ? '#f1f5f9' : '#1e293b' }} />
+          style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
       </div>
       <button type="button" onClick={() => projectId && setPermissionOpen(true)} disabled={!projectId}
         className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
         style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
         <Eye className="w-4 h-4 flex-shrink-0 text-blue-400" strokeWidth={1.75} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#cbd5e1' : '#334155' }}>修改任务权限</span>
+          <span className="block text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-secondary)' }}>修改任务权限</span>
           <span className="mt-0.5 block truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
             {visibilityOption.label} · 项目为{parentVisibilityLabel}，可选范围已收窄
           </span>
         </span>
-        <span className="flex-shrink-0 text-[length:var(--fs-sm)]" style={{ color: '#60a5fa' }}>修改</span>
+        <span className="flex-shrink-0 text-[length:var(--fs-sm)]" style={{ color: 'var(--accent-primary)' }}>修改</span>
       </button>
       <ToggleSwitch
         checked={isPlanning}
         onChange={v => { setIsPlanning(v); setErr('') }}
         className="flex items-start gap-3 text-[length:var(--fs-lg)]"
-        style={{ color: dark ? '#cbd5e1' : '#334155' }}>
+        style={{ color: 'var(--text-secondary)' }}>
         <span>
           <span className="font-medium">系统宏观规划模式</span>
         </span>
@@ -1187,7 +1585,7 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
             checked={useWorktree}
             onChange={v => { setUseWorktree(v); setErr('') }}
             className="flex items-center gap-3 text-[length:var(--fs-lg)]"
-            style={{ color: dark ? '#cbd5e1' : '#334155' }}>
+            style={{ color: 'var(--text-secondary)' }}>
             使用 git worktree（在绑定路径下为本任务开独立工作区）
           </ToggleSwitch>
           {useWorktree && (
@@ -1408,13 +1806,13 @@ export function CreateResearchForm({ onClose, onDone, defaultProjectId }: { onCl
               description: p.research_enabled
                 ? (p.description ? String(p.description) : undefined)
                 : (p.description ? `${String(p.description)} · 未启用研究` : '未启用研究'),
-              badge: p.research_enabled ? { text: '研究', color: '#10b981', bg: 'rgba(16,185,129,0.15)' } : { text: '未启用', color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
+              badge: p.research_enabled ? { text: '研究', color: 'var(--text-success)', bg: 'rgba(16,185,129,0.15)' } : { text: '未启用', color: 'var(--text-danger)', bg: 'rgba(239,68,68,0.12)' },
             })),
           ]}
         />
       </SelectShell>
       {projectId && !researchEnabled && (
-        <div className="rounded-xl px-3 py-2 text-[length:var(--fs-md)] flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)', color: '#ef4444' }}>
+        <div className="rounded-xl px-3 py-2 text-[length:var(--fs-md)] flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)', color: 'var(--text-danger)' }}>
           <Ban className="w-3.5 h-3.5" /> 当前项目未启用研究系统，请前往项目设置开启后再创建研究智能体。
         </div>
       )}
@@ -1489,7 +1887,7 @@ export function CreateResearchForm({ onClose, onDone, defaultProjectId }: { onCl
               value: String(sk.id),
               label: String(sk.name),
               description: sk.description ? String(sk.description) : undefined,
-              badge: sk.research_role ? { text: sk.research_role, color: '#10b981', bg: 'rgba(16,185,129,0.15)' } : undefined,
+              badge: sk.research_role ? { text: sk.research_role, color: 'var(--text-success)', bg: 'rgba(16,185,129,0.15)' } : undefined,
             })),
           ]}
         />

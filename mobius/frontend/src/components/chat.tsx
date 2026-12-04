@@ -544,7 +544,7 @@ function SessionTitle({ name, theme }: { name?: string | null; theme: string }) 
   return (
     <h2
       className="min-w-0 flex items-baseline gap-1 font-semibold text-[length:var(--fs-xl)]"
-      style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}
+      style={{ color: 'var(--text-primary)' }}
       title={full || undefined}
     >
       <span className="min-w-0 truncate">{head}</span>
@@ -740,7 +740,7 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
   const [query, setQuery] = useState('')
   const [copiedEntryKey, setCopiedEntryKey] = useState('')
   const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const textMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const textMuted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
 
   useEffect(() => {
     let cancelled = false
@@ -864,7 +864,7 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
                           title={copied ? '已复制' : '复制输入'}
                           aria-label={copied ? '已复制' : '复制输入'}
                           className="h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--bg-card-hover)]"
-                          style={{ color: copied ? '#22c55e' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
+                          style={{ color: copied ? 'var(--text-success)' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
                           {copied ? <Check className="w-3.5 h-3.5" strokeWidth={2} /> : <Copy className="w-3.5 h-3.5" strokeWidth={1.9} />}
                         </button>
                         <button
@@ -895,8 +895,8 @@ function CompactContextConfirmModal({ onConfirm, onClose }: {
   onClose: () => void
 }) {
   const { theme } = useStore()
-  const textPrimary = theme !== 'light' ? '#f1f5f9' : '#1e293b'
-  const textMuted = theme !== 'light' ? '#9ca3af' : '#64748b'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = 'var(--text-secondary)'
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
@@ -1311,7 +1311,7 @@ function SessionBashCommandsModal({ sessionId, onClose }: {
                         className="h-8 w-8 flex-shrink-0 rounded-lg border inline-flex items-center justify-center transition-colors hover:bg-[var(--bg-card-hover)]"
                         title={copied ? '已复制' : '复制命令'}
                         aria-label={copied ? '已复制' : '复制命令'}
-                        style={{ color: copied ? '#22c55e' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
+                        style={{ color: copied ? 'var(--text-success)' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
                         {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : <Copy className="h-3.5 w-3.5" strokeWidth={1.9} />}
                       </button>
                     </div>
@@ -1432,7 +1432,7 @@ function ChatHeaderOverflowMenu({
             color: 'var(--text-primary)',
           }}>
           {/* 移动端: 顶栏终止按钮已隐藏, 终止收纳进此菜单 (md:hidden = 仅移动端显示) */}
-          <button className={`${itemClass} md:hidden`} style={{ color: '#f87171' }}
+          <button className={`${itemClass} md:hidden`} style={{ color: 'var(--text-danger)' }}
             disabled={!canStop}
             onClick={() => { setOpen(false); onStop() }}>
             <span>终止当前操作</span>
@@ -1445,7 +1445,7 @@ function ChatHeaderOverflowMenu({
           <button className={itemClass}
             onClick={() => { setOpen(false); onToggleAutoUrgentOnEnter() }}>
             <span>{autoUrgentOnEnter ? '关闭回车自动加急' : '启动回车自动加急'}</span>
-            {autoUrgentOnEnter && <span className="text-[length:var(--fs-xs)]" style={{ color: '#fbbf24' }}>已开启</span>}
+            {autoUrgentOnEnter && <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-warning)' }}>已开启</span>}
           </button>
           <button className={itemClass} disabled={jsonlCount === 0}
             onClick={() => { setOpen(false); onToggleShowJsonlMeta() }}>
@@ -1698,8 +1698,8 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
   dataTour?: string
 }) {
   const { theme } = useStore()
-  const textPrimary = theme !== 'light' ? '#f1f5f9' : '#1e293b'
-  const textMuted = theme !== 'light' ? '#6b7280' : '#94a3b8'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)'
   const modelLabel = sessionModelLabel(session.model, session.model_label)
   const proxyLabel = sessionProxyLabel(session.use_proxy, session.model)
   const nameMuted = isSessionNameMuted(session.agent_status)
@@ -1740,7 +1740,7 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
             <span className="flex-shrink-0 rounded px-1.5 py-[1px] text-[length:var(--fs-2xs)] leading-4 border"
               title={`研究角色: ${session.research_role}`}
               style={{
-                color: session.research_role === 'chief_researcher' ? '#34d399' : '#a78bfa',
+                color: session.research_role === 'chief_researcher' ? 'var(--text-success)' : '#a78bfa',
                 background: session.research_role === 'chief_researcher' ? 'rgba(52,211,153,0.10)' : 'rgba(167,139,250,0.10)',
                 borderColor: session.research_role === 'chief_researcher' ? 'rgba(52,211,153,0.24)' : 'rgba(167,139,250,0.24)',
               }}>
@@ -1756,7 +1756,7 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
             <svg className="w-3 h-3 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
           </button>}
           {pinnedIds && onTogglePinned && <button onClick={e => { e.stopPropagation(); onTogglePinned(session) }} className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-white/10" title={pinnedIds.has(session.session_id) ? '取消置顶' : '置顶'}>
-            <svg className="w-3 h-3" style={{ color: pinnedIds.has(session.session_id) ? '#f59e0b' : textMuted }} fill={pinnedIds.has(session.session_id) ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+            <svg className="w-3 h-3" style={{ color: pinnedIds.has(session.session_id) ? 'var(--text-warning)' : textMuted }} fill={pinnedIds.has(session.session_id) ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
           </button>}
         </div>
       </div>
@@ -2095,7 +2095,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     const sid = currentSession?.session_id || sessionId
     if (!sid) { setContextCounts(null); return }
     let cancelled = false
-    api(`/api/sessions/${sid}/selection-snapshot`)
+    const load = () => api(`/api/sessions/${sid}/selection-snapshot`)
       .then((res: any) => {
         if (cancelled) return
         const snap = res?.snapshot
@@ -2108,7 +2108,18 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         })
       })
       .catch(() => { if (!cancelled) setContextCounts(null) })
-    return () => { cancelled = true }
+    load()
+    // Quick Palette 注入/强调后广播此事件, 入口计数立刻跟着变 (避免两处显示不一致).
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.sessionId && detail.sessionId !== sid) return
+      void load()
+    }
+    window.addEventListener('mobius:session-skills-changed', onChanged)
+    return () => {
+      cancelled = true
+      window.removeEventListener('mobius:session-skills-changed', onChanged)
+    }
   }, [currentSession?.session_id, sessionId])
   // 会话内 Web 终端弹窗 (issue session / research agent 共用 ChatArea, 一处入口覆盖两类会话).
   const [terminalChoiceOpen, setTerminalChoiceOpen] = useState(false)
@@ -2185,6 +2196,24 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     return () => window.removeEventListener('mobius:request-open-file-in-sidebar', openFile)
   }, [currentProjectId, sessionId, setDisplayFilesOpen, blueprintBindPath])
   useEffect(() => { if (easyFilesOpen) setEasyFilesMounted(true) }, [easyFilesOpen])
+  // 文件浏览栏关闭: 简易模式与标准布局各用各的开关, 供右上角关闭按钮/Esc 共用.
+  const closeFilesPane = useCallback(() => {
+    if (layout === 'easy') setEasyFilesOpen(false)
+    else setDisplayFilesOpen(false)
+  }, [layout, setDisplayFilesOpen])
+  // 桌面端覆盖式文件抽屉: Esc 收起。若上层还有模态弹窗, 让弹窗先处理 Esc。
+  useEffect(() => {
+    if (isMobile) return
+    const open = layout === 'easy' ? easyFilesOpen : displayFilesOpen
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      closeFilesPane()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [isMobile, layout, easyFilesOpen, displayFilesOpen, closeFilesPane])
   // 左侧导航抽屉打开时收起文件抽屉 (两个抽屉不能同时开, 否则遮罩互相叠, 点不到东西)
   useEffect(() => {
     if (mobileNavOpen) setEasyFilesOpen(false)
@@ -4523,21 +4552,18 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       {/* body 外层水平壳: chat-body (flex-1) + 简易模式右侧文件编辑栏. 壳常驻渲染
           (default/stacked 下只是多一层等宽包裹, 零视觉变化), 保证 easy↔default 切换布局时
           chat-body 不因父结构变化而重挂. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
       {/* body: 默认横向分栏，JsonlView 与输入/skill-memory 之间可拖拽调宽；初始 68/32。
           窄屏改纵向堆叠 (见 index.css .mobius-chat-body).
           layout='stacked' 时附加 mobius-chat-body--stacked, 与视口无关地强制纵向堆叠 (代码对话模式).
           easy + 文件栏打开时右 padding 收回 (空间让给文件栏, padding 平滑过渡避免内容跳动). */}
       <div
         ref={chatBodyRef}
-        className={`mobius-chat-body flex-1 flex min-h-0 min-w-0${layout === 'stacked' ? ' mobius-chat-body--stacked' : ''}${layout === 'easy' ? ' mobius-chat-body--easy' : ''}${chatBodyNarrow ? ' mobius-chat-body--narrow' : ''}`}
+        className={`mobius-chat-body relative flex-1 flex min-h-0 min-w-0${layout === 'stacked' ? ' mobius-chat-body--stacked' : ''}${layout === 'easy' ? ' mobius-chat-body--easy' : ''}${chatBodyNarrow ? ' mobius-chat-body--narrow' : ''}`}
         style={layout === 'easy' ? {
           paddingLeft: isMobile ? '12px' : '10%',
-          // 桌面端: 文件侧栏占位, 打开时收掉右 padding 把宽度让给它 (带过渡).
-          // 移动端: 文件栏是覆盖式底部弹层, 不占文档流 —— padding 必须恒定,
-          // 否则打开/收起会带着主内容重排一下 (闪烁).
-          paddingRight: isMobile ? '12px' : (easyFilesOpen ? '0' : '10%'),
-          transition: 'padding .2s ease',
+          // 文件侧栏在桌面端是覆盖式抽屉, 不再占位; padding 恒定, 开合不重排主内容.
+          paddingRight: isMobile ? '12px' : '10%',
         } : undefined}
       >
         {/* 左侧: JSONL 视图，自动占满右栏之外的剩余宽度。
@@ -4718,6 +4744,12 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                       }
                       return
                     }
+                    if (e.metaKey || e.ctrlKey) {
+                      // Ctrl/⌘+Enter = 插队: 打断当前任务并立即执行这句
+                      e.preventDefault()
+                      send(true)
+                      return
+                    }
                     e.preventDefault()
                     send(autoUrgentOnEnter)
                   }}
@@ -4887,7 +4919,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   buttonClassName="h-7 w-7 rounded-full"
                   iconClassName="h-[17px] w-[17px]"
                   style={{
-                    color: theme !== 'light' ? '#d1d5db' : '#374151',
+                    color: 'var(--text-secondary)',
                     border: `1px solid ${inputMenuOpen ? 'rgba(96,165,250,0.38)' : (theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)')}`,
                     background: inputMenuOpen ? 'rgba(59,130,246,0.12)' : undefined,
                   }}
@@ -4937,7 +4969,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 iconClassName="h-[17px] w-[17px]"
                 className={`assistant-session-input__voice assistant-session-input__voice--${voiceState}`}
                 style={{
-                  color: voiceState === 'recording' ? '#f87171' : (voiceState === 'transcribing' ? '#38bdf8' : (theme !== 'light' ? '#d1d5db' : '#374151')),
+                  color: voiceState === 'recording' ? 'var(--text-danger)' : (voiceState === 'transcribing' ? 'var(--accent-primary)' : ('var(--text-secondary)')),
                   border: `1px solid ${voiceState === 'recording' ? 'rgba(248,113,113,0.34)' : (voiceState === 'transcribing' ? 'rgba(56,189,248,0.34)' : (theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'))}`,
                   background: voiceState === 'recording' ? 'rgba(239,68,68,0.13)' : (voiceState === 'transcribing' ? 'rgba(14,165,233,0.12)' : undefined),
                 }}
@@ -4957,7 +4989,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   ? (theme !== 'light' ? '#374151' : '#e5e7eb')
                   : (theme !== 'light' ? '#ffffff' : '#111827')
                 const sendFg = sendDisabled
-                  ? (theme !== 'light' ? '#6b7280' : '#9ca3af')
+                  ? (theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)')
                   : (theme !== 'light' ? '#111827' : '#ffffff')
                 return (
                   <>
@@ -4970,7 +5002,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                       buttonClassName="h-7 w-7 rounded-full"
                       iconClassName="h-[17px] w-[17px]"
                       style={{
-                        color: theme !== 'light' ? '#d1d5db' : '#374151',
+                        color: 'var(--text-secondary)',
                         border: `1px solid ${theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
                       }}
                       icon={<Zap className="w-[17px] h-[17px]" />}
@@ -5026,12 +5058,15 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           minWidth={easyFilesSidebarMinWidth}
           maxWidth={easyFilesSidebarMaxWidth}
           side="right"
-          // 移动端右侧栏走抽屉 (覆盖式, 不占位), 开合由 easyFilesOpen 驱动; 桌面端仍靠 hidden 隐藏
+          // 桌面端右栏也改成覆盖式抽屉: 不占文档流, 打开不再压缩聊天区.
+          // 移动端仍走底部抽屉 (由 mobileOpen 控制).
+          overlay
           className={`border-l flex overflow-hidden${layout === 'easy' && !isMobile && !easyFilesOpen ? ' hidden' : ''}`}
           style={{ borderColor: 'var(--border-color)' }}
           data-testid="easy-files-sidebar"
           mobileOpen={isMobile ? easyFilesOpen : undefined}
-          onMobileClose={() => setEasyFilesOpen(false)}
+          onClose={closeFilesPane}
+          onMobileClose={closeFilesPane}
         >
           {(easyFilesBindPath || projectForSession?.bind_path) ? (
             <Suspense

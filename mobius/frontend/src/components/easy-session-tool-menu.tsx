@@ -299,7 +299,7 @@ function ToolItem({ icon, label, subLabel, onClick, isDark, tooltip, disabled }:
     >
       <span className="flex-shrink-0" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {subLabel ? <span className="text-[10px] flex-shrink-0 px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>{subLabel}</span> : null}
+      {subLabel ? <span className="text-[length:var(--fs-xs)] flex-shrink-0 px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>{subLabel}</span> : null}
     </button>
   )
 }

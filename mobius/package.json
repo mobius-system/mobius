@@ -88,7 +88,16 @@
     "test:skill-graph-metadata": "node --require tsx/cjs tests/skill-graph-metadata.js",
     "test:skill-graph-session-state": "node --require tsx/cjs tests/skill-graph-session-state.js",
     "test:skill-graph-panel-insights": "node frontend/tests/skill-graph-panel-insights.test.mjs",
-    "test:skill-memory-dialog-a11y": "node frontend/tests/skill-memory-dialog-a11y.test.mjs"
+    "test:skill-memory-dialog-a11y": "node frontend/tests/skill-memory-dialog-a11y.test.mjs",
+    "test:style-contract": "node frontend/tests/style-contract.test.mjs",
+    "test:easy-files-overlay": "node frontend/tests/easy-files-overlay.test.mjs",
+    "test:memory-skill-dialog-design": "node frontend/tests/memory-skill-dialog-design.test.mjs",
+    "test:skill-quick-palette": "node frontend/tests/skill-quick-palette.test.mjs",
+    "style:audit": "node ../.mobius/skills/mobius-style/scripts/style.mjs audit",
+    "style:check": "node ../.mobius/skills/mobius-style/scripts/style.mjs check",
+    "style:review": "node ../.mobius/skills/mobius-style/scripts/style.mjs review",
+    "style:doc": "node ../.mobius/skills/mobius-style/scripts/style.mjs document --write",
+    "style:preview": "node ../.mobius/skills/mobius-style/scripts/style.mjs preview"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

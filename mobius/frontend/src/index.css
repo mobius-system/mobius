@@ -131,8 +131,15 @@ label,
   --border-color-strong: rgba(255, 255, 255, 0.08);
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --text-muted: #6b7280;
+  --text-muted: #7a808d;
   --text-dimmed: #4b5563;
+  /* 语义色: 成功/危险/警告 + 套件/市场来源 (全站统一, 不再写死 hex) */
+  --text-success: #34d399;
+  --text-danger: #f87171;
+  --text-warning: #fbbf24;
+  --accent-suite: #c084fc;
+  --accent-market: #34d399;
+  --text-on-accent: #ffffff;
   --scrollbar-thumb: #2d3748;
   --scrollbar-thumb-hover: #4a5568;
   --prose-bg: #0d1117;
@@ -167,7 +174,7 @@ label,
   --input-border: rgba(255, 255, 255, 0.07);
   --modal-bg: #111820;
   --menu-bg: #1a1f2e;
-  --placeholder-color: #6b7280;
+  --placeholder-color: #7a808d;
   --accent-primary: #38bdf8;
   --accent-secondary: #2dd4bf;
   --assistant-panel-border: rgba(148, 163, 184, .22);
@@ -520,7 +527,7 @@ label,
   --border-color-strong: rgba(244, 244, 245, 0.15);
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #86868e;
   --text-dimmed: #52525b;
   --scrollbar-thumb: #2f333d;
   --scrollbar-thumb-hover: #464b57;
@@ -541,7 +548,7 @@ label,
   --input-border: rgba(244, 244, 245, 0.12);
   --modal-bg: #151821;
   --menu-bg: #1e222c;
-  --placeholder-color: #71717a;
+  --placeholder-color: #86868e;
   --accent-primary: #a1a1aa;
   --accent-secondary: #60a5fa;
   --assistant-panel-border: rgba(244, 244, 245, .16);
@@ -668,8 +675,15 @@ label,
   --border-color-strong: rgba(0, 0, 0, 0.14);
   --text-primary: #2f2f2f;
   --text-secondary: #5f5f5f;
-  --text-muted: #7a7a7a;
+  --text-muted: #747474;
   --text-dimmed: #a0a0a0;
+  /* 浅色主题下的语义色 (白底上更深, 保证 AA) */
+  --text-success: #047857;
+  --text-danger: #b91c1c;
+  --text-warning: #b45309;
+  --accent-suite: #7e22ce;
+  --accent-market: #047857;
+  --text-on-accent: #ffffff;
   --scrollbar-thumb: #d0d0d0;
   --scrollbar-thumb-hover: #b5b5b5;
   --prose-bg: #f7f7f7;
@@ -704,7 +718,7 @@ label,
   --input-border: rgba(0, 0, 0, 0.12);
   --modal-bg: #ffffff;
   --menu-bg: #ffffff;
-  --placeholder-color: #94a3b8;
+  --placeholder-color: #6b7280;
   --accent-primary: #2563eb;
   --accent-secondary: #0d9488;
   --assistant-panel-border: rgba(15, 23, 42, .12);

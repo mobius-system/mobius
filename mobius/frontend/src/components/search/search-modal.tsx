@@ -45,15 +45,15 @@ type SearchResult = {
 type SelectedSearchFragment = { result: SearchResult; fragment: Fragment }
 const NOOP = () => {}
 const ROLE_META: Record<string, { label: string; color: string; bg: string }> = {
-  user: { label: '用户', color: '#60a5fa', bg: 'rgba(59,130,246,0.15)' },
-  assistant: { label: '助手', color: '#10b981', bg: 'rgba(16,185,129,0.15)' },
-  tool: { label: '工具', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)' },
-  thinking: { label: '思考', color: '#a855f7', bg: 'rgba(168,85,247,0.15)' },
-  error: { label: '错误', color: '#ef4444', bg: 'rgba(239,68,68,0.15)' },
-  system: { label: '系统', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)' },
+  user: { label: '用户', color: 'var(--accent-primary)', bg: 'rgba(59,130,246,0.15)' },
+  assistant: { label: '助手', color: 'var(--text-success)', bg: 'rgba(16,185,129,0.15)' },
+  tool: { label: '工具', color: 'var(--text-warning)', bg: 'rgba(245,158,11,0.15)' },
+  thinking: { label: '思考', color: 'var(--accent-suite)', bg: 'rgba(168,85,247,0.15)' },
+  error: { label: '错误', color: 'var(--text-danger)', bg: 'rgba(239,68,68,0.15)' },
+  system: { label: '系统', color: 'var(--text-secondary)', bg: 'rgba(148,163,184,0.15)' },
 }
 function roleMeta(role: string) {
-  return ROLE_META[role] || { label: role || '消息', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)' }
+  return ROLE_META[role] || { label: role || '消息', color: 'var(--text-secondary)', bg: 'rgba(148,163,184,0.15)' }
 }
 
 // 把片段按多个关键词切开, 命中段包 <mark>.
@@ -407,7 +407,7 @@ export function SearchModal({
               onKeyDown={e => { if (e.key === 'Enter') { if (debounceRef.current) clearTimeout(debounceRef.current); isQuick ? runQuickSearch(q) : runSearch(q) } }}
               placeholder={isQuick ? '快速搜索项目、任务或会话…' : '搜索会话全文，空格分隔多个关键词…'}
               className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-sm)] focus:outline-none placeholder:!text-[var(--placeholder-color)]"
-              style={{ color: dark ? '#f1f5f9' : '#1e293b' }}
+              style={{ color: 'var(--text-primary)' }}
             />
             {isLoading && <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" style={{ color: 'var(--text-muted)' }} />}
             <div className="ml-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -424,13 +424,13 @@ export function SearchModal({
             {/* 清空关键词: 文字胶囊 (不是 ✕) —— 旁边就是「关闭搜索」的 ✕, 两个同名图标根本分不清. */}
             {q && !isLoading && (
               <button type="button" onClick={clearSearch} title="清空关键词" aria-label="清空关键词"
-                className="flex h-6 flex-shrink-0 items-center rounded-full border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                className="flex h-7 flex-shrink-0 items-center rounded-full border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
                 style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
                 清空
               </button>
             )}
             <button type="button" onClick={close} title="关闭 (Esc)" aria-label="关闭搜索"
-              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
+              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -446,7 +446,7 @@ export function SearchModal({
                 aria-pressed={scoped}
                 data-search-scope={scoped ? 'project' : 'all'}
                 className="flex min-w-0 max-w-[200px] items-center gap-1 rounded-md border px-2 py-1 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
-                style={{ color: scoped ? '#60a5fa' : 'var(--text-muted)', borderColor: scoped ? 'rgba(96,165,250,0.45)' : 'var(--border-color)' }}>
+                style={{ color: scoped ? 'var(--accent-primary)' : 'var(--text-muted)', borderColor: scoped ? 'rgba(96,165,250,0.45)' : 'var(--border-color)' }}>
                 {scoped ? <Folder className="h-3 w-3 flex-shrink-0" /> : <Globe className="h-3 w-3 flex-shrink-0" />}
                 <span className="truncate">{scoped ? (scopeProjectName || '本项目') : '全部项目'}</span>
               </button>
@@ -465,12 +465,12 @@ export function SearchModal({
         <div className={embedded ? 'min-h-[180px]' : 'flex-1 min-h-0 overflow-y-auto'}>
           {err ? (
             <div className="px-4 py-8 flex flex-col items-center gap-2 text-center">
-              <AlertCircle className="w-6 h-6" style={{ color: '#ef4444' }} />
+              <AlertCircle className="w-6 h-6" style={{ color: 'var(--text-danger)' }} />
               <p className="text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>{err}</p>
             </div>
           ) : !searched ? (
             <div className="px-4 py-10 flex flex-col items-center gap-2 text-center">
-              {isQuick ? <Zap className="h-7 w-7" style={{ color: '#fbbf24' }} /> : <FileSearch className="h-7 w-7" style={{ color: 'var(--text-muted)' }} />}
+              {isQuick ? <Zap className="h-7 w-7" style={{ color: 'var(--text-warning)' }} /> : <FileSearch className="h-7 w-7" style={{ color: 'var(--text-muted)' }} />}
               <p className="text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>{isQuick ? '输入关键词快速定位项目、任务或会话' : '输入关键词搜索会话内容'}</p>
               <p className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)', opacity: 0.7 }}>{isQuick ? '仅匹配名称与描述，响应更快' : '中文按词搜索；空格分隔关键词，同一条消息需全部包含；不支持任意半截词'}</p>
             </div>
@@ -508,12 +508,12 @@ export function SearchModal({
                       </span>
                       <ChevronRight className="w-3 h-3 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                       <span className="inline-flex items-center gap-1 truncate" style={{ color: 'var(--text-secondary)' }}>
-                        <ScopeIcon className="w-3 h-3 flex-shrink-0" style={{ color: isResearch ? '#10b981' : '#60a5fa' }} />
+                        <ScopeIcon className="w-3 h-3 flex-shrink-0" style={{ color: isResearch ? 'var(--text-success)' : 'var(--accent-primary)' }} />
                         <span className="truncate max-w-[180px]">{isResearch ? (r.research_title || '(研究)') : (r.issue_title || '(任务)')}</span>
                       </span>
                       <ChevronRight className="w-3 h-3 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
-                      <span className="inline-flex items-center gap-1 truncate font-medium" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>
-                        <MessagesSquare className="w-3 h-3 flex-shrink-0" style={{ color: '#a855f7' }} />
+                      <span className="inline-flex items-center gap-1 truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                        <MessagesSquare className="w-3 h-3 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
                         <span className="truncate max-w-[200px]">{r.session_name || '(未命名会话)'}</span>
                       </span>
                       <span className="ml-auto pl-2 flex-shrink-0" style={{ color: 'var(--text-muted)' }}>{relativeTime(r.last_active)}</span>
@@ -531,7 +531,7 @@ export function SearchModal({
                             className="flex items-start gap-2 rounded -mx-1 px-1 py-0.5 cursor-pointer hover:bg-[var(--bg-hover)]"
                           >
                             <span className="flex-shrink-0 text-[length:var(--fs-2xs)] px-1.5 py-0.5 rounded mt-0.5" style={{ color: rm.color, background: rm.bg }}>{rm.label}</span>
-                            <p className="text-[length:var(--fs-md)] leading-relaxed break-all" style={{ color: dark ? '#cbd5e1' : '#334155' }}>
+                            <p className="text-[length:var(--fs-md)] leading-relaxed break-all" style={{ color: 'var(--text-secondary)' }}>
                               <Highlight text={f.snippet} query={q} caseSensitive={caseSensitive} wholeWord={wholeWord} />
                             </p>
                           </div>
@@ -554,9 +554,9 @@ export function SearchModal({
               {meta?.took_ms != null ? ` · ${meta.took_ms} ms` : ''}
               {caseSensitive || wholeWord ? ` · ${[caseSensitive ? '区分大小写' : '', wholeWord ? '全字匹配' : ''].filter(Boolean).join(' / ')}` : ''}
             </span>
-            {meta?.indexing && <span role="status" style={{ color: '#f59e0b' }}>正在建立历史索引，结果暂不完整</span>}
-            {!!meta?.unavailable && <span role="status" style={{ color: '#f59e0b' }}>{meta.unavailable} 个会话历史尚未归集</span>}
-            {meta?.truncated && <span style={{ color: '#f59e0b' }}>仅展示部分结果，请缩小范围或增加关键词</span>}
+            {meta?.indexing && <span role="status" style={{ color: 'var(--text-warning)' }}>正在建立历史索引，结果暂不完整</span>}
+            {!!meta?.unavailable && <span role="status" style={{ color: 'var(--text-warning)' }}>{meta.unavailable} 个会话历史尚未归集</span>}
+            {meta?.truncated && <span style={{ color: 'var(--text-warning)' }}>仅展示部分结果，请缩小范围或增加关键词</span>}
           </div>
         )}
         {isQuick && searched && (
@@ -599,8 +599,8 @@ function QuickSearchGroup({
   return (
     <div className="border-b px-4 py-2.5 last:border-b-0" style={{ borderColor: 'var(--border-color)' }} data-quick-search-result={project.id}>
       <button type="button" onClick={() => onOpen(group)} className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-[var(--bg-card-hover)]">
-        <Folder className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#60a5fa' }} />
-        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>{project.name || '(未命名项目)'}</span>
+        <Folder className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
+        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{project.name || '(未命名项目)'}</span>
         <span className="flex-shrink-0 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{group.total_matches ? `${group.total_matches} 条匹配` : '项目匹配'}</span>
         <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
       </button>
@@ -613,7 +613,7 @@ function QuickSearchGroup({
               <button key={`${hit.kind}:${hit.id}`} type="button" onClick={() => onOpen(group, hit)}
                 className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
                 title={`${hierarchyHitLabel(hit.kind)}：${hit.title}`}>
-                <Icon className="h-3 w-3 flex-shrink-0" style={{ color: isResearch ? '#10b981' : hit.kind === 'issue' ? '#60a5fa' : '#a855f7' }} />
+                <Icon className="h-3 w-3 flex-shrink-0" style={{ color: isResearch ? 'var(--text-success)' : hit.kind === 'issue' ? 'var(--accent-primary)' : 'var(--accent-suite)' }} />
                 <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{hit.title || '(未命名)'}</span>
                 <span className="flex-shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)', background: 'rgba(148,163,184,0.10)' }}>{hierarchyHitLabel(hit.kind)}</span>
               </button>
@@ -664,14 +664,14 @@ function SearchFragmentPreviewModal({
       >
         <div className="flex items-start justify-between gap-3 border-b px-5 py-4" style={{ borderColor: 'var(--border-color)' }}>
           <div className="min-w-0">
-            <div className="mb-1 flex items-center gap-2 text-[length:var(--fs-lg)] font-semibold" style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>
+            <div className="mb-1 flex items-center gap-2 text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>
               <FileSearch className="h-4 w-4 flex-shrink-0 text-blue-400" />
               <span>命中片段预览</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
               <span className="truncate max-w-[150px]">{result.project_name || '(未命名项目)'}</span>
               <ChevronRight className="h-3 w-3 flex-shrink-0" />
-              <ScopeIcon className="h-3 w-3 flex-shrink-0" style={{ color: isResearch ? '#10b981' : '#60a5fa' }} />
+              <ScopeIcon className="h-3 w-3 flex-shrink-0" style={{ color: isResearch ? 'var(--text-success)' : 'var(--accent-primary)' }} />
               <span className="truncate max-w-[180px]">{isResearch ? (result.research_title || '(研究)') : (result.issue_title || '(任务)')}</span>
               <ChevronRight className="h-3 w-3 flex-shrink-0" />
               <span className="truncate max-w-[220px]">{result.session_name || '(未命名会话)'}</span>
@@ -687,7 +687,7 @@ function SearchFragmentPreviewModal({
             <span className="text-[length:var(--fs-xs)] rounded px-1.5 py-0.5" style={{ color: rm.color, background: rm.bg }}>{rm.label}</span>
             <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>命中位置前后的上下文 · 可直接框选复制</span>
           </div>
-          <div className="select-text whitespace-pre-wrap break-words rounded-xl border px-4 py-3 text-[length:var(--fs-lg)] leading-7" style={{ color: dark ? '#e2e8f0' : '#1e293b', borderColor: 'var(--border-color)', background: dark ? 'rgba(15,23,42,0.35)' : 'rgba(248,250,252,0.75)' }}>
+          <div className="select-text whitespace-pre-wrap break-words rounded-xl border px-4 py-3 text-[length:var(--fs-lg)] leading-7" style={{ color: 'var(--text-primary)', borderColor: 'var(--border-color)', background: dark ? 'rgba(15,23,42,0.35)' : 'rgba(248,250,252,0.75)' }}>
             <Highlight text={fragment.snippet} query={query} caseSensitive={caseSensitive} wholeWord={wholeWord} />
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>

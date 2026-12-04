@@ -73,6 +73,12 @@ function shape(row: SkillRow): SkillRow {
     hidden: !!row.hidden,
     // 技能市场来源/投稿状态 (来自 .mobius-market.json); 本地技能为 null.
     market: row.market || null,
+    // 实现细则元数据 (来自 SKILL.md frontmatter), 供列表/详情直接渲染工具徽标, 不必读正文.
+    meta: {
+      allowed_tools: row.allowed_tools || '',
+      compatibility: row.compatibility || '',
+      license: row.license || '',
+    },
   };
 }
 

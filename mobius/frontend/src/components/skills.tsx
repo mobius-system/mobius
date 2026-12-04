@@ -475,19 +475,19 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{sk.name}</span>
             {nested && folder && (
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted} title={suitePath}>{folder}</span>
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={suitePath}>{folder}</span>
             )}
             {!nested && badge && (
               <span
-                className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]"
+                className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]"
                 style={MARKET_TONE_STYLE[badge.tone]}
                 title={sk.market?.submission_error || undefined}
               >{badge.label}</span>
             )}
             {!nested && !badge && sk.scope !== 'builtin' && (
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
             )}
-            <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
               {visibilityLabel(sk.visibility, sk.scope)}{typeof sk.body_length === 'number' ? ` · ${sk.body_length} 字符` : ''}
             </span>
           </div>
@@ -497,13 +497,13 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
         </div>
         <div className="flex flex-shrink-0 items-center gap-0.5 pt-0.5 transition-opacity md:opacity-40 md:group-hover/skill:opacity-100 md:group-focus-within/skill:opacity-100">
           <button onClick={() => setViewing(sk)} title="查看 SKILL.md" aria-label={`查看 ${sk.name}`}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-muted)' }}>
             <Eye className="w-3.5 h-3.5" />
           </button>
           {sk.can_manage && scope !== 'project' && (
             <button onClick={() => setAccessing(sk)} title="设置可见性和指定用户" aria-label={`设置 ${sk.name} 的可见性`}
-              className="hidden h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
+              className="hidden h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
               style={{ color: 'var(--text-muted)' }}>
               <Lock className="w-3.5 h-3.5" />
             </button>
@@ -511,18 +511,18 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
           {scope === 'user' && sk.can_manage && (
             <button onClick={() => setPublishingSkill(sk)} title="发布到技能市场" aria-label={`发布 ${sk.name}`}
               data-testid="skill-publish-entry"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-emerald-500/10 hover:text-emerald-400"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-emerald-500/10 hover:text-emerald-400"
               style={{ color: 'var(--text-muted)' }}>
               <Store className="w-3.5 h-3.5" />
             </button>
           )}
           <button onClick={() => setMoving(sk)} title={scope === 'user' ? '复制到项目级' : '复制到我的 / 其他项目'} aria-label={`复制 ${sk.name}`}
-            className="hidden h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
+            className="hidden h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)] sm:inline-flex"
             style={{ color: 'var(--text-muted)' }}>
             <Copy className="w-3.5 h-3.5" />
           </button>
           <button onClick={() => handleDelete(sk)} title="移除" aria-label={`删除 ${sk.name}`}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-red-500/10 hover:text-red-400"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-red-500/10 hover:text-red-400"
             style={{ color: 'var(--text-muted)' }}>
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -589,12 +589,12 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
       </div>
       {/* <p className="text-[length:var(--fs-md)] mb-4" style={{ color: 'var(--text-muted)' }}>{desc}</p> */}
       {suiteNotice && (
-        <div className="mb-3 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+        <div className="mb-3 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: 'var(--text-success)' }}>
           {suiteNotice}
         </div>
       )}
       {suiteActionError && !suiteCopyGroup && !suiteAccessTarget && !suiteDeleteTarget && (
-        <div className="mb-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+        <div className="mb-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
           <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {suiteActionError}
         </div>
       )}
@@ -757,14 +757,14 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
                         aria-expanded={!collapsed}
                         className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left"
                       >
-                        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
+                        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: 'rgba(168,85,247,.14)', color: 'var(--accent-suite)' }}>
                           <Package className="h-3.5 w-3.5" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="truncate text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
-                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: '#c084fc', background: 'rgba(168,85,247,.16)' }}>套件</span>
-                            <span className="text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)] font-medium" style={{ color: 'var(--accent-suite)', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                            <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>v{group.suite.version || ''}</span>
                           </span>
                           <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
                             {group.skills.length} 个技能 · {collapsed ? '已收起' : '点击收起'}
@@ -903,7 +903,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
             </button>
             <div className="border-t" style={{ borderColor: 'var(--border-color)' }} />
             <button type="button" onClick={() => { const group = suiteMenu.group; setSuiteMenu(null); setSuiteActionError(''); setSuiteDeleteTarget(group) }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-red-500/10" style={{ color: '#ef4444' }}>
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-red-500/10" style={{ color: 'var(--text-danger)' }}>
               <Trash2 className="h-3.5 w-3.5" /> 删除套件
             </button>
           </div>
@@ -1081,7 +1081,7 @@ export function SkillSuiteDeleteDialog({
             <strong style={{ color: 'var(--text-primary)' }}>卸载整个套件</strong>：删除该套件安装的全部技能，不能恢复。
           </p>
           {error && (
-            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
             </div>
           )}
@@ -1095,7 +1095,7 @@ export function SkillSuiteDeleteDialog({
             disabled={busy}
             data-testid="delete-suite-skill-only"
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--fs-sm)] font-medium transition-colors hover:bg-red-500/10 disabled:opacity-50"
-            style={{ borderColor: 'rgba(239,68,68,.35)', color: '#ef4444' }}
+            style={{ borderColor: 'rgba(239,68,68,.35)', color: 'var(--text-danger)' }}
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             仅删除这个技能
@@ -1151,7 +1151,7 @@ function SuiteDialogShell({
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {error && (
-          <div className="mx-5 mb-2 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+          <div className="mx-5 mb-2 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
             <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
           </div>
         )}
@@ -1360,7 +1360,7 @@ function SuiteDeleteDialog({
       <div className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}>
         {group.skills.map(skill => (
           <div key={skill.id} className="flex items-center gap-2 text-[length:var(--fs-xs)]">
-            <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: '#a855f7' }} />
+            <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: 'var(--accent-suite)' }} />
             <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--text-secondary)' }}>{skill.name}</span>
             <span className="flex-shrink-0 font-mono" style={{ color: 'var(--text-muted)' }}>{skill.market?.suite?.path || ''}</span>
           </div>
@@ -1456,7 +1456,7 @@ export function IssueSkillSelector({ issueId, onChange }: { issueId: string; onC
           const colors = st === 'selected'
             ? { bg: 'rgba(34,197,94,0.10)', border: 'rgba(34,197,94,0.4)', text: '#22c55e', label: '✓ 启用' }
             : st === 'excluded'
-            ? { bg: 'rgba(239,68,68,0.10)', border: 'rgba(239,68,68,0.4)', text: '#ef4444', label: '✕ 排除' }
+            ? { bg: 'rgba(239,68,68,0.10)', border: 'rgba(239,68,68,0.4)', text: 'var(--text-danger)', label: '✕ 排除' }
             : { bg: 'transparent', border: 'var(--input-border)', text: 'var(--text-muted)', label: '默认' }
           return (
             <button key={sk.id} onClick={() => cycle(sk.id)} disabled={saving}
@@ -1466,7 +1466,7 @@ export function IssueSkillSelector({ issueId, onChange }: { issueId: string; onC
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[length:var(--fs-lg)] font-medium truncate" style={{ color: 'var(--text-primary)' }}>{sk.name}</span>
-                    <span className="text-[length:var(--fs-2xs)] px-1 py-0.5 rounded flex-shrink-0" style={{ color: 'var(--text-muted)', background: 'rgba(255,255,255,0.05)' }}>
+                    <span className="text-[length:var(--fs-xs)] px-1 py-0.5 rounded flex-shrink-0" style={{ color: 'var(--text-muted)', background: 'rgba(255,255,255,0.05)' }}>
                       {sk.scope === 'project' ? '项目' : '用户'}
                     </span>
                   </div>

@@ -1,0 +1,180 @@
+{
+  "background": "#FFFFFF",
+  "contrast_screen": {
+    "basis": "WCAG 2.2 contrast mathematics. Applicability depends on use; for example, SC 1.4.11 covers graphical objects required to understand web content.",
+    "review_count": 0,
+    "role": "normal-text",
+    "threshold": 4.5
+  },
+  "grayscale_screen": {
+    "basis": "Heuristic CIE L* separation after removing hue. It does not predict all viewing, printing, or color-vision conditions.",
+    "minimum_delta_lstar": 10.0,
+    "pair_count": 10,
+    "review_count": 10
+  },
+  "notice": "No palette can establish accessibility by itself. Preserve labels and add redundant encodings such as markers, line styles, direct labels, or patterns; evaluate the rendered figure in context.",
+  "pairs": [
+    {
+      "contrast_ratio": 1.18,
+      "first_hex": "#047857",
+      "first_index": 0,
+      "grayscale_delta_lstar": 4.48,
+      "grayscale_screen": "review",
+      "second_hex": "#B91C1C",
+      "second_index": 1
+    },
+    {
+      "contrast_ratio": 1.092,
+      "first_hex": "#047857",
+      "first_index": 0,
+      "grayscale_delta_lstar": 2.413,
+      "grayscale_screen": "review",
+      "second_hex": "#B45309",
+      "second_index": 2
+    },
+    {
+      "contrast_ratio": 1.061,
+      "first_hex": "#047857",
+      "first_index": 0,
+      "grayscale_delta_lstar": 1.62,
+      "grayscale_screen": "review",
+      "second_hex": "#2563EB",
+      "second_index": 3
+    },
+    {
+      "contrast_ratio": 1.273,
+      "first_hex": "#047857",
+      "first_index": 0,
+      "grayscale_delta_lstar": 6.536,
+      "grayscale_screen": "review",
+      "second_hex": "#7E22CE",
+      "second_index": 4
+    },
+    {
+      "contrast_ratio": 1.288,
+      "first_hex": "#B91C1C",
+      "first_index": 1,
+      "grayscale_delta_lstar": 6.893,
+      "grayscale_screen": "review",
+      "second_hex": "#B45309",
+      "second_index": 2
+    },
+    {
+      "contrast_ratio": 1.252,
+      "first_hex": "#B91C1C",
+      "first_index": 1,
+      "grayscale_delta_lstar": 6.1,
+      "grayscale_screen": "review",
+      "second_hex": "#2563EB",
+      "second_index": 3
+    },
+    {
+      "contrast_ratio": 1.079,
+      "first_hex": "#B91C1C",
+      "first_index": 1,
+      "grayscale_delta_lstar": 2.056,
+      "grayscale_screen": "review",
+      "second_hex": "#7E22CE",
+      "second_index": 4
+    },
+    {
+      "contrast_ratio": 1.029,
+      "first_hex": "#B45309",
+      "first_index": 2,
+      "grayscale_delta_lstar": 0.793,
+      "grayscale_screen": "review",
+      "second_hex": "#2563EB",
+      "second_index": 3
+    },
+    {
+      "contrast_ratio": 1.391,
+      "first_hex": "#B45309",
+      "first_index": 2,
+      "grayscale_delta_lstar": 8.949,
+      "grayscale_screen": "review",
+      "second_hex": "#7E22CE",
+      "second_index": 4
+    },
+    {
+      "contrast_ratio": 1.351,
+      "first_hex": "#2563EB",
+      "first_index": 3,
+      "grayscale_delta_lstar": 8.156,
+      "grayscale_screen": "review",
+      "second_hex": "#7E22CE",
+      "second_index": 4
+    }
+  ],
+  "palette": {
+    "color_count": 5,
+    "colors": [
+      {
+        "background_screen": "pass",
+        "cie_lstar": 44.443,
+        "contrast_against_background": 5.484,
+        "hex": "#047857",
+        "index": 0,
+        "relative_luminance": 0.141469,
+        "rgb": [
+          4,
+          120,
+          87
+        ]
+      },
+      {
+        "background_screen": "pass",
+        "cie_lstar": 39.963,
+        "contrast_against_background": 6.47,
+        "hex": "#B91C1C",
+        "index": 1,
+        "relative_luminance": 0.112286,
+        "rgb": [
+          185,
+          28,
+          28
+        ]
+      },
+      {
+        "background_screen": "pass",
+        "cie_lstar": 46.856,
+        "contrast_against_background": 5.022,
+        "hex": "#B45309",
+        "index": 2,
+        "relative_luminance": 0.159095,
+        "rgb": [
+          180,
+          83,
+          9
+        ]
+      },
+      {
+        "background_screen": "pass",
+        "cie_lstar": 46.063,
+        "contrast_against_background": 5.169,
+        "hex": "#2563EB",
+        "index": 3,
+        "relative_luminance": 0.153152,
+        "rgb": [
+          37,
+          99,
+          235
+        ]
+      },
+      {
+        "background_screen": "pass",
+        "cie_lstar": 37.907,
+        "contrast_against_background": 6.983,
+        "hex": "#7E22CE",
+        "index": 4,
+        "relative_luminance": 0.100359,
+        "rgb": [
+          126,
+          34,
+          206
+        ]
+      }
+    ],
+    "name": "custom"
+  },
+  "schema_version": "1.0"
+}

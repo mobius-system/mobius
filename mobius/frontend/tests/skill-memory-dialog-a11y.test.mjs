@@ -36,7 +36,7 @@ assert.match(picker, /if \(event\.key !== 'Tab'\) return/, '欢迎页应有 Tab 
 assert.match(picker, /const opener = openerRef\.current[\s\S]*?opener\.focus\(\)/, '关闭时应把焦点归还打开它的入口')
 assert.match(picker, /isPickerOpen, close\]/, '焦点管理只在开关时运行, Tab 切换不重跑')
 assert.match(picker, /focus-within:outline-2/, '搜索框聚焦应有可见焦点环')
-assert.match(picker, /aria-label="全选当前列表中的项"/, '全选按钮应有可访问名称')
+assert.match(picker, /aria-label=\{`全选当前 \$\{filtered\.length\} 项`\}/, '全选按钮应有可访问名称并标注作用域')
 assert.match(picker, /aria-label="取消全选当前列表中的项"/, '全不选按钮应有可访问名称')
 assert.match(picker, /emptySkillText = '暂无 Skill'/, '空态文案默认值应统一')
 assert.match(picker, /emptyMemoryText = '暂无 Memory'/, '空态文案默认值应统一')
@@ -61,7 +61,7 @@ assert.match(editor, /role=\{actionError \? 'alert' : 'status'\}/, '反馈条应
 
 // ── 4. 常规布局内联侧栏 + 窄屏入口 ──
 assert.match(editor, /data-testid="session-context-summary"/, '内联侧栏应有计数摘要')
-assert.match(editor, /\{resourceKind && \(\n\s*<div className="mb-2 flex items-center gap-2">/,
+assert.match(editor, /\{resourceKind && \(\n\s*<>\n\s*<div className="mb-2 flex items-center gap-2">/,
   '内联侧栏也应有搜索框')
 assert.match(editor, /setContextMarketOpen\(true\)/, '内联侧栏应有技能市场入口')
 assert.match(chat, /\(isMobile \|\| chatBodyNarrow\) && \(/, '窄屏常规模式应有记忆和技能入口')
@@ -74,7 +74,7 @@ assert.match(input, /skillMemoryCounts\?:/, '输入区入口应接受计数')
 assert.match(input, /smCounts\.skills\[0\]\}\/\{smCounts\.skills\[1\]/, '执行页入口应显示计数')
 assert.match(configBar, /emptySkillText="暂无 Skill"/, '欢迎页空态应与执行页一致')
 assert.match(chat, /initialPanel: 'skill'/, '默认 Tab 应统一为 Skill')
-assert.match(picker, /将启用 \{enabledTotal\} 项 · 创建会话时生效/, '欢迎页应说明暂存语义')
+assert.match(picker, /将启用 \{enabledSkillCount\} 技能 · \{enabledMemoryCount\} 记忆 · 创建会话时生效/, '欢迎页应说明暂存语义并拆分摘要')
 assert.match(picker, /完成选择/, '欢迎页按钮应表达暂存语义')
 assert.match(editor, /注入即时生效，无需保存/, '执行页应说明即时生效语义')
 assert.match(picker, /\{onOpenMarket && \(/, '技能市场入口不应只在 Skill Tab 显示')

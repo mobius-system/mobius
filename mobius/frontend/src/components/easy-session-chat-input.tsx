@@ -5,6 +5,7 @@ import { SessionModelDropdown } from './quick-create-session'
 import { useSessionModelOptions, promptBackendKeyForOption, PROMPT_BACKEND_LABEL } from './session-model-picker'
 import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-menu'
 import { EasySessionDevicePill } from './easy-session-device-pill'
+import { SkillQuickPalette } from './skill-quick-palette'
 import { AttachmentChip, type Attachment, type AttachmentImagePreview } from './attachments'
 import type { VoiceInputState } from '../services/assistant-voice'
 import { closeMobileSheet } from '../services/mobile-sheet'
@@ -176,6 +177,9 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
     : '记忆和技能（打开会话 Skill / Memory）'
   const inputFocused = follow ? follow.inputFocused : standaloneFocused
   const isMobile = useIsMobile()
+  // Quick Palette (桌面端快路径): 搜索即注入/强调/查看; 移动端仍走完整底部弹层.
+  const [quickPaletteOpen, setQuickPaletteOpen] = useState(false)
+  const skillMemoryEntryRef = useRef<HTMLButtonElement | null>(null)
 
   const submitBlocked = props.mode === 'create_session_mode' && !!props.submitDisabled
   const disabled = follow
@@ -408,6 +412,8 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
           <div className="easy-session-input-hint pointer-events-none absolute inset-x-3 z-10 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[length:var(--fs-sm)] leading-[1.35]" style={{ color: 'var(--placeholder-color)', top: chipsHeight + 12 }}>
             <span className="flex-shrink-0">发送指令：</span>
             <span className="flex min-w-0 items-center gap-2 truncate">
+              <span className="flex-shrink-0">· Enter 排队</span>
+              <span className="flex-shrink-0">· Ctrl/⌘+Enter 插队</span>
               <span className="flex-shrink-0">· Shift+Enter 换行</span>
               <span className="flex-shrink-0">· Ctrl/⌘+V 粘贴文件/截图</span>
               <span className="flex-shrink-0">· ↑键回溯</span>
@@ -468,13 +474,24 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               hasProject={!!follow.currentProjectId}
             />
           )}
-          {/* 执行页与欢迎页一致: 输入区只保留一个「记忆和技能」入口, 弹窗内用 Tab
-              切换 Skill / Memory. 工具菜单里的「注入 Skill / Memory」保留为别名. */}
+          {/* 执行页与欢迎页一致: 输入区只保留一个「记忆和技能」入口.
+              桌面端 → Quick Palette (搜索即注入/强调/查看, 快路径);
+              移动端 → 完整面板 (底部弹层, 触控友好).
+              工具菜单里的「注入 Skill / Memory」保留为别名 (仍开完整面板). */}
           {follow && (follow.onInjectSkill || follow.onInjectMemory) && (
             <button
               type="button"
-              onClick={follow.onInjectSkill || follow.onInjectMemory}
+              ref={skillMemoryEntryRef}
+              onClick={() => {
+                if (isMobile) {
+                  follow.onInjectSkill?.() || follow.onInjectMemory?.()
+                  return
+                }
+                setQuickPaletteOpen(value => !value)
+              }}
               disabled={!follow.sessionId}
+              aria-haspopup={isMobile ? undefined : 'dialog'}
+              aria-expanded={isMobile ? undefined : quickPaletteOpen}
               data-testid="easy-session-skill-memory-entry"
               title={skillMemoryEntryLabel}
               aria-label={skillMemoryEntryLabel}
@@ -489,6 +506,19 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
                 </span>
               )}
             </button>
+          )}
+          {/* Quick Palette: 桌面端快路径. 移动端不渲染 (底部弹层才是对的形态). */}
+          {!isMobile && follow?.sessionId && quickPaletteOpen && (
+            <SkillQuickPalette
+              sessionId={follow.sessionId}
+              anchorRef={skillMemoryEntryRef}
+              onClose={() => setQuickPaletteOpen(false)}
+              onOpenFullPanel={kind => {
+                setQuickPaletteOpen(false)
+                if (kind === 'skill') follow.onInjectSkill?.()
+                else follow.onInjectMemory?.()
+              }}
+            />
           )}
         </div>
         {/* 右侧: 模型切换 | 附件上传 (Paperclip) | 语音 | 加急 | 发送/终止 (合并, 蓝色圆形 Codex 风格)
@@ -893,7 +923,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
                           {opt.title || opt.label || opt.key}
                         </span>
                         {isSelected && (
-                          <span className="flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded" style={{ background: 'rgba(59,130,246,0.18)', color: '#60a5fa' }}>当前</span>
+                          <span className="flex-shrink-0 text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded" style={{ background: 'rgba(59,130,246,0.18)', color: '#60a5fa' }}>当前</span>
                         )}
                       </div>
                       {opt.sub && (

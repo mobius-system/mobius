@@ -73,10 +73,10 @@ function PublisherLabel({ item }: { item: MarketArtifact }) {
 
 function StatusChip({ installed, revoked }: { installed?: InstalledMarketSkill; revoked?: boolean }) {
   if (revoked) {
-    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(239,68,68,.12)', color: '#ef4444' }}>版本已撤销</span>
+    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(239,68,68,.12)', color: 'var(--text-danger)' }}>版本已撤销</span>
   }
   if (installed) {
-    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(16,185,129,.12)', color: '#10b981' }}>已导入 v{installed.market.version}</span>
+    return <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(16,185,129,.12)', color: 'var(--text-success)' }}>已导入 v{installed.market.version}</span>
   }
   return null
 }
@@ -312,12 +312,12 @@ export function SkillMarketPanel() {
       </div>
 
       {notice && (
-        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: 'var(--text-success)' }}>
           <CheckCircle2 className="h-4 w-4" /> {notice}
         </div>
       )}
       {error && (
-        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+        <div className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
           <AlertCircle className="h-4 w-4 flex-shrink-0" /> {error}
         </div>
       )}
@@ -331,10 +331,10 @@ export function SkillMarketPanel() {
           <div className="space-y-1">
             {installedSuites.map(suite => (
               <div key={`${suite.slug}:${suite.scope}:${suite.project_id || ''}`} className="flex items-center gap-2 rounded-lg border px-2 py-1.5" style={{ borderColor: 'var(--border-color)' }}>
-                <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: '#a855f7' }} />
+                <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
                 <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-primary)' }}>
                   {suite.name || suite.slug}
-                  <span className="ml-2 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="ml-2 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
                     v{suite.version} · {suite.members.length} 个技能 · {suite.scope === 'user' ? '我的技能库' : `项目 ${String(suite.project_id || '').slice(0, 8)}`}
                   </span>
                 </span>
@@ -388,7 +388,7 @@ export function SkillMarketPanel() {
                   style={{ background: 'rgba(168,85,247,.12)' }}
                 />
               ) : (
-                <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: kind === 'suite' ? 'rgba(168,85,247,.12)' : 'rgba(59,130,246,.12)', color: kind === 'suite' ? '#a855f7' : '#60a5fa' }}>
+                <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: kind === 'suite' ? 'rgba(168,85,247,.12)' : 'rgba(59,130,246,.12)', color: kind === 'suite' ? 'var(--accent-suite)' : '#60a5fa' }}>
                   {kind === 'suite' ? <Package className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
                 </span>
               )}
@@ -397,10 +397,10 @@ export function SkillMarketPanel() {
                   <strong className="truncate text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>
                     <HighlightText text={item.name} query={debouncedQuery} />
                   </strong>
-                  <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{item.version}</span>
+                  <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{item.version}</span>
                   <StatusChip installed={installedItem} />
                   {installedSuite && (
-                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#a855f7' }}>
+                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(168,85,247,.12)', color: 'var(--accent-suite)' }}>
                       已安装 v{installedSuite.version} · {installedSuite.members.length} 个技能
                     </span>
                   )}
@@ -412,7 +412,7 @@ export function SkillMarketPanel() {
                   <PublisherLabel item={item} />
                   <span>{item.license || '未声明许可'}</span>
                   <span>{formatMarketBytes(item.sizeBytes)}</span>
-                  {upToDate && <span style={{ color: '#10b981' }}>已是最新</span>}
+                  {upToDate && <span style={{ color: 'var(--text-success)' }}>已是最新</span>}
                 </span>
               </span>
               <ArrowUpRight className="mt-1 h-4 w-4 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -619,10 +619,10 @@ function SkillMarketDetailModal({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}><HighlightText text={detail.name} query={highlightQuery} /></h3>
-              <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{detail.version}</span>
+              <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(255,255,255,.05)', color: 'var(--text-muted)' }}>v{detail.version}</span>
               <StatusChip installed={installed} />
               {installedSuite && (
-                <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#a855f7' }}>
+                <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(168,85,247,.12)', color: 'var(--accent-suite)' }}>
                   已安装 v{installedSuite.version} · {installedSuite.members.length} 个技能
                 </span>
               )}
@@ -644,12 +644,12 @@ function SkillMarketDetailModal({
               {(detail.presentation.discipline || (detail.presentation.tasks && detail.presentation.tasks.length > 0)) && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {detail.presentation.discipline && (
-                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'rgba(168,85,247,.12)', color: '#c084fc' }}>
+                    <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'rgba(168,85,247,.12)', color: 'var(--accent-suite)' }}>
                       {detail.presentation.discipline}
                     </span>
                   )}
                   {(detail.presentation.tasks || []).map(task => (
-                    <span key={task} className="rounded px-1.5 py-0.5 text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
+                    <span key={task} className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
                       {task}
                     </span>
                   ))}
@@ -677,7 +677,7 @@ function SkillMarketDetailModal({
                   <ol className="space-y-2">
                     {detail.presentation.workflow.map((stage, index) => (
                       <li key={stage.title} className="flex gap-2.5">
-                        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[length:var(--fs-2xs)] font-semibold" style={{ background: 'rgba(168,85,247,.14)', color: '#c084fc' }}>
+                        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[length:var(--fs-xs)] font-semibold" style={{ background: 'rgba(168,85,247,.14)', color: 'var(--accent-suite)' }}>
                           {index + 1}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -690,7 +690,7 @@ function SkillMarketDetailModal({
                               {stage.paths.map(p => {
                                 const member = members.find(m => m.path === p || p.endsWith(`/${m.path}`) || m.path === p.split('/').slice(-2).join('/'))
                                 return (
-                                  <span key={p} className="rounded px-1.5 py-px font-mono text-[length:var(--fs-2xs)]" style={{ background: 'var(--bg-card-hover)', color: member && member.available === false ? '#ef4444' : 'var(--text-muted)' }} title={p}>
+                                  <span key={p} className="rounded px-1.5 py-px font-mono text-[length:var(--fs-xs)]" style={{ background: 'var(--bg-card-hover)', color: member && member.available === false ? 'var(--text-danger)' : 'var(--text-muted)' }} title={p}>
                                     {p.split('/').pop()}
                                   </span>
                                 )
@@ -725,9 +725,9 @@ function SkillMarketDetailModal({
                 return (
                   <div key={member.path} className="flex items-center gap-2 text-[length:var(--fs-xs)]">
                     <span className="min-w-0 flex-1 truncate font-mono" style={{ color: 'var(--text-secondary)' }} title={member.path}>{member.path}</span>
-                    <span className="hidden flex-shrink-0 sm:inline" style={{ color: available ? 'var(--text-muted)' : '#ef4444' }}>{member.slug}@{member.version}</span>
+                    <span className="hidden flex-shrink-0 sm:inline" style={{ color: available ? 'var(--text-muted)' : 'var(--text-danger)' }}>{member.slug}@{member.version}</span>
                     {!available ? (
-                      <span className="flex-shrink-0" style={{ color: '#ef4444' }}>不可用</span>
+                      <span className="flex-shrink-0" style={{ color: 'var(--text-danger)' }}>不可用</span>
                     ) : installedMember ? (
                       <span className="flex-shrink-0 text-emerald-400">已导入</span>
                     ) : (
@@ -736,7 +736,7 @@ function SkillMarketDetailModal({
                         onClick={() => importMember(member)}
                         disabled={!!importingMember}
                         data-testid={`import-suite-member-${member.slug}`}
-                        className="inline-flex flex-shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[length:var(--fs-2xs)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
+                        className="inline-flex flex-shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50"
                         style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
                       >
                         {importingThis ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
@@ -778,7 +778,7 @@ function SkillMarketDetailModal({
                   : `安装到「我的技能」：${members.length} 个成员技能会逐个下载并验签，全部成功后才写入；任一失败会自动回滚。`}
               </p>
               {unavailableMembers.length > 0 && (
-                <p className="mt-2 text-[length:var(--fs-sm)]" style={{ color: '#ef4444' }}>
+                <p className="mt-2 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-danger)' }}>
                   有 {unavailableMembers.length} 个成员当前不可用，套件暂不能安装：{unavailableMembers.map(member => member.path || member.slug).join(', ')}
                 </p>
               )}
@@ -786,12 +786,12 @@ function SkillMarketDetailModal({
           )}
 
           {memberNotice && (
-            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: '#10b981' }}>
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(16,185,129,.3)', background: 'rgba(16,185,129,.08)', color: 'var(--text-success)' }}>
               <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" /> {memberNotice}
             </div>
           )}
           {error && (
-            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
             </div>
           )}
@@ -918,7 +918,7 @@ function SuiteUninstallDialog({
             删除后不能恢复；需要重新从市场安装。
           </p>
           {error && (
-            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: '#ef4444' }}>
+            <div className="mt-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'rgba(239,68,68,.3)', background: 'rgba(239,68,68,.08)', color: 'var(--text-danger)' }}>
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
             </div>
           )}

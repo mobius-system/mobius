@@ -191,7 +191,7 @@ export function PathPickerModal({ initialPath, onClose, onPick }: { initialPath?
           <svg className="w-4 h-4 text-blue-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
           </svg>
-          <span className="text-[length:var(--fs-xl)] font-semibold flex-shrink-0" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>选择绑定路径</span>
+          <span className="text-[length:var(--fs-xl)] font-semibold flex-shrink-0" style={{ color: 'var(--text-primary)' }}>选择绑定路径</span>
           <div className="flex items-center gap-1 text-[length:var(--fs-md)] min-w-0 flex-1 overflow-hidden" style={{ color: 'var(--text-muted)' }}>
             <button onClick={() => loadDir('/')} className="hover:text-blue-400 transition-colors">~</button>
             {breadcrumbs.map((seg, i) => (
@@ -206,8 +206,8 @@ export function PathPickerModal({ initialPath, onClose, onPick }: { initialPath?
             className="flex-shrink-0 h-7 px-2 inline-flex items-center gap-1 rounded-xl text-[length:var(--fs-md)] border transition-colors"
             style={{
               color: manualMode ? '#fff' : 'var(--text-secondary)',
-              background: manualMode ? '#3b82f6' : 'var(--bg-card-hover)',
-              borderColor: manualMode ? '#3b82f6' : 'var(--input-border)',
+              background: manualMode ? 'var(--accent-primary)' : 'var(--bg-card-hover)',
+              borderColor: manualMode ? 'var(--accent-primary)' : 'var(--input-border)',
             }}>
             <Pencil className="w-3 h-3" strokeWidth={1.75} />
             手动输入
@@ -274,7 +274,7 @@ export function PathPickerModal({ initialPath, onClose, onPick }: { initialPath?
             <button key={entry.name} onClick={() => enter(entry.name)}
               className="w-full flex items-center gap-3 px-5 py-2 hover:bg-[var(--bg-card-hover)] transition-colors text-left">
               <Folder className="w-4 h-4 flex-shrink-0" strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />
-              <span className="text-[length:var(--fs-lg)] truncate flex-1" style={{ color: isDark ? '#d1d5db' : '#374151' }}>{entry.name}</span>
+              <span className="text-[length:var(--fs-lg)] truncate flex-1" style={{ color: 'var(--text-secondary)' }}>{entry.name}</span>
             </button>
           ))}
         </div>
@@ -404,14 +404,14 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-[640px] max-h-[85vh] rounded-2xl p-6 shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5 flex-shrink-0" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>项目设置</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5 flex-shrink-0" style={{ color: 'var(--text-primary)' }}>项目设置</h3>
         <div className="space-y-3 mb-4 overflow-y-auto pr-1 flex-1">
           <div>
             <label className="block text-[length:var(--fs-sm)] mb-1" style={{ color: 'var(--text-muted)' }}>项目名称</label>
             <input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }}
               placeholder="项目名称" onKeyDown={e => e.key === 'Enter' && submit()}
               className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           </div>
           <div>
             <label className="block text-[length:var(--fs-sm)] mb-1" style={{ color: 'var(--text-muted)' }}>项目描述</label>
@@ -419,7 +419,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
               placeholder="项目描述（选填）"
               overlayTitle="编辑项目描述"
               className="w-full h-20 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           </div>
           <div>
             <label className="block text-[length:var(--fs-sm)] mb-1" style={{ color: 'var(--text-muted)' }}>绑定路径</label>
@@ -428,7 +428,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
               <input value={bindPath} readOnly placeholder="必填（限家目录下）"
                 className="flex-1 h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none cursor-pointer"
                 onClick={() => setPickerOpen(true)}
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
               <button type="button" onClick={() => setPickerOpen(true)}
                 className="h-10 px-3 rounded-xl text-[length:var(--fs-md)] bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 transition-colors border border-blue-500/20 flex items-center gap-1.5">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
@@ -448,7 +448,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
               disabled={researchEnabled}
               onChange={v => { setDefaultUseWorktree(v); setErr('') }}
               className="flex items-center gap-3 text-[length:var(--fs-lg)]"
-              style={{ color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+              style={{ color: 'var(--text-secondary)' }}>
               默认使用 git worktree
             </ToggleSwitch>
             <p className="text-[length:var(--fs-sm)] mt-1" style={{ color: 'var(--text-muted)' }}>
@@ -462,7 +462,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
               checked={researchEnabled}
               onChange={v => { setResearchEnabled(v); setErr('') }}
               className="flex items-center gap-3 text-[length:var(--fs-lg)]"
-              style={{ color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+              style={{ color: 'var(--text-secondary)' }}>
               启用研究系统
             </ToggleSwitch>
             <p className="text-[length:var(--fs-sm)] mt-1" style={{ color: 'var(--text-muted)' }}>开启后，本项目会显示研究入口；研究与任务并列管理。启用时会自动禁用 git worktree</p>
@@ -472,7 +472,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
             <ExpandableTextarea value={forgottenFlagMessage} onValueChange={value => { setForgottenFlagMessage(value); setErr('') }}
               overlayTitle="编辑 running.flag 提醒消息"
               className="w-full h-28 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
             <p className="text-[length:var(--fs-sm)] mt-1" style={{ color: 'var(--text-muted)' }}>后台每 60s 巡检，若某会话 agent 已停工但 running.flag 未删除，自动向该会话发送此消息。已自动填入系统默认文案，可直接修改保存；若清空保存则恢复使用系统默认文案</p>
           </div>
           <div>
@@ -487,7 +487,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagIssueInit}
                       onChange={e => { setForgottenFlagIssueInit(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                   <div>
                     <div className="text-[length:var(--fs-xs)] mb-1" style={{ color: 'var(--text-muted)' }}>Backoff（倍数）</div>
@@ -495,7 +495,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagIssueBackoff}
                       onChange={e => { setForgottenFlagIssueBackoff(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                   <div>
                     <div className="text-[length:var(--fs-xs)] mb-1" style={{ color: 'var(--text-muted)' }}>Patience（次数）</div>
@@ -503,7 +503,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagIssuePatience}
                       onChange={e => { setForgottenFlagIssuePatience(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                 </div>
               </div>
@@ -516,7 +516,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagResearchInit}
                       onChange={e => { setForgottenFlagResearchInit(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                   <div>
                     <div className="text-[length:var(--fs-xs)] mb-1" style={{ color: 'var(--text-muted)' }}>Backoff（倍数）</div>
@@ -524,7 +524,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagResearchBackoff}
                       onChange={e => { setForgottenFlagResearchBackoff(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                   <div>
                     <div className="text-[length:var(--fs-xs)] mb-1" style={{ color: 'var(--text-muted)' }}>Patience（次数）</div>
@@ -532,7 +532,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
                       value={forgottenFlagResearchPatience}
                       onChange={e => { setForgottenFlagResearchPatience(e.target.value); setErr('') }}
                       className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
                   </div>
                 </div>
               </div>
@@ -552,7 +552,7 @@ export function ProjectSettingsModal({ project, onClose, onSaved }: { project: a
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2 flex-shrink-0">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '保存中...' : '保存'}
@@ -649,12 +649,12 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div data-tour="delete-project-modal" className="mobius-sheet-panel relative max-h-[calc(100vh-32px)] w-[440px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl p-5 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>删除项目</h3>
-        <p className="text-[length:var(--fs-md)] leading-5 mb-4" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>删除项目</h3>
+        <p className="text-[length:var(--fs-md)] leading-5 mb-4" style={{ color: 'var(--text-secondary)' }}>
           删除「<strong>{project.name}</strong>」后，相关数据不能从回收站恢复。
         </p>
         <div className="mb-4 flex gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-[length:var(--fs-md)]"
-          style={{ color: theme !== 'light' ? '#fca5a5' : '#b91c1c' }}>
+          style={{ color: 'var(--text-danger)' }}>
           <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
           <div className="min-w-0">删除会移除该项目、任务单、研究记录、执行会话及项目级 Skill 和 Memory。</div>
         </div>
@@ -666,7 +666,7 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
             ['运行中', impact?.running_session_count],
           ].map(([label, value], index) => (
             <div key={String(label)} className={`min-w-0 px-2 py-2 text-center ${index ? 'border-l' : ''}`} style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
-              <div className="text-[length:var(--fs-2xl)] font-semibold tabular-nums" style={{ color: label === '运行中' && Number(value) > 0 ? '#f59e0b' : 'var(--text-primary)' }}>
+              <div className="text-[length:var(--fs-2xl)] font-semibold tabular-nums" style={{ color: label === '运行中' && Number(value) > 0 ? 'var(--text-warning)' : 'var(--text-primary)' }}>
                 {previewLoading ? '...' : Number(value || 0)}
               </div>
               <div className="mt-0.5 truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{label}</div>
@@ -681,7 +681,7 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
         )}
         <div className="space-y-3 mb-4">
           <label className="block">
-            <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+            <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-secondary)' }}>
               确认 1：输入项目名或项目 ID
             </span>
             <input autoFocus value={confirmName} onChange={e => { setConfirmName(e.target.value); setErr('') }}
@@ -689,10 +689,10 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
               placeholder={project.name || project.id}
               onKeyDown={e => e.key === 'Enter' && submit()}
               className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           </label>
           <label data-tour="delete-project-final-confirm" className="flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-[length:var(--fs-md)]"
-            style={{ borderColor: dangerAcknowledged ? 'rgba(239,68,68,0.45)' : 'var(--input-border)', background: dangerAcknowledged ? 'rgba(239,68,68,0.08)' : 'var(--input-bg)', color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+            style={{ borderColor: dangerAcknowledged ? 'rgba(239,68,68,0.45)' : 'var(--input-border)', background: dangerAcknowledged ? 'rgba(239,68,68,0.08)' : 'var(--input-bg)', color: 'var(--text-secondary)' }}>
             <input type="checkbox" checked={dangerAcknowledged}
               onChange={e => { setDangerAcknowledged(e.target.checked); setErr('') }}
               className="mt-0.5 h-4 w-4 accent-red-500" />
@@ -702,7 +702,7 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
           </label>
           {policy?.requires_reason && (
             <label className="block">
-              <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+              <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-secondary)' }}>
                 代删原因
               </span>
               <textarea value={reason} onChange={e => { setReason(e.target.value); setErr('') }}
@@ -710,11 +710,11 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
                 placeholder="说明为什么需要由系统管理员删除"
                 maxLength={1000}
                 className="h-20 w-full resize-none rounded-lg px-3 py-2 text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-amber-500/40"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
             </label>
           )}
           <label className="block">
-            <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+            <span className="mb-1.5 block text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-secondary)' }}>
               当前账号密码
             </span>
             <input type="password" value={password} onChange={e => { setPassword(e.target.value); setErr('') }}
@@ -723,12 +723,12 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: { project: a
               autoComplete="current-password"
               onKeyDown={e => { if (e.key === 'Enter' && canSubmit) submit() }}
               className="w-full h-10 px-3 rounded-lg text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-red-500/40"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           </label>
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-lg text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-lg text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading || !canSubmit}
             data-tour="delete-project-submit"
             className="flex-1 h-9 rounded-lg text-[length:var(--fs-lg)] text-white bg-red-500 hover:bg-red-600 transition-colors disabled:opacity-40">
@@ -764,15 +764,15 @@ export function ExtensionDeleteModal({ project, onClose, onDone }: { project: an
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="mobius-sheet-panel relative w-[420px] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
           隐藏拓展「{project.name}」
         </h3>
-        <p className="text-[length:var(--fs-md)] mb-4" style={{ color: isDark ? '#94a3b8' : '#64748b' }}>
+        <p className="text-[length:var(--fs-md)] mb-4" style={{ color: isDark ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
           只从你的项目页隐藏入口，不删除任务单、执行会话或星标。可在「已屏蔽项目」中随时恢复显示。
         </p>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submitHide} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '处理中...' : '隐藏卡片'}
@@ -866,7 +866,7 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
               title={opt.description}
               className="h-8 rounded-lg border text-[length:var(--fs-md)] transition-colors"
               style={active
-                ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: '#60a5fa' }
+                ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: 'var(--accent-primary)' }
                 : { background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
               {opt.label}
             </button>
@@ -885,7 +885,7 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
       <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-5 shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>修改任务权限</h4>
+        <h4 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>修改任务权限</h4>
         <p className="mb-4 text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>设置谁能看到这个任务。可选范围会受所属项目权限限制。</p>
         {issuePermissionControl}
         <div className="mt-5 flex gap-2">
@@ -902,19 +902,19 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div data-tour="issue-modal" className="mobius-sheet-panel relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>新建任务</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>新建任务</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
             data-tour="issue-title-input"
             placeholder="任务标题" onKeyDown={e => e.key === 'Enter' && submit()}
             className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           <ExpandableTextarea value={effectiveDesc} onValueChange={value => { setDesc(value); setDescTouched(true); setErr('') }}
             data-tour="issue-description-input"
             placeholder="任务描述（默认同标题）"
             overlayTitle="编辑任务描述"
             className="w-full h-28 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
 
           <button type="button" onClick={() => setPermissionOpen(true)}
             data-tour="issue-visibility"
@@ -922,12 +922,12 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
             style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)' }}>
             <Eye className="h-4 w-4 flex-shrink-0 text-blue-400" strokeWidth={1.75} />
             <span className="min-w-0 flex-1">
-              <span className="block text-[length:var(--fs-md)] font-medium" style={{ color: isDark ? '#cbd5e1' : '#334155' }}>修改任务权限</span>
+              <span className="block text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-secondary)' }}>修改任务权限</span>
               <span className="mt-0.5 block truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
                 {visibilityOption.label} · 项目为{parentVisibilityLabel}，可选范围已收窄
               </span>
             </span>
-            <span className="flex-shrink-0 text-[length:var(--fs-sm)]" style={{ color: '#60a5fa' }}>修改</span>
+            <span className="flex-shrink-0 text-[length:var(--fs-sm)]" style={{ color: 'var(--accent-primary)' }}>修改</span>
           </button>
 
           <ToggleSwitch
@@ -935,7 +935,7 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
             checked={useWorktree}
             onChange={v => { setUseWorktree(v); setErr('') }}
             className="flex items-center gap-3 text-[length:var(--fs-lg)]"
-            style={{ color: isDark ? '#cbd5e1' : '#334155' }}>
+            style={{ color: 'var(--text-secondary)' }}>
             使用 git worktree（在绑定路径下为本任务开独立工作区）
           </ToggleSwitch>
           {useWorktree && (
@@ -945,8 +945,8 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
                 placeholder="分支名称（留空默认使用任务标识）"
                 onKeyDown={e => e.key === 'Enter' && submit()}
                 className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: isDark ? '#f1f5f9' : '#1e293b' }} />
-              <p className="text-[length:var(--fs-sm)] px-1" style={{ color: isDark ? '#6b7280' : '#94a3b8' }}>
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
+              <p className="text-[length:var(--fs-sm)] px-1" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
                 工作区路径 = 绑定路径/分支名。若该路径已存在，创建会失败并提示重新输入。
               </p>
             </div>
@@ -956,7 +956,7 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
             checked={isPlanning}
             onChange={v => { setIsPlanning(v); setErr('') }}
             className="flex items-start gap-3 text-[length:var(--fs-lg)] leading-5"
-            style={{ color: isDark ? '#cbd5e1' : '#334155' }}>
+            style={{ color: 'var(--text-secondary)' }}>
             <span>
               <span className="font-medium">系统宏观规划模式</span>
             </span>
@@ -967,14 +967,14 @@ export function NewIssueModal({ projectId, onClose, onCreated, defaultUseWorktre
               checked={createFirstSession}
               onChange={v => { setCreateFirstSession(v); setErr('') }}
               className="flex items-start gap-3 text-[length:var(--fs-lg)] leading-5"
-              style={{ color: isDark ? '#cbd5e1' : '#334155' }}>
+              style={{ color: 'var(--text-secondary)' }}>
               <span>立即创建第一个会话（创建后自动打开新会话菜单）</span>
             </ToggleSwitch>
           )}
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             data-tour="issue-submit"
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
@@ -1019,17 +1019,17 @@ export function RenameIssueModal({ issue, onClose, onRenamed }: { issue: any; on
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改任务</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>修改任务</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }}
             placeholder="任务标题" onKeyDown={e => e.key === 'Enter' && submit()}
             className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           <ExpandableTextarea value={desc} onValueChange={setDesc}
             placeholder="任务描述（选填）"
             overlayTitle="编辑任务描述"
             className="w-full h-20 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           <div>
             <label className="block text-[length:var(--fs-sm)] mb-1" style={{ color: 'var(--text-muted)' }}>任务单可见性（不能比项目可见性更宽）</label>
             <div className="grid grid-cols-2 gap-1.5">
@@ -1044,7 +1044,7 @@ export function RenameIssueModal({ issue, onClose, onRenamed }: { issue: any; on
                     title={opt.desc}
                     className="h-8 rounded-lg border text-[length:var(--fs-md)] transition-colors"
                     style={active
-                      ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: '#60a5fa' }
+                      ? { background: 'rgba(59,130,246,0.18)', borderColor: 'rgba(59,130,246,0.48)', color: 'var(--accent-primary)' }
                       : { background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-muted)' }}>
                     {opt.label}
                   </button>
@@ -1055,7 +1055,7 @@ export function RenameIssueModal({ issue, onClose, onRenamed }: { issue: any; on
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '保存中...' : '保存'}
@@ -1099,21 +1099,21 @@ export function NewResearchModal({ projectId, onClose, onCreated }: { projectId:
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-[440px] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>新建研究</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>新建研究</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
             placeholder="研究标题" onKeyDown={e => e.key === 'Enter' && submit()}
             className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           <ExpandableTextarea value={effectiveDesc} onValueChange={value => { setDesc(value); setDescTouched(true); setErr('') }}
             placeholder="研究描述（默认同标题）"
             overlayTitle="编辑研究描述"
             className="w-full h-28 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '创建中...' : '创建'}
@@ -1143,21 +1143,21 @@ export function RenameResearchModal({ research, onClose, onRenamed }: { research
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-96 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改研究</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>修改研究</h3>
         <div className="space-y-3 mb-4">
           <input autoFocus value={title} onChange={e => { setTitle(e.target.value); setErr('') }}
             placeholder="研究标题" onKeyDown={e => e.key === 'Enter' && submit()}
             className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
           <ExpandableTextarea value={desc} onValueChange={setDesc}
             placeholder="研究描述（选填）"
             overlayTitle="编辑研究描述"
             className="w-full h-20 px-3 py-2 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30 resize-none"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '保存中...' : '保存'}
@@ -1222,18 +1222,18 @@ function SessionSkillPreviewDialog({ skill, isDark, onClose }: { skill: WizardIt
         <div className="flex items-start justify-between gap-3 border-b px-5 py-4" style={{ borderColor: 'var(--border-color)' }}>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="min-w-0 text-[length:var(--fs-2xl)] font-semibold leading-6 break-words" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+              <h3 className="min-w-0 text-[length:var(--fs-2xl)] font-semibold leading-6 break-words" style={{ color: 'var(--text-primary)' }}>
                 {skill.name}
               </h3>
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: isDark ? '#c084fc' : '#7e22ce' }}>
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: 'var(--accent-suite)' }}>
                 {scopeLabel}
               </span>
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: isDark ? 'rgba(59,130,246,0.12)' : 'rgba(59,130,246,0.08)', color: isDark ? '#93c5fd' : '#1d4ed8' }}>
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={{ background: isDark ? 'rgba(59,130,246,0.12)' : 'rgba(59,130,246,0.08)', color: 'var(--accent-primary)' }}>
                 {body.length} 字
               </span>
             </div>
             {skill.description && (
-              <p className="mt-1 text-[length:var(--fs-md)] leading-relaxed" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+              <p className="mt-1 text-[length:var(--fs-md)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {skill.description}
               </p>
             )}
@@ -1242,7 +1242,7 @@ function SessionSkillPreviewDialog({ skill, isDark, onClose }: { skill: WizardIt
             type="button"
             onClick={onClose}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]"
-            style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}
+            style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}
             aria-label="关闭 Skill 预览"
             title="关闭"
           >
@@ -1253,9 +1253,9 @@ function SessionSkillPreviewDialog({ skill, isDark, onClose }: { skill: WizardIt
           <pre
             className="m-0 min-h-[360px] whitespace-pre-wrap break-words rounded-xl border p-4 text-[length:var(--fs-md)] leading-relaxed"
             style={{
-              background: isDark ? '#111827' : '#ffffff',
-              borderColor: isDark ? '#374151' : '#e5e7eb',
-              color: isDark ? '#f1f5f9' : '#1e293b',
+              background: 'var(--modal-bg)',
+              borderColor: 'var(--border-color-strong)',
+              color: 'var(--text-primary)',
               fontFamily: 'ui-monospace,SFMono-Regular,"Noto Sans SC",monospace',
             }}
           >
@@ -2119,7 +2119,7 @@ export function NewSessionModal({
       disabled={!!scopeBusyId}
       title="移除我复制的项目级条目 (你的用户级原件保留)"
       className="inline-flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--fs-xs)] transition-colors disabled:opacity-40"
-      style={{ color: isDark ? '#fca5a5' : '#b91c1c', borderColor: 'rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)' }}>
+      style={{ color: 'var(--text-danger)', borderColor: 'rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)' }}>
       移除项目级
     </button>
   )
@@ -2132,7 +2132,7 @@ export function NewSessionModal({
         title={`复制为项目级${noun}`}
         aria-label={`复制为项目级${noun}`}
         className="inline-flex h-6 w-6 items-center justify-center rounded border transition-colors disabled:opacity-40"
-        style={{ color: isDark ? '#86efac' : '#15803d', borderColor: isDark ? 'rgba(34,197,94,0.35)' : 'rgba(34,197,94,0.4)', background: 'rgba(34,197,94,0.08)' }}>
+        style={{ color: 'var(--text-success)', borderColor: isDark ? 'rgba(34,197,94,0.35)' : 'rgba(34,197,94,0.4)', background: 'rgba(34,197,94,0.08)' }}>
         {busy
           ? <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.8} />
           : <CopyPlus className="h-3 w-3" strokeWidth={1.8} />}
@@ -2192,8 +2192,8 @@ export function NewSessionModal({
       ) : undefined}
       className={`w-full h-28 px-3 py-2 text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none resize-none ${isPresetMode ? 'rounded-xl focus:border-blue-500/30' : 'border-0 bg-transparent'}`}
       style={isPresetMode
-        ? { background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: isDark ? '#f1f5f9' : '#1e293b' }
-        : { color: isDark ? '#f1f5f9' : '#1e293b' }} />
+        ? { background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }
+        : { color: 'var(--text-primary)' }} />
   )
 
   return (
@@ -2213,30 +2213,30 @@ export function NewSessionModal({
             className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 rounded-2xl"
             style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(2px)' }}
           >
-            <Loader2 className="h-9 w-9 animate-spin" style={{ color: '#60a5fa' }} strokeWidth={1.8} />
-            <div className="text-[length:var(--fs-xl)] font-medium" style={{ color: '#f1f5f9' }}>
+            <Loader2 className="h-9 w-9 animate-spin" style={{ color: 'var(--accent-primary)' }} strokeWidth={1.8} />
+            <div className="text-[length:var(--fs-xl)] font-medium" style={{ color: 'var(--text-primary)' }}>
               {isPresetMode ? '正在保存预设，请稍候…' : '正在创建会话，请稍候…'}
             </div>
             {!isPresetMode && continueFromSessionId && (
-              <div className="text-[length:var(--fs-sm)]" style={{ color: '#cbd5e1' }}>正在生成转接记录并启动新会话，完成后自动进入</div>
+              <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>正在生成转接记录并启动新会话，完成后自动进入</div>
             )}
           </div>
         )}
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+          <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>
             {modalTitle || (isPresetMode ? '会话预设菜单' : `新建 ${displayEntityLabel}`)} · 第 {step} 步 / 共 {totalSteps} 步
           </h3>
           <div className="flex shrink-0 items-center gap-2">
             <div className="flex items-center gap-1.5">
               {Array.from({ length: totalSteps }, (_, index) => (
-                <div key={index} className="w-6 h-1 rounded" style={{ background: step >= index + 1 ? '#3b82f6' : (isDark ? '#374151' : '#e5e7eb') }} />
+                <div key={index} className="w-6 h-1 rounded" style={{ background: step >= index + 1 ? 'var(--accent-primary)' : 'var(--border-color-strong)' }} />
               ))}
             </div>
             <button
               type="button"
               onClick={onClose}
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]"
-              style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}
+              style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}
               aria-label="关闭"
               title="关闭"
             >
@@ -2247,7 +2247,7 @@ export function NewSessionModal({
 
         {step === 1 && (
           <>
-            <p className="text-[length:var(--fs-md)] mb-3 leading-relaxed" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+            <p className="text-[length:var(--fs-md)] mb-3 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {isPresetMode
                 ? '这里只保存未来创建会话时要使用的参数，不会立即创建真正的会话。'
                 : `${displayEntityLabel} 创建后, 当前的 Skill 与 Memory 会作为快照定型, 之后修改不影响此 ${displayEntityLabel}.`}
@@ -2258,7 +2258,7 @@ export function NewSessionModal({
                 data-tour="session-name-input"
                 placeholder={`${entityNameLabel}（如：修复登录 Bug）`}
                 className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: isDark ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
               {canDeferPurpose && deferPurpose ? (
                 <button
                   type="button"
@@ -2268,7 +2268,7 @@ export function NewSessionModal({
                   style={{
                     background: isDark ? 'rgba(59,130,246,0.08)' : 'rgba(59,130,246,0.06)',
                     borderColor: isDark ? 'rgba(59,130,246,0.3)' : 'rgba(59,130,246,0.25)',
-                    color: isDark ? '#bfdbfe' : '#1d4ed8',
+                    color: 'var(--accent-primary)',
                   }}
                 >
                   恢复Session目输入框（Fire & Forget 模式）
@@ -2294,18 +2294,18 @@ export function NewSessionModal({
               )}
               {isResearch && (
                 <div>
-                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>研究角色（创建后不可更改）</div>
+                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: 'var(--text-secondary)' }}>研究角色（创建后不可更改）</div>
                   <div className="grid grid-cols-2 gap-2">
                     <button type="button" disabled={chiefExists}
                       onClick={() => { setRole('chief_researcher'); setErr(''); if (agentSkills.length > 0) setShowAgentSkillModal(true) }}
                       className="min-h-14 rounded-xl text-left px-3 py-2 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                       style={{
                         background: role === 'chief_researcher' ? 'rgba(16,185,129,0.12)' : 'var(--input-bg)',
-                        border: `1px solid ${role === 'chief_researcher' ? '#10b981' : 'var(--input-border)'}`,
-                        color: isDark ? '#f1f5f9' : '#1e293b',
+                        border: `1px solid ${role === 'chief_researcher' ? 'var(--text-success)' : 'var(--input-border)'}`,
+                        color: 'var(--text-primary)',
                       }}>
                       <div className="text-[length:var(--fs-lg)] font-medium">chief_researcher</div>
-                      <div className="text-[length:var(--fs-sm)]" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+                      <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
                         {chiefExists ? '当前研究已存在' : '每个研究只能有一个'}
                       </div>
                     </button>
@@ -2314,19 +2314,19 @@ export function NewSessionModal({
                       className="min-h-14 rounded-xl text-left px-3 py-2 transition-colors"
                       style={{
                         background: role === 'research_assistant' ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)',
-                        border: `1px solid ${role === 'research_assistant' ? '#3b82f6' : 'var(--input-border)'}`,
-                        color: isDark ? '#f1f5f9' : '#1e293b',
+                        border: `1px solid ${role === 'research_assistant' ? 'var(--accent-primary)' : 'var(--input-border)'}`,
+                        color: 'var(--text-primary)',
                       }}>
                       <div className="text-[length:var(--fs-lg)] font-medium">research_assistant</div>
-                      <div className="text-[length:var(--fs-sm)]" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>数量不限</div>
+                      <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>数量不限</div>
                     </button>
                   </div>
                   {agentSkills.length > 0 && (
                     <div className="mt-2 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[length:var(--fs-md)]"
                       style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                       <div className="min-w-0">
-                        <span style={{ color: isDark ? '#9ca3af' : '#64748b' }}>Agent Main Skill: </span>
-                        <strong style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>{chosenAgentSkill ? chosenAgentSkill.name : '完全自定义'}</strong>
+                        <span style={{ color: 'var(--text-secondary)' }}>Agent Main Skill: </span>
+                        <strong style={{ color: 'var(--text-primary)' }}>{chosenAgentSkill ? chosenAgentSkill.name : '完全自定义'}</strong>
                       </div>
                       <button type="button" onClick={() => setShowAgentSkillModal(true)}
                         className="shrink-0 text-[length:var(--fs-sm)] px-2 py-0.5 rounded border text-blue-400" style={{ borderColor: 'var(--input-border)' }}>
@@ -2344,7 +2344,7 @@ export function NewSessionModal({
                 <PcTaskModeSection projectId={projectId} isDark={isDark} onModeChange={setWorkMode} onPathChange={setPcPath} />
               )}
               <div>
-                <div className="text-[length:var(--fs-md)] mb-1.5 flex items-center justify-between" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+                <div className="text-[length:var(--fs-md)] mb-1.5 flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
                   <span>模型（创建后不可更改）</span>
                 </div>
                 <div
@@ -2374,27 +2374,27 @@ export function NewSessionModal({
                       : `${opt.title} 渠道最近 5 小时 ${count5h} 次提问 / 5 分钟 ${count5min} 次; ${quotaTitle}; ${tmuxTitle}`
                     const cardStyle = {
                       background: active ? 'rgba(59,130,246,0.12)' : quotaBlocked ? 'rgba(239,68,68,0.08)' : 'var(--input-bg)',
-                      border: `1px solid ${active ? '#3b82f6' : quotaBlocked ? 'rgba(239,68,68,0.32)' : 'var(--input-border)'}`,
-                      color: isDark ? '#f1f5f9' : '#1e293b',
+                      border: `1px solid ${active ? 'var(--accent-primary)' : quotaBlocked ? 'rgba(239,68,68,0.32)' : 'var(--input-border)'}`,
+                      color: 'var(--text-primary)',
                       opacity: quotaBlocked ? 0.58 : 1,
                     }
                     const cardBody = (
                       <>
                         <div className="text-[length:var(--fs-lg)] font-medium truncate">{opt.title || opt.label}</div>
-                        <div className="text-[length:var(--fs-sm)] flex flex-wrap items-baseline gap-x-1.5 min-w-0" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+                        <div className="text-[length:var(--fs-sm)] flex flex-wrap items-baseline gap-x-1.5 min-w-0" style={{ color: 'var(--text-secondary)' }}>
                           <span className="truncate">{opt.sub}</span>
                           {!quotaBlocked && usage?.limit != null && (
-                            <span className="font-medium whitespace-nowrap" style={{ color: quotaBlocked ? '#ef4444' : (isDark ? '#93c5fd' : '#2563eb') }}>
+                            <span className="font-medium whitespace-nowrap" style={{ color: quotaBlocked ? 'var(--text-danger)' : ('var(--accent-primary)') }}>
                               个人5h {usage.count}/{usage.limit} 次
                             </span>
                           )}
                           {!quotaBlocked && tmuxWarning && (
-                            <span className="font-medium whitespace-nowrap" style={{ color: '#f59e0b' }}>
+                            <span className="font-medium whitespace-nowrap" style={{ color: 'var(--text-warning)' }}>
                               tmux {tmuxUsage?.count}/{tmuxUsage?.limit}
                             </span>
                           )}
                           {quotaBlocked && (
-                            <span className="font-medium whitespace-nowrap" style={{ color: '#ef4444' }}>
+                            <span className="font-medium whitespace-nowrap" style={{ color: 'var(--text-danger)' }}>
                               已达限额 · 暂不可选
                             </span>
                           )}
@@ -2415,7 +2415,7 @@ export function NewSessionModal({
                     className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-hover)]"
                     style={{
                       borderColor: 'var(--input-border)',
-                      color: isDark ? '#9ca3af' : '#64748b',
+                      color: 'var(--text-secondary)',
                       background: 'var(--input-bg)',
                     }}>
                     <span>{modelGridManuallyExpanded ? '收起模型' : `展开剩余 ${hiddenModelCount} 个模型`}</span>
@@ -2427,7 +2427,7 @@ export function NewSessionModal({
                     style={{
                       background: selectedModelUsage.blocked ? 'rgba(239,68,68,0.08)' : 'rgba(59,130,246,0.08)',
                       borderColor: selectedModelUsage.blocked ? 'rgba(239,68,68,0.32)' : 'rgba(59,130,246,0.25)',
-                      color: selectedModelUsage.blocked ? '#ef4444' : (isDark ? '#93c5fd' : '#1d4ed8'),
+                      color: selectedModelUsage.blocked ? 'var(--text-danger)' : 'var(--accent-primary)',
                     }}>
                     <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
                     <span>
@@ -2439,7 +2439,7 @@ export function NewSessionModal({
                   </div>
                 )}
                 {promptStats && (
-                  <div className="mt-2 text-[length:var(--fs-md)] font-medium" style={{ color: selectedTmuxWarning ? '#f59e0b' : '#16a34a' }}>
+                  <div className="mt-2 text-[length:var(--fs-md)] font-medium" style={{ color: selectedTmuxWarning ? 'var(--text-warning)' : 'var(--text-success)' }}>
                     {selectedTmuxUsage?.limit != null
                       ? selectedTmuxWarning
                         ? `${selectedModelOption?.label || selectedBackendLabel} tmux 窗口达到软提醒阈值（当前 ${selectedTmuxUsage.count} / ${selectedTmuxUsage.limit}），仍可创建。`
@@ -2449,7 +2449,7 @@ export function NewSessionModal({
                 )}
               </div>
               <div>
-                <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>语言（创建后不可更改）</div>
+                <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: 'var(--text-secondary)' }}>语言（创建后不可更改）</div>
                 <div className="grid grid-cols-2 gap-2">
                   {SESSION_LANGUAGE_CHOICES.map(opt => {
                     const active = language === opt.key
@@ -2458,11 +2458,11 @@ export function NewSessionModal({
                         className="min-h-16 rounded-xl text-left px-3 py-2 transition-colors"
                         style={{
                           background: active ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)',
-                          border: `1px solid ${active ? '#3b82f6' : 'var(--input-border)'}`,
-                          color: isDark ? '#f1f5f9' : '#1e293b',
+                          border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--input-border)'}`,
+                          color: 'var(--text-primary)',
                         }}>
                         <div className="text-[length:var(--fs-lg)] font-medium">{opt.title}</div>
-                        <div className="text-[length:var(--fs-sm)]" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{opt.sub}</div>
+                        <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{opt.sub}</div>
                       </button>
                     )
                   })}
@@ -2470,7 +2470,7 @@ export function NewSessionModal({
               </div>
               {isPresetMode && personalityOptions.length > 0 && (
                 <div>
-                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>性格预设</div>
+                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: 'var(--text-secondary)' }}>性格预设</div>
                   <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
                     {personalityOptions.map(opt => {
                       const active = personality === opt.key
@@ -2482,12 +2482,12 @@ export function NewSessionModal({
                           className="min-w-0 min-h-16 rounded-xl text-left whitespace-normal px-3 py-2 transition-colors"
                           style={{
                             background: active ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)',
-                            border: `1px solid ${active ? '#3b82f6' : 'var(--input-border)'}`,
-                            color: isDark ? '#f1f5f9' : '#1e293b',
+                            border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--input-border)'}`,
+                            color: 'var(--text-primary)',
                           }}
                         >
                           <div className="min-w-0 truncate text-[length:var(--fs-lg)] font-medium">{opt.label}</div>
-                          <div className="mt-0.5 min-w-0 whitespace-normal break-words text-[length:var(--fs-sm)] leading-snug" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{opt.description}</div>
+                          <div className="mt-0.5 min-w-0 whitespace-normal break-words text-[length:var(--fs-sm)] leading-snug" style={{ color: 'var(--text-secondary)' }}>{opt.description}</div>
                         </button>
                       )
                     })}
@@ -2496,7 +2496,7 @@ export function NewSessionModal({
               )}
               {isPresetMode && showExistingSessionAction && (
                 <div>
-                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>旧会话存在时的动作</div>
+                  <div className="text-[length:var(--fs-md)] mb-1.5" style={{ color: 'var(--text-secondary)' }}>旧会话存在时的动作</div>
                   <div className="grid grid-cols-2 gap-2">
                     {EXISTING_SESSION_ACTION_OPTIONS.map(opt => {
                       const active = existingSessionAction === opt.key
@@ -2505,11 +2505,11 @@ export function NewSessionModal({
                           className="min-h-14 rounded-xl text-left px-3 py-2 transition-colors"
                           style={{
                             background: active ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)',
-                            border: `1px solid ${active ? '#3b82f6' : 'var(--input-border)'}`,
-                            color: isDark ? '#f1f5f9' : '#1e293b',
+                            border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--input-border)'}`,
+                            color: 'var(--text-primary)',
                           }}>
                           <div className="text-[length:var(--fs-lg)] font-medium">{opt.title}</div>
-                          <div className="text-[length:var(--fs-sm)]" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{opt.sub}</div>
+                          <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>{opt.sub}</div>
                         </button>
                       )
                     })}
@@ -2519,7 +2519,7 @@ export function NewSessionModal({
             </div>
             {err && <ErrBanner>{err}</ErrBanner>}
             <div className="flex gap-2 mt-auto">
-              <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+              <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
               <button onClick={goPreview} disabled={previewLoading}
                 data-tour="session-preview-next"
                 className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
@@ -2530,8 +2530,8 @@ export function NewSessionModal({
         )}
 
         {step === 2 && !preview && (
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
-            <Loader2 className="h-7 w-7 animate-spin" style={{ color: '#3b82f6' }} strokeWidth={1.8} />
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3" style={{ color: 'var(--text-secondary)' }}>
+            <Loader2 className="h-7 w-7 animate-spin" style={{ color: 'var(--accent-primary)' }} strokeWidth={1.8} />
             <div className="text-[length:var(--fs-lg)]">正在加载预览配置…</div>
           </div>
         )}
@@ -2544,7 +2544,7 @@ export function NewSessionModal({
                   <div className="rounded-lg p-3 text-[length:var(--fs-sm)] leading-relaxed" style={{
                     background: isDark ? 'rgba(59,130,246,0.08)' : 'rgba(59,130,246,0.06)',
                     border: `1px solid ${isDark ? 'rgba(59,130,246,0.3)' : 'rgba(59,130,246,0.25)'}`,
-                    color: isDark ? '#93c5fd' : '#1d4ed8',
+                    color: 'var(--accent-primary)',
                   }}>
                     勾选要在本{displayEntityLabel}启用的 Skill / Memory. <strong>{isPresetMode ? '保存预设时' : `创建${displayEntityLabel}时`}</strong>会记录这份配置, 首次发消息按配置注入所选智能体。
                     {isResearch && <div className="mt-1.5">研究角色: <strong>{role}</strong>（创建后不可更改）</div>}
@@ -2557,7 +2557,7 @@ export function NewSessionModal({
                   <section data-tour="session-preview-skills">
                     {forcedSkillConflicts.length > 0 && (
                       <div className="mb-2 rounded-md border px-2.5 py-1.5 text-[length:var(--fs-sm)] leading-relaxed"
-                           style={{ background: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.35)', color: isDark ? '#fca5a5' : '#b91c1c' }}>
+                           style={{ background: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.35)', color: 'var(--text-danger)' }}>
                         <div className="font-medium">【必选skill与当前的skill白名单冲突】</div>
                         <div className="mt-0.5 opacity-90">
                           以下必选 Skill 被白名单过滤, 本次会话不会注入: {forcedSkillConflicts.map(s => s.name).join('、')}
@@ -2565,20 +2565,20 @@ export function NewSessionModal({
                       </div>
                     )}
                     <div className="flex items-center justify-between mb-1.5">
-                      <h4 className="text-[length:var(--fs-md)] font-semibold" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+                      <h4 className="text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>
                         Skill ({skillCheckedCount}/{availableSkills.length})
                       </h4>
                       {availableSkills.length > 0 && (
                         <div className="flex gap-1.5">
                           <button onClick={() => { const none = normalizeSkillExclusions(new Set<string>()); setExcludedSkills(none); fetchPreview(none, excludedMemories).then(setPreview).catch(() => {}) }}
-                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>全选</button>
+                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>全选</button>
                           <button onClick={() => { const all = normalizeSkillExclusions(new Set<string>(availableSkills.map(s => s.id))); setExcludedSkills(all); fetchPreview(all, excludedMemories).then(setPreview).catch(() => {}) }}
-                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>全不选</button>
+                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>全不选</button>
                         </div>
                       )}
                     </div>
-                    <div className="rounded-lg p-2.5 space-y-1.5 text-[length:var(--fs-sm)]" style={{ background: isDark ? '#1f2937' : '#f9fafb', border: `1px solid ${isDark ? '#374151' : '#e5e7eb'}` }}>
-                      {availableSkills.length === 0 && <p className="italic" style={{ color: isDark ? '#6b7280' : '#64748b' }}>无 (本 {isResearch ? '研究' : '任务'} 未启用任何 Skill)</p>}
+                    <div className="rounded-lg p-2.5 space-y-1.5 text-[length:var(--fs-sm)]" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color-strong)' }}>
+                      {availableSkills.length === 0 && <p className="italic" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-muted)' }}>无 (本 {isResearch ? '研究' : '任务'} 未启用任何 Skill)</p>}
                       {(() => {
                         const renderSkillRow = (sk: WizardItem, showProjectCopy: boolean) => {
                           const required = matchesRequiredSkill(sk)
@@ -2595,13 +2595,13 @@ export function NewSessionModal({
                                 <input type="checkbox" checked={checked} disabled={locked || mutuallyExclusive} onChange={() => toggleSkill(sk.id)}
                                   className="mt-0.5 accent-blue-500 cursor-pointer disabled:cursor-not-allowed" />
                                 <div className="min-w-0 flex-1" style={{ opacity: mutuallyExclusive ? 0.38 : checked ? 1 : 0.45 }}>
-                                  <div className="truncate" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>{sk.name}</div>
-                                  {sk.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: isDark ? '#6b7280' : '#64748b' }}>{sk.description}</div>}
+                                  <div className="truncate" style={{ color: 'var(--text-primary)' }}>{sk.name}</div>
+                                  {sk.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-muted)' }}>{sk.description}</div>}
                                 </div>
                               </label>
                               <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                                {locked && <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(59,130,246,0.15)' : 'rgba(59,130,246,0.1)', color: isDark ? '#93c5fd' : '#1d4ed8' }}>{required ? '必选' : '主Skill'}</span>}
-                                {mutuallyExclusive && <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(239,68,68,0.15)' : 'rgba(239,68,68,0.1)', color: isDark ? '#fca5a5' : '#dc2626' }}>互斥</span>}
+                                {locked && <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(59,130,246,0.15)' : 'rgba(59,130,246,0.1)', color: 'var(--accent-primary)' }}>{required ? '必选' : '主Skill'}</span>}
+                                {mutuallyExclusive && <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(239,68,68,0.15)' : 'rgba(239,68,68,0.1)', color: isDark ? 'var(--text-danger)' : '#dc2626' }}>互斥</span>}
                                 {sk.scope === 'project' && canScopeChange && isProjectCopyByMe(sk) && (
                                   <button
                                     type="button"
@@ -2609,19 +2609,19 @@ export function NewSessionModal({
                                     disabled={!!scopeBusyId}
                                     title="移除我复制的项目级条目 (你的用户级原件保留)"
                                     className="inline-flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--fs-xs)] transition-colors disabled:opacity-40"
-                                    style={{ color: isDark ? '#fca5a5' : '#b91c1c', borderColor: 'rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)' }}>
+                                    style={{ color: 'var(--text-danger)', borderColor: 'rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)' }}>
                                     移除项目级
                                   </button>
                                 )}
                                 {showProjectCopy && skillProjectCopyAction(sk)}
-                                <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: isDark ? '#c084fc' : '#7e22ce' }}>
+                                <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: 'var(--accent-suite)' }}>
                                   {SCOPE_LABEL_WIZ[sk.scope] || sk.scope}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => setPreviewingSkill(sk)}
                                   className="inline-flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--fs-xs)] transition-colors hover:bg-[var(--bg-card-hover)]"
-                                  style={{ color: isDark ? '#93c5fd' : '#1d4ed8', borderColor: 'var(--input-border)' }}
+                                  style={{ color: 'var(--accent-primary)', borderColor: 'var(--input-border)' }}
                                   title={`预览 ${sk.name} 的完整 SKILL.md`}
                                   aria-label={`预览 ${sk.name} 的完整 SKILL.md`}
                                 >
@@ -2633,7 +2633,7 @@ export function NewSessionModal({
                           )
                         }
                         const groupHeader = (label: string, count: number) => count > 0 ? (
-                          <div className="pt-1 pb-0.5 text-[length:var(--fs-xs)] font-medium" style={{ color: isDark ? '#6b7280' : '#94a3b8' }}>{label} ({count})</div>
+                          <div className="pt-1 pb-0.5 text-[length:var(--fs-xs)] font-medium" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-secondary)' }}>{label} ({count})</div>
                         ) : null
                         return (<>
                           {groupHeader('项目 Skill', projectSkillItems.length)}
@@ -2645,7 +2645,7 @@ export function NewSessionModal({
                         </>)
                       })()}
                       {availableSkills.length > 0 && !isResearch && (
-                        <p className="pt-1 text-[length:var(--fs-xs)] leading-relaxed" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+                        <p className="pt-1 text-[length:var(--fs-xs)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                           {projectSkillCount > 0
                             ? `已读取当前项目的 ${projectSkillCount} 个项目级 Skill。创建后会固定为本 ${displayEntityLabel} 的快照。`
                             : `这里没有当前项目的项目级 Skill。其他项目里的 Skill 不会进入本 ${displayEntityLabel}；已有 ${displayEntityLabel} 也不会自动补入新添加的 Skill。`}
@@ -2657,20 +2657,20 @@ export function NewSessionModal({
 
                   <section data-tour="session-preview-memories">
                     <div className="flex items-center justify-between mb-1.5">
-                      <h4 className="text-[length:var(--fs-md)] font-semibold" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+                      <h4 className="text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>
                         Memory ({memoryCheckedCount}/{availableMemories.length})
                       </h4>
                       {availableMemories.length > 0 && (
                         <div className="flex gap-1.5">
                           <button onClick={() => { const none = new Set<string>(); setExcludedMemories(none); fetchPreview(excludedSkills, none).then(setPreview).catch(() => {}) }}
-                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>全选</button>
+                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>全选</button>
                           <button onClick={() => { const all = new Set<string>(availableMemories.map(m => m.id)); setExcludedMemories(all); fetchPreview(excludedSkills, all).then(setPreview).catch(() => {}) }}
-                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>全不选</button>
+                            className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>全不选</button>
                         </div>
                       )}
                     </div>
-                    <div className="rounded-lg p-2.5 space-y-1.5 text-[length:var(--fs-sm)]" style={{ background: isDark ? '#1f2937' : '#f9fafb', border: `1px solid ${isDark ? '#374151' : '#e5e7eb'}` }}>
-                      {availableMemories.length === 0 && <p className="italic" style={{ color: isDark ? '#6b7280' : '#64748b' }}>无</p>}
+                    <div className="rounded-lg p-2.5 space-y-1.5 text-[length:var(--fs-sm)]" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color-strong)' }}>
+                      {availableMemories.length === 0 && <p className="italic" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-muted)' }}>无</p>}
                       {availableMemories.map(m => {
                         const checked = !excludedMemories.has(m.id)
                         const memoryTour = m.name.includes('莫比乌斯光点标志空间案例') || m.name.includes('莫比乌斯光点 Logo 空间案例')
@@ -2686,18 +2686,18 @@ export function NewSessionModal({
                               <input type="checkbox" checked={checked} onChange={() => toggleMemory(m.id)}
                                 className="mt-0.5 accent-blue-500 cursor-pointer" />
                               <div className="min-w-0 flex-1" style={{ opacity: checked ? 1 : 0.45 }}>
-                                <div className="truncate" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>{m.name}</div>
-                                {m.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: isDark ? '#6b7280' : '#64748b' }}>{m.description}</div>}
+                                <div className="truncate" style={{ color: 'var(--text-primary)' }}>{m.name}</div>
+                                {m.description && <div className="text-[length:var(--fs-xs)] truncate" style={{ color: isDark ? 'var(--text-muted)' : 'var(--text-muted)' }}>{m.description}</div>}
                               </div>
                             </label>
                             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                               {typeof m.body === 'string' && (
-                                <span title={`该 Memory 正文 ${m.body.length} 字`} className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(59,130,246,0.12)' : 'rgba(59,130,246,0.08)', color: isDark ? '#93c5fd' : '#1d4ed8' }}>
+                                <span title={`该 Memory 正文 ${m.body.length} 字`} className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(59,130,246,0.12)' : 'rgba(59,130,246,0.08)', color: 'var(--accent-primary)' }}>
                                   {m.body.length} 字
                                 </span>
                               )}
                               {memoryProjectCopyAction(m)}
-                              <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(34,197,94,0.15)' : 'rgba(34,197,94,0.1)', color: isDark ? '#86efac' : '#15803d' }}>
+                              <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(34,197,94,0.15)' : 'rgba(34,197,94,0.1)', color: 'var(--text-success)' }}>
                                 {SCOPE_LABEL_WIZ[m.scope] || m.scope}
                               </span>
                             </div>
@@ -2708,12 +2708,12 @@ export function NewSessionModal({
                   </section>
                 </div>
 
-                <section className="order-first min-h-[320px] lg:order-none lg:h-full lg:min-h-0 flex flex-col overflow-hidden rounded-lg p-3" style={{ background: isDark ? '#1f2937' : '#f9fafb', border: `1px solid ${isDark ? '#374151' : '#e5e7eb'}` }}>
-                  <h4 className="shrink-0 text-[length:var(--fs-md)] font-semibold mb-2" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+                <section className="order-first min-h-[320px] lg:order-none lg:h-full lg:min-h-0 flex flex-col overflow-hidden rounded-lg p-3" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color-strong)' }}>
+                  <h4 className="shrink-0 text-[length:var(--fs-md)] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
                     完整注入文本 ({previewBodyText.length} 字)
                   </h4>
                   <pre className="m-0 flex-1 min-h-[260px] lg:min-h-0 max-h-[45vh] lg:max-h-none overflow-y-auto overscroll-contain text-[length:var(--fs-xs)] leading-snug whitespace-pre-wrap break-words rounded-md p-2"
-                    style={{ background: isDark ? '#111827' : '#ffffff', border: `1px solid ${isDark ? '#374151' : '#e5e7eb'}`, color: isDark ? '#f1f5f9' : '#1e293b', fontFamily: 'ui-monospace,SFMono-Regular,"Noto Sans SC",monospace' }}>
+                    style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color-strong)', color: 'var(--text-primary)', fontFamily: 'ui-monospace,SFMono-Regular,"Noto Sans SC",monospace' }}>
                     {previewBodyText || '暂无可注入文本。'}
                   </pre>
                 </section>
@@ -2723,13 +2723,13 @@ export function NewSessionModal({
             {err && <ErrBanner>{err}</ErrBanner>}
             {scopeNotice && (
               <div className="mb-2 rounded-lg border px-3 py-1.5 text-[length:var(--fs-md)]"
-                   style={{ background: 'rgba(34,197,94,0.08)', borderColor: 'rgba(34,197,94,0.3)', color: isDark ? '#86efac' : '#15803d' }}>
+                   style={{ background: 'rgba(34,197,94,0.08)', borderColor: 'rgba(34,197,94,0.3)', color: 'var(--text-success)' }}>
                 {scopeNotice}
               </div>
             )}
             {loading && !isPresetMode && (
               <div role="status" aria-live="polite" className="flex items-center gap-2 text-[length:var(--fs-sm)] mb-2" style={{ color: 'var(--text-muted)' }}>
-                <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" style={{ color: '#60a5fa' }} />
+                <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
                 <span className="min-w-0">正在创建会话，请稍候…</span>
               </div>
             )}
@@ -2737,7 +2737,7 @@ export function NewSessionModal({
               <button onClick={() => onBack
                 // 带回第 2 步里改过的勾选, 外部表单 (新建快捷会话) 接管后续创建
                 ? onBack({ excluded_skill_ids: Array.from(excludedSkills), excluded_memory_ids: Array.from(excludedMemories) })
-                : setStep(1)} disabled={loading} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border disabled:opacity-40 disabled:cursor-not-allowed" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>上一步</button>
+                : setStep(1)} disabled={loading} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border disabled:opacity-40 disabled:cursor-not-allowed" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>上一步</button>
               <button onClick={submit} disabled={loading || previewLoading}
                 data-tour="session-submit"
                 className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5">
@@ -2764,20 +2764,20 @@ export function NewSessionModal({
             width: 'min(460px, calc(100vw - 32px))',
             background: 'var(--modal-bg)', border: '1px solid var(--border-color)',
           }}>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
               移除项目级「{cancelTarget.item.name}」?
             </h3>
-            <p className="text-[length:var(--fs-md)] mb-4 leading-relaxed" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+            <p className="text-[length:var(--fs-md)] mb-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               这条项目级{cancelTarget.kind === 'skill' ? ' Skill' : ' Memory'}将被移除, 你的用户级原件保留。若复制到项目级后被编辑过, 这些修改会一并丢弃;
               已创建的 {displayEntityLabel} 不受影响, 仅影响之后新建的 {displayEntityLabel}。
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setCancelTarget(null)} disabled={!!scopeBusyId}
                 className="flex-1 h-8 rounded-lg text-[length:var(--fs-md)] border"
-                style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>保留项目级</button>
+                style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>保留项目级</button>
               <button type="button" onClick={removeProjectCopy} disabled={!!scopeBusyId}
                 className="flex-1 h-8 rounded-lg text-[length:var(--fs-md)] border transition-colors disabled:opacity-40"
-                style={{ color: '#fca5a5', borderColor: 'rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.1)' }}>
+                style={{ color: 'var(--text-danger)', borderColor: 'rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.1)' }}>
                 {scopeBusyId ? '处理中…' : '确认移除'}
               </button>
             </div>
@@ -2792,8 +2792,8 @@ export function NewSessionModal({
             width: 'min(560px, calc(100vw - 32px))', maxHeight: 'calc(100vh - 64px)',
             background: 'var(--modal-bg)', border: '1px solid var(--border-color)',
           }}>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>选择研究智能体 Skill</h3>
-            <p className="text-[length:var(--fs-md)] mb-3 leading-relaxed" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>选择研究智能体 Skill</h3>
+            <p className="text-[length:var(--fs-md)] mb-3 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               选中后会把「按照该 skill 完成任务」追加到当前 {displayEntityLabel} 目的末尾，并确保该 skill 注入当前 {displayEntityLabel}（第二步不可取消）。
             </p>
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
@@ -2802,28 +2802,28 @@ export function NewSessionModal({
                 return (
                   <button key={sk.id} type="button" onClick={() => chooseAgentSkill(sk)}
                     className="w-full text-left rounded-xl px-3 py-2.5 transition-colors"
-                    style={{ background: active ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)', border: `1px solid ${active ? '#3b82f6' : 'var(--input-border)'}` }}>
+                    style={{ background: active ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)', border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--input-border)'}` }}>
                     <div className="flex items-center gap-2">
-                      <div className="text-[length:var(--fs-lg)] font-medium truncate" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>{sk.name}</div>
+                      <div className="text-[length:var(--fs-lg)] font-medium truncate" style={{ color: 'var(--text-primary)' }}>{sk.name}</div>
                       {sk.research_role && (
-                        <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(16,185,129,0.15)' : 'rgba(16,185,129,0.1)', color: isDark ? '#34d399' : '#059669' }}>{sk.research_role}</span>
+                        <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0" style={{ background: isDark ? 'rgba(16,185,129,0.15)' : 'rgba(16,185,129,0.1)', color: 'var(--text-success)' }}>{sk.research_role}</span>
                       )}
-                      <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0 ml-auto" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: isDark ? '#c084fc' : '#7e22ce' }}>{SCOPE_LABEL_WIZ[sk.scope] || sk.scope}</span>
+                      <span className="px-1.5 py-0.5 rounded text-[length:var(--fs-xs)] shrink-0 ml-auto" style={{ background: isDark ? 'rgba(168,85,247,0.15)' : 'rgba(168,85,247,0.1)', color: 'var(--accent-suite)' }}>{SCOPE_LABEL_WIZ[sk.scope] || sk.scope}</span>
                     </div>
-                    {sk.description && <div className="text-[length:var(--fs-sm)] mt-1" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{sk.description}</div>}
+                    {sk.description && <div className="text-[length:var(--fs-sm)] mt-1" style={{ color: 'var(--text-secondary)' }}>{sk.description}</div>}
                   </button>
                 )
               })}
               <button type="button" onClick={() => chooseAgentSkill(null)}
                 className="w-full text-left rounded-xl px-3 py-2.5 transition-colors"
-                style={{ background: !chosenAgentSkill ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)', border: `1px dashed ${!chosenAgentSkill ? '#3b82f6' : 'var(--input-border)'}` }}>
-                <div className="text-[length:var(--fs-lg)] font-medium" style={{ color: isDark ? '#f1f5f9' : '#1e293b' }}>不选择，完全自定义</div>
-                <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>自行填写 {displayEntityLabel} 目的，不绑定任何 research agent skill</div>
+                style={{ background: !chosenAgentSkill ? 'rgba(59,130,246,0.12)' : 'var(--input-bg)', border: `1px dashed ${!chosenAgentSkill ? 'var(--accent-primary)' : 'var(--input-border)'}` }}>
+                <div className="text-[length:var(--fs-lg)] font-medium" style={{ color: 'var(--text-primary)' }}>不选择，完全自定义</div>
+                <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: 'var(--text-secondary)' }}>自行填写 {displayEntityLabel} 目的，不绑定任何 research agent skill</div>
               </button>
             </div>
             <div className="flex gap-2 mt-4">
               <button onClick={() => setShowAgentSkillModal(false)}
-                className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: isDark ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>关闭</button>
+                className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>关闭</button>
             </div>
           </div>
         </div>
@@ -2859,16 +2859,16 @@ export function RenameSessionModal({ session, onClose, onRenamed, entityLabel = 
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>重命名{entityTitleLabel}</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>重命名{entityTitleLabel}</h3>
         <div className="mb-4">
           <input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }}
             placeholder={entityNameLabel} onKeyDown={e => e.key === 'Enter' && submit()}
             className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+            style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
         </div>
         {err && <ErrBanner>{err}</ErrBanner>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+          <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={submit} disabled={loading}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
             {loading ? '保存中...' : '保存'}
@@ -2895,10 +2895,10 @@ export function ConfirmModal({ title, message, onConfirm, onClose, confirmText =
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div data-tour={dataTour} className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>{title}</h3>
-        <p className="text-[length:var(--fs-lg)] mb-5" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>{message}</p>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+        <p className="text-[length:var(--fs-lg)] mb-5" style={{ color: 'var(--text-secondary)' }}>{message}</p>
         <div className="flex gap-2">
-          <button onClick={onClose} disabled={loading} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border disabled:opacity-40" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>{cancelText}</button>
+          <button onClick={onClose} disabled={loading} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border disabled:opacity-40" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>{cancelText}</button>
           <button onClick={handleConfirm} disabled={loading}
             data-tour={confirmDataTour}
             className={`flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] text-white transition-colors disabled:opacity-40 ${confirmClass}`}>
@@ -2927,8 +2927,8 @@ export function MoveScopeModal({
 }) {
   const { theme } = useStore()
   const isDark = theme !== 'light'
-  const textPrimary = isDark ? '#f1f5f9' : '#1e293b'
-  const textMuted = isDark ? '#9ca3af' : '#64748b'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = 'var(--text-secondary)'
   const [projects, setProjects] = useState<any[]>([])
   const [scope, setScope] = useState<'user' | 'project'>(lockToProject ? 'project' : 'user')
   const [projectId, setProjectId] = useState<string>('')
@@ -3027,8 +3027,8 @@ export function TurnTree({ sessionId, onClose, onRefresh }: { sessionId: string;
   const [loading, setLoading] = useState(true)
   const { theme } = useStore()
   const isDark = theme !== 'light'
-  const textPrimary = isDark ? '#f1f5f9' : '#1e293b'
-  const textMuted = isDark ? '#6b7280' : '#94a3b8'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = isDark ? 'var(--text-muted)' : 'var(--text-secondary)'
 
   useEffect(() => {
     api(`/api/sessions/${sessionId}/turns`).then(data => {
@@ -3173,12 +3173,12 @@ function formatBytes(n: number): string {
 }
 
 function DesktopDownloadRowItem({ row, theme }: { row: DesktopDownloadRow; theme: string }) {
-  const subMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const subMuted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
   return (
     <div className="px-4 py-3 rounded-xl" style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border-color)' }}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
-          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'var(--text-secondary)' }}>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
           </svg>
           <div className="min-w-0">
@@ -3189,13 +3189,13 @@ function DesktopDownloadRowItem({ row, theme }: { row: DesktopDownloadRow; theme
           </div>
         </div>
         <a href={`/desktop-builds/${row.primary.file}`} download title={`SHA256: ${row.primary.sha256}`}
-          className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: '#0a84ff', color: '#fff' }}>
+          className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: 'var(--accent-primary)', color: '#fff' }}>
           下载 {row.primary.format.toUpperCase()}
         </a>
       </div>
       {row.alt && (
         <div className="mt-2 pl-8 text-[length:var(--fs-sm)]" style={{ color: subMuted }}>
-          或下载 <a href={`/desktop-builds/${row.alt.file}`} download className="underline" style={{ color: '#0a84ff' }}>ZIP 压缩包</a>
+          或下载 <a href={`/desktop-builds/${row.alt.file}`} download className="underline" style={{ color: 'var(--accent-primary)' }}>ZIP 压缩包</a>
           {row.alt.size ? ` (${formatBytes(row.alt.size)})` : ''}
         </div>
       )}
@@ -3241,8 +3241,8 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
   }, [tab])
 
   const rows = manifest ? manifestToRows(manifest) : []
-  const muted = theme !== 'light' ? '#6b7280' : '#94a3b8'
-  const subMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const muted = theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)'
+  const subMuted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
   const subtitle = tab === 'github'
     ? 'GitHub 上的 Release 由 CI 自动构建, 始终为最新版本'
     : (manifest ? `Mobius Desktop v${manifest.version} · 登录后自动把本机注册为可调度节点 (aimux 反连)` : '正在获取本服务器版本信息…')
@@ -3254,10 +3254,10 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>下载桌面客户端</h3>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>下载桌面客户端</h3>
             <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: muted }}>{subtitle}</div>
           </div>
-          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>×</button>
+          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: 'var(--text-secondary)' }}>×</button>
         </div>
 
         {/* Tab: GitHub 统一 apps-v* Release (默认, 跳转) | 本地服务器 (manifest 下载) */}
@@ -3288,13 +3288,13 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
           <div className="space-y-2 mt-4">
             <div className="px-4 py-4 rounded-xl" style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border-color)' }}>
               <div className="flex items-center gap-3">
-                <GithubIcon className="w-6 h-6 shrink-0" strokeWidth={2} style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }} />
+                <GithubIcon className="w-6 h-6 shrink-0" strokeWidth={2} style={{ color: 'var(--text-secondary)' }} />
                 <div className="min-w-0 flex-1">
                   <div className="text-[length:var(--fs-lg)] font-medium" style={{ color: 'var(--text-primary)' }}>GitHub 最新 Release</div>
                   <div className="text-[length:var(--fs-sm)]" style={{ color: subMuted }}>CI 自动构建 macOS (Apple Silicon / Intel) 与 Windows 安装包</div>
                 </div>
                 <a href={DESKTOP_GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer"
-                  className="text-[length:var(--fs-md)] px-3 py-1.5 rounded-lg font-medium shrink-0 inline-flex items-center gap-1.5" style={{ background: '#0a84ff', color: '#fff' }}>
+                  className="text-[length:var(--fs-md)] px-3 py-1.5 rounded-lg font-medium shrink-0 inline-flex items-center gap-1.5" style={{ background: 'var(--accent-primary)', color: '#fff' }}>
                   前往下载
                   <ExternalLink className="w-3 h-3" />
                 </a>
@@ -3368,7 +3368,7 @@ const TERMINAL_INSTALL_OPTIONS = [
 export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
   const { theme } = useStore()
   const [copied, setCopied] = useState<string | null>(null)
-  const muted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const muted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
 
   const copyCommand = async (id: string, command: string) => {
     try {
@@ -3388,12 +3388,12 @@ export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>安装 Mobius 命令行终端</h3>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>安装 Mobius 命令行终端</h3>
             <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: muted }}>
               在本机终端直接创建任务、连接 AIMUX，并与 Mobius Web 共享项目和会话。
             </div>
           </div>
-          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>×</button>
+          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: 'var(--text-secondary)' }}>×</button>
         </div>
 
         <div className="space-y-3 mt-4">
@@ -3406,12 +3406,12 @@ export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
                   <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: muted }}>{option.sub}</div>
                 </div>
                 {option.id === 'windows' && (
-                  <span className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded-full shrink-0" style={{ background: 'rgba(10,132,255,0.14)', color: '#0a84ff' }}>一键安装</span>
+                  <span className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded-full shrink-0" style={{ background: 'rgba(10,132,255,0.14)', color: 'var(--accent-primary)' }}>一键安装</span>
                 )}
               </div>
               <div className="relative">
                 <pre className="text-[length:var(--fs-md)] rounded-lg p-3 pr-20 overflow-x-auto whitespace-pre-wrap break-all"
-                  style={{ background: theme !== 'light' ? '#0f172a' : '#f1f5f9', color: theme !== 'light' ? '#e2e8f0' : '#1e293b', border: '1px solid var(--border-color)' }}>
+                  style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)' }}>
                   {option.command}
                 </pre>
                 <button type="button" onClick={() => void copyCommand(option.id, option.command)}
@@ -3423,7 +3423,7 @@ export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
               {option.id === 'windows' && (
                 <div className="relative mt-2">
                   <div className="flex items-center gap-2 rounded-lg p-3 pr-20 text-[length:var(--fs-md)]"
-                    style={{ background: theme !== 'light' ? '#0f172a' : '#f1f5f9', color: theme !== 'light' ? '#e2e8f0' : '#1e293b', border: '1px solid var(--border-color)' }}>
+                    style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)' }}>
                     <svg className="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
                     </svg>
@@ -3431,7 +3431,7 @@ export function TerminalInstallModal({ onClose }: { onClose: () => void }) {
                   </div>
                   <a href={`/installers/${WINDOWS_TUI_INSTALLER_FILE}`} download
                     className="absolute top-1.5 right-1.5 px-2 h-7 rounded-md text-[length:var(--fs-sm)] border transition-colors flex items-center font-medium"
-                    style={{ background: 'var(--bg-card-hover)', borderColor: 'var(--border-color)', color: '#0a84ff' }}>
+                    style={{ background: 'var(--bg-card-hover)', borderColor: 'var(--border-color)', color: 'var(--accent-primary)' }}>
                     下载
                   </a>
                 </div>
@@ -3482,8 +3482,8 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
   const iosLink = IOS_TESTFLIGHT_CODE
     ? `https://testflight.apple.com/join/${IOS_TESTFLIGHT_CODE}`
     : null
-  const muted = theme !== 'light' ? '#6b7280' : '#94a3b8'
-  const subMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const muted = theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)'
+  const subMuted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
   const subtitle = manifest
     ? `Mobius Mobile v${manifest.version} · 连接 Mobius 服务器，移动端使用小莫助理`
     : (error ? '移动端 App 暂不可用' : '正在获取本服务器版本信息…')
@@ -3495,10 +3495,10 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>下载移动端 App</h3>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>下载移动端 App</h3>
             <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: muted }}>{subtitle}</div>
           </div>
-          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>×</button>
+          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: 'var(--text-secondary)' }}>×</button>
         </div>
 
         <div className="space-y-2 mt-4">
@@ -3521,7 +3521,7 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
                     className="flex items-center justify-between px-4 py-3 rounded-xl transition-colors hover:opacity-90"
                     style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border-color)' }}>
                     <div className="flex items-center gap-3 min-w-0">
-                      <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+                      <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'var(--text-secondary)' }}>
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
                       </svg>
                       <div className="min-w-0">
@@ -3531,7 +3531,7 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
                         </div>
                       </div>
                     </div>
-                    <span className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: '#0a84ff', color: '#fff' }}>下载</span>
+                    <span className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: 'var(--accent-primary)', color: '#fff' }}>下载</span>
                   </a>
                 )
               })}
@@ -3540,7 +3540,7 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
                   className="flex items-center justify-between px-4 py-3 rounded-xl transition-colors hover:opacity-90"
                   style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border-color)' }}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'var(--text-secondary)' }}>
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
                     </svg>
                     <div className="min-w-0">
@@ -3548,14 +3548,14 @@ export function MobileDownloadModal({ onClose }: { onClose: () => void }) {
                       <div className="text-[length:var(--fs-sm)] truncate" style={{ color: subMuted }}>TestFlight 内测 · iPhone/iPad</div>
                     </div>
                   </div>
-                  <span className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: '#0a84ff', color: '#fff' }}>TestFlight</span>
+                  <span className="text-[length:var(--fs-md)] px-3 py-1 rounded-lg font-medium shrink-0" style={{ background: 'var(--accent-primary)', color: '#fff' }}>TestFlight</span>
                 </a>
               ) : manifest ? (
                 <div key="ios-placeholder"
                   className="flex items-center justify-between px-4 py-3 rounded-xl opacity-50"
                   style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border-color)' }}>
                   <div className="flex items-center gap-3">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: theme !== 'light' ? '#cbd5e1' : '#475569' }}>
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'var(--text-secondary)' }}>
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div>
@@ -3618,11 +3618,11 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div className="mobius-sheet-panel relative w-80 rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>修改密码</h3>
+        <h3 className="text-[length:var(--fs-2xl)] font-semibold mb-5" style={{ color: 'var(--text-primary)' }}>修改密码</h3>
         {success ? (
           <div className="text-center py-4">
             <div className="text-green-400 text-[length:var(--fs-xl)] mb-1">密码修改成功</div>
-            <div className="text-[length:var(--fs-md)]" style={{ color: theme !== 'light' ? '#6b7280' : '#94a3b8' }}>即将关闭...</div>
+            <div className="text-[length:var(--fs-md)]" style={{ color: theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)' }}>即将关闭...</div>
           </div>
         ) : (
           <>
@@ -3630,20 +3630,20 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               <input type="password" placeholder="原密码" value={oldPw}
                 onChange={e => { setOldPw(e.target.value); setErr('') }}
                 className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
               <input type="password" placeholder="新密码（至少 6 位）" value={newPw}
                 onChange={e => { setNewPw(e.target.value); setErr('') }}
                 className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
               <input type="password" placeholder="确认新密码" value={confirmPw}
                 onChange={e => { setConfirmPw(e.target.value); setErr('') }}
                 onKeyDown={e => e.key === 'Enter' && submit()}
                 className="w-full h-10 px-3 rounded-xl text-[length:var(--fs-lg)] placeholder:!text-[var(--placeholder-color)] focus:outline-none focus:border-blue-500/30"
-                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }} />
+                style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }} />
             </div>
             {err && <ErrBanner>{err}</ErrBanner>}
             <div className="flex gap-2">
-              <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border transition-colors" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>取消</button>
+              <button onClick={onClose} className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border transition-colors" style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>取消</button>
               <button onClick={submit} disabled={loading}
                 className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40">
                 {loading ? '提交中...' : '确认修改'}
@@ -3759,18 +3759,18 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
   // render function (非内部组件): AimuxGuideModal 有 setInterval(refreshRemotes,3000) 每 3 秒重渲染,
   // 内部组件会让复制按钮/标题每次 unmount/remount -> 点复制可能 mousedown/mouseup 落不同节点而 click 落空.
   const renderSectionTitle = (text: string) => (
-    <div className="text-[length:var(--fs-md)] font-semibold mb-2 mt-4 first:mt-0" style={{ color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>{text}</div>
+    <div className="text-[length:var(--fs-md)] font-semibold mb-2 mt-4 first:mt-0" style={{ color: 'var(--text-secondary)' }}>{text}</div>
   )
 
   const renderCodeBlock = (label: string, text: string) => (
     <div className="relative">
       <pre className="text-[length:var(--fs-md)] rounded-lg p-3 pr-20 overflow-x-auto whitespace-pre-wrap break-all"
-        style={{ background: theme !== 'light' ? '#0f172a' : '#f1f5f9', color: theme !== 'light' ? '#e2e8f0' : '#1e293b', border: '1px solid var(--border-color)' }}>
+        style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)' }}>
         {text}
       </pre>
       <button onClick={() => copy(label, text)}
         className="absolute top-1.5 right-1.5 px-2 h-7 rounded-md text-[length:var(--fs-sm)] border transition-colors"
-        style={{ background: 'var(--bg-card-hover)', borderColor: 'var(--border-color)', color: theme !== 'light' ? '#94a3b8' : '#475569' }}>
+        style={{ background: 'var(--bg-card-hover)', borderColor: 'var(--border-color)', color: theme !== 'light' ? 'var(--text-secondary)' : '#475569' }}>
         {copied === label ? '已复制' : '复制'}
       </button>
     </div>
@@ -3784,20 +3784,20 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}>AIMUX 连接指引</h3>
-            {/* <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: theme !== 'light' ? '#6b7280' : '#94a3b8' }}>
+            <h3 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>AIMUX 连接指引</h3>
+            {/* <div className="text-[length:var(--fs-sm)] mt-0.5" style={{ color: theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
               把您的计算机 (Windows/Mac/Linux) 连接到 Mobius 中枢，然后允许智能体联合您的计算机一起执行任务。
             </div> */}
           </div>
-          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>×</button>
+          <button onClick={onClose} className="text-[length:var(--fs-2xl)] leading-none opacity-60 hover:opacity-100" style={{ color: 'var(--text-secondary)' }}>×</button>
         </div>
 
-        <div className="text-[length:var(--fs-md)] mb-3 p-3 rounded-lg leading-relaxed" style={{ background: theme !== 'light' ? 'rgba(56,189,248,0.10)' : '#f0f7ff', color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+        <div className="text-[length:var(--fs-md)] mb-3 p-3 rounded-lg leading-relaxed" style={{ background: theme !== 'light' ? 'rgba(56,189,248,0.10)' : '#f0f7ff', color: 'var(--text-secondary)' }}>
           <span className="font-semibold">AIMUX 是什么：</span>AIMUX 是莫比乌斯系统的触手：它负责把任意计算机（Windows / Mac / Linux）接入莫比乌斯中枢，形成协作网络，从而完成复杂跨设备任务。AIMUX专门针对 <strong>缺SSH/SSH不可达</strong> 的桌面笔记本、工作站、嵌入式设备、网络受限设备设计。
         </div>
 
         {typeof window !== 'undefined' && (window as any).mobiusDesktop?.isDesktop && (
-          <div className="text-[length:var(--fs-md)] mb-3 p-3 rounded-lg leading-relaxed" style={{ background: theme !== 'light' ? 'rgba(16,185,129,0.10)' : '#f0fdf4', color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+          <div className="text-[length:var(--fs-md)] mb-3 p-3 rounded-lg leading-relaxed" style={{ background: theme !== 'light' ? 'rgba(16,185,129,0.10)' : '#f0fdf4', color: 'var(--text-secondary)' }}>
             您正在使用桌面客户端，<strong>已自动连接</strong>，无需手动连接。当您需要连接更多<strong>其他</strong>计算机时，可在<strong>其他</strong>设备上运行下面的命令。
           </div>
         )}
@@ -3807,7 +3807,7 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
 
         {renderSectionTitle('2. 启动连接')}
         <div className="mb-2">
-          <div className="text-[length:var(--fs-sm)] mb-1" style={{ color: theme !== 'light' ? '#94a3b8' : '#64748b' }}>identifier ( 给您的计算机起一个绰号，作为辨识名称。 )</div>
+          <div className="text-[length:var(--fs-sm)] mb-1" style={{ color: theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)' }}>identifier ( 给您的计算机起一个绰号，作为辨识名称。 )</div>
           <input
             value={identifier}
             onChange={e => handleIdentifierChange(e.target.value)}
@@ -3817,7 +3817,7 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
             className="w-full h-8 px-3 rounded-xl text-[length:var(--fs-lg)] font-mono border outline-none focus:border-blue-400"
             style={{ background: 'var(--modal-bg)', color: 'var(--text-primary)', borderColor: 'var(--input-border)' }} />
         </div>
-        <div className="text-[length:var(--fs-sm)] mb-2 space-y-1" style={{ color: theme !== 'light' ? '#6b7280' : '#94a3b8' }}>
+        <div className="text-[length:var(--fs-sm)] mb-2 space-y-1" style={{ color: theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
           <div>
             <code className="px-1 rounded" style={{ background: 'var(--bg-card-hover)' }}>--identifier</code> 改成你想要的名字 (字母/数字/_.-)
           </div>
@@ -3828,19 +3828,19 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
         {renderCodeBlock('connect', connectCmd)}
 
         {renderSectionTitle('3. 在 mobius 中验证')}
-        <div className="text-[length:var(--fs-md)] mb-2" style={{ color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+        <div className="text-[length:var(--fs-md)] mb-2" style={{ color: 'var(--text-secondary)' }}>
           连接成功后, 该机器会出现在下方列表 (每 3 秒刷新)
         </div>
 
         <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border-color)' }}>
-          <div className="flex items-center justify-between px-3 py-1.5 text-[length:var(--fs-sm)]" style={{ background: 'var(--bg-card-hover)', color: theme !== 'light' ? '#94a3b8' : '#64748b' }}>
+          <div className="flex items-center justify-between px-3 py-1.5 text-[length:var(--fs-sm)]" style={{ background: 'var(--bg-card-hover)', color: theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
             <span>已连接的 bridge clients ({remotes.length})</span>
             <span>每 3 秒刷新</span>
           </div>
           {remotesErr ? (
-            <div className="px-3 py-3 text-[length:var(--fs-md)]" style={{ color: '#ef4444' }}>{remotesErr}</div>
+            <div className="px-3 py-3 text-[length:var(--fs-md)]" style={{ color: 'var(--text-danger)' }}>{remotesErr}</div>
           ) : remotes.length === 0 ? (
-            <div className="px-3 py-3 text-[length:var(--fs-md)]" style={{ color: theme !== 'light' ? '#6b7280' : '#94a3b8' }}>
+            <div className="px-3 py-3 text-[length:var(--fs-md)]" style={{ color: theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
               暂无 client 连接. 在外部机器上执行上面的命令, 几秒后这里会出现它
             </div>
           ) : (
@@ -3848,12 +3848,12 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
               {remotes.map((r, i) => (
                 <div key={r.name + i} className="flex items-center gap-2 px-3 py-1.5 text-[length:var(--fs-md)]" style={{ borderTop: i > 0 ? '1px solid var(--border-color)' : 'none' }}>
                   <span className={r.status === 'connected' ? 'w-1.5 h-1.5 rounded-full bg-green-500' : 'w-1.5 h-1.5 rounded-full bg-gray-400'} />
-                  <span className="font-mono" style={{ color: theme !== 'light' ? '#e2e8f0' : '#1e293b' }}>{formatName(r.name)}</span>
+                  <span className="font-mono" style={{ color: 'var(--text-primary)' }}>{formatName(r.name)}</span>
                   <span className="opacity-50">·</span>
-                  <span style={{ color: theme !== 'light' ? '#94a3b8' : '#64748b' }}>{r.platform || '?'}</span>
+                  <span style={{ color: theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)' }}>{r.platform || '?'}</span>
                   <span className="opacity-50">·</span>
-                  <span style={{ color: theme !== 'light' ? '#94a3b8' : '#64748b' }}>{r.default_profile || '?'}</span>
-                  <span className="ml-auto text-[length:var(--fs-xs)]" style={{ color: r.status === 'connected' ? '#22c55e' : '#94a3b8' }}>{r.status}</span>
+                  <span style={{ color: theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)' }}>{r.default_profile || '?'}</span>
+                  <span className="ml-auto text-[length:var(--fs-xs)]" style={{ color: r.status === 'connected' ? 'var(--text-success)' : 'var(--text-secondary)' }}>{r.status}</span>
                 </div>
               ))}
             </div>
@@ -3861,18 +3861,18 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
         </div>
 
         {renderSectionTitle('4. 赋能智能体连接能力')}
-        <div className="text-[length:var(--fs-md)] mb-2" style={{ color: theme !== 'light' ? '#cbd5e1' : '#334155' }}>
+        <div className="text-[length:var(--fs-md)] mb-2" style={{ color: 'var(--text-secondary)' }}>
           在与智能体对话时, 复制粘贴以下话术, 赋能智能体连接能力 (话术里的名称会随第 2 步输入实时更新)
         </div>
         {renderCodeBlock('announce', announceText)}
 
-        <div className="mt-4 pt-3 border-t text-[length:var(--fs-sm)] space-y-1" style={{ borderColor: 'var(--border-color)', color: theme !== 'light' ? '#6b7280' : '#94a3b8' }}>
+        <div className="mt-4 pt-3 border-t text-[length:var(--fs-sm)] space-y-1" style={{ borderColor: 'var(--border-color)', color: theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
           <div>endpoint: <code className="px-1 rounded" style={{ background: 'var(--bg-card-hover)' }}>{baseUrl}</code> ({displayProto.toUpperCase()} · host: {browserHost} · port: {displayPort})</div>
         </div>
 
         <div className="flex justify-end mt-5">
           <button onClick={onClose} className="h-9 px-5 rounded-xl text-[length:var(--fs-lg)] bg-[var(--bg-card-hover)] border transition-colors"
-            style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b', borderColor: 'var(--input-border)' }}>关闭</button>
+            style={{ color: 'var(--text-secondary)', borderColor: 'var(--input-border)' }}>关闭</button>
         </div>
       </div>
     </div>
@@ -3891,8 +3891,8 @@ export function SinkAsMemoryModal({ sessionId, sessionName, projectId, onClose, 
 }) {
   const { theme } = useStore()
   const isDark = theme !== 'light'
-  const textPrimary = isDark ? '#f1f5f9' : '#1e293b'
-  const textMuted = isDark ? '#9ca3af' : '#64748b'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = 'var(--text-secondary)'
 
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')

@@ -678,12 +678,12 @@ function RecentSessionsPanel({
                       {isResearch ? <FlaskConical className="h-3 w-3" /> : <CircleDot className="h-3 w-3" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[length:var(--fs-2xs)] leading-3" style={{ color: 'var(--text-muted)' }}>{group.projectName}</span>
+                      <span className="block truncate text-[length:var(--fs-xs)] leading-3" style={{ color: 'var(--text-muted)' }}>{group.projectName}</span>
                       <span className="block truncate text-[length:var(--fs-sm)] font-semibold leading-4" style={{ color: 'var(--text-primary)' }}>{group.subjectTitle}</span>
                     </span>
                     <span className="flex flex-shrink-0 flex-col items-end gap-0.5">
-                      <span className="text-[length:var(--fs-2xs)] font-medium" style={{ color: isResearch ? '#c084fc' : '#60a5fa' }}>{isResearch ? '研究' : '任务'}</span>
-                      <span className="text-[length:var(--fs-2xs)] tabular-nums" style={{ color: group.activeCount ? '#4ade80' : 'var(--text-muted)' }}>
+                      <span className="text-[length:var(--fs-xs)] font-medium" style={{ color: isResearch ? '#c084fc' : '#60a5fa' }}>{isResearch ? '研究' : '任务'}</span>
+                      <span className="text-[length:var(--fs-xs)] tabular-nums" style={{ color: group.activeCount ? '#4ade80' : 'var(--text-muted)' }}>
                         {group.activeCount ? `${group.activeCount} 活跃` : `${group.sessions.length} ${isResearch ? '智能体' : '会话'}`}
                       </span>
                     </span>
@@ -716,15 +716,15 @@ function RecentSessionsPanel({
                           <span className="absolute -left-2 top-1/2 w-1.5 border-t" style={{ borderColor: 'var(--border-color)' }} aria-hidden="true" />
                           <span className="min-w-0 flex-1">
                             <span className="flex min-w-0 items-center gap-1">
-                              <span className="flex-shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-2xs)] font-medium leading-3" style={{ color: 'var(--text-secondary)', background: 'var(--bg-card)' }}>{isResearch ? '智能体' : '会话'}</span>
+                              <span className="flex-shrink-0 rounded px-1 py-0.5 text-[length:var(--fs-xs)] font-medium leading-3" style={{ color: 'var(--text-secondary)', background: 'var(--bg-card)' }}>{isResearch ? '智能体' : '会话'}</span>
                               <span className="min-w-0 flex-1 truncate text-[length:var(--fs-xs)] font-medium leading-4" style={{ color: 'var(--text-primary)' }}>{session.name || session.session_id}</span>
                             </span>
-                            <span className="mt-0.5 flex items-center gap-1.5 text-[length:var(--fs-2xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-[length:var(--fs-xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
                               <span>{timeAgoPrecise(session.last_active || '')}</span>
                               <span className="inline-flex items-center gap-0.5"><MessageSquare className="h-2.5 w-2.5" />{session.message_count || 0}</span>
                             </span>
                           </span>
-                          <span className="flex-shrink-0 rounded-full px-1 py-0.5 text-[length:var(--fs-2xs)] font-medium leading-3" style={{ color: status.color, background: status.bg }}>{status.label}</span>
+                          <span className="flex-shrink-0 rounded-full px-1 py-0.5 text-[length:var(--fs-xs)] font-medium leading-3" style={{ color: status.color, background: status.bg }}>{status.label}</span>
                           {active && <Check className="h-3 w-3 flex-shrink-0" style={{ color: 'var(--text-secondary)' }} />}
                         </LinklessRouteButton>
                       )

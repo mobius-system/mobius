@@ -90,9 +90,27 @@ assert.match(sessionWelcome, /sessionId=\{sessionId\}/, '会话面板应把 sess
 assert.match(panel, /function layeredLayout/, '应有分层横向布局')
 assert.match(panel, /function dagreLayout/, 'dagre 布局应保留给聚焦模式')
 assert.match(panel, /mode === 'focused'\s*\?\s*dagreLayout/, '聚焦模式才用 dagre')
-assert.match(panel, /: layeredLayout\(built, builtEdges, viewport\)/, '其余模式应走分层横向布局')
+assert.match(panel, /function clusterLayout/, '结构/本次会话应按目录分簇')
+assert.match(panel, /\(mode === 'structure' \|\| mode === 'session'\)\s*\?\s*clusterLayout/, '结构/本次会话应使用分簇布局')
+assert.match(panel, /: layeredLayout\(built, builtEdges, viewport\)/, '来源/本次会话走分层横向布局')
+// 结构/来源拆分关系, 避免三种边混在一起互相穿插.
+assert.match(panel, /const contains = data\.edges\.filter\(e => e\.kind === 'contains'\)/, '结构模式只画目录归属边')
+// 来源模式用连线标记来源 (用户 2026-11-19 指定): 套件→技能→市场, 市场按技能次序排列.
+assert.match(panel, /e\.kind === 'member' \|\| e\.kind === 'origin'/, '来源模式应连线套件/市场')
+assert.match(panel, /const marketOrder = new Map<string, number>\(\)/, '市场应按来源技能次序排列')
+assert.match(panel, /data-testid="skill-graph-sources"/, '详情仍应展示来源区块')
+assert.match(panel, /function SpreadEdge/, '应有防重叠边组件')
+assert.match(panel, /function TreeEdge/, '结构模式应有树形正交边')
+assert.match(panel, /type: isTree \? 'tree' : 'spread'/, '结构/本次会话用树形边, 其余用防重叠曲线')
+assert.match(panel, /const isTree = \(mode === 'structure' \|\| mode === 'session'\) && e\.kind === 'contains'/, '树形边用于结构/本次会话的目录归属')
+assert.match(panel, /const step = slotCount > 1 \? Math\.min\(5, \(maxSpread \* 2\) \/ \(slotCount - 1\)\) : 0/,
+  '同一源节点的边起点应均匀摊开')
+// 目录/项目卡片标题应水平居中 (图标绝对定位, 标题占满整行)
+assert.match(panel, /textAlign: isScope \? 'center' : 'left'/, '目录卡片标题应居中')
+assert.match(panel, /isScope \? 'w-full px-\[22px\] text-center' : 'flex-1'/, '目录标题应占满整行并居中')
+assert.match(panel, /justifyContent: isSkill \? 'flex-start' : 'center'/, '非技能卡片内容应上下居中')
 assert.match(panel, /COMPACT_SKILL_THRESHOLD/, '技能多时应切紧凑卡片')
-assert.match(panel, /nodeSize\(n\.kind, compact, narrow\)/, '节点尺寸应支持紧凑/窄卡两种形态')
+assert.match(panel, /nodeSize\(n\.kind, compact, narrow, sourceLine\)/, '节点尺寸应支持紧凑/窄卡/来源行三种形态')
 assert.match(panel, /narrow = mode !== 'focused'/, '横向模式应使用窄卡 (一行能放更多)')
 
 // 分层: 深度由 BFS 定, 层号越大越靠右
@@ -100,7 +118,7 @@ assert.match(panel, /const depth = new Map<string, number>\(\)/, '应按关系�
 assert.match(panel, /depth\.set\(c, \(depth\.get\(id\) \?\? 0\) \+ 1\)/, '子节点层号 = 父层号 + 1')
 // 回归锁: references 边参与 BFS 会拉出几十层 → 整图几千 px → fitView 0.2.
 assert.match(panel, /const structural = \(e: Edge\) => \(\(e\.data as any\)\?\.kind\) !== 'references'/, 'references 不应参与分层')
-assert.match(panel, /data: \{ kind: e\.kind \}/, '边类型应传入布局')
+assert.match(panel, /data: \{ kind: e\.kind, active, slot, slotCount/, '边类型与防重叠槽位应传入布局')
 
 // 关键: suite→skill 是逆向边, 必须把 suite 放到技能**左边**, 箭头才始终向右
 assert.match(panel, /kind === 'suite'/, '应按节点类型修正套件层号')
@@ -167,5 +185,15 @@ assert.match(panel, /onlyRenderVisibleElements=\{visible\.nodes\.length > 200\}/
   '小图不应开启视口剔除 (会偶发裁掉全部边)')
 assert.match(panel, /const edgeTimer = window\.setTimeout\(\(\) => setRfEdges\(builtEdges\), 0\)/,
   '边应在节点提交后再设置')
+
+// ── 11. 线型冗余编码 (2026-11-28, scientific-visualization 审计结论) ──
+// palette_audit 实测: 蓝(#38bdf8) vs 紫(#c084fc) 灰度 ΔL* 仅 6.7, 去掉颜色分不出边类型.
+// 所以每种关系再加一种线型, 颜色不再是唯一线索 (WCAG: color cannot be the only cue).
+assert.match(panel, /const EDGE_DASH: Record<GEdge\['kind'\], string \| undefined>/, '应按边类型定义线型')
+assert.match(panel, /member: '6 4'/, '套件成员应为虚线')
+assert.match(panel, /origin: '2 4'/, '市场来源应为点线')
+assert.match(panel, /references: '8 3 2 3'/, '技能引用应为点划线')
+assert.match(panel, /strokeDasharray: isTree \? undefined : EDGE_DASH\[e\.kind\]/, '边应带上线型')
+assert.match(panel, /目录归属[\s\S]{0,600}套件成员[\s\S]{0,600}市场来源/, '图例应说明关系线型')
 
 console.log('skill-graph-panel-insights: ok')
