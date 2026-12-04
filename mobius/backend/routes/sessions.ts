@@ -557,10 +557,22 @@ router.patch('/:id/aimux-device', auth, (req: express.Request, res: express.Resp
   let updated: Record<string, unknown>;
   if (newAimuxId) {
     updated = { ...meta, aimux_id: newAimuxId, initial_aimux_id: initialAimuxId, add_remote_aimux_mcp: true };
+    // GUI 能力跟着设备走: 只有用 --enable-gui 连上来的客户端才会注册成 gui- 前缀.
+    // 换设备是绑定关系唯一的变化点, 所以授权标记必须在这里重算, 否则会话一旦
+    // 以"未授权"创建, 之后切到任何图形设备都拿不到 remote_gui_*.
+    // Capability follows the device: only a client connected with --enable-gui
+    // registers under the gui- prefix, and switching the device is the only
+    // point where the binding changes — recompute the flag here or a session
+    // created without it can never gain the remote_gui_* tools.
+    if (newAimuxId.startsWith('gui-')) updated.gui_authorized = true;
+    else delete updated.gui_authorized;
     // 网页端新建会话时显式选设备走的是双侧 (work_mode), 这里保持同一口径.
-    if (!updated.work_mode) updated.work_mode = 'dual';
+    if (updated.work_mode !== 'pc' && updated.work_mode !== 'dual') updated.work_mode = 'dual';
   } else {
     updated = { ...meta, aimux_id: '', initial_aimux_id: initialAimuxId, add_remote_aimux_mcp: false, work_mode: 'hub' };
+    // 回到中枢后没有远端图形界面可驱动.
+    // No remote desktop to drive once the session returns to the hub.
+    delete updated.gui_authorized;
   }
   Sessions.updatePcClientMetadata(id, updated);
   auditSessionAccess(user, 'switch_session_aimux_device', session);
@@ -1055,7 +1067,19 @@ router.get('/:id/groups', auth, (req: express.Request, res: express.Response) =>
       return;
     }
     res.set('ETag', etag);
-    res.json({ session_id: id, session_version, jsonl_path: primaryPath || null, groups, pending: getHistoryPendingOpeners(id) });
+    // 首轮被抽进系统提示词的上下文 (无则 null): 前端初始卡片借此补齐拆分前的内容,
+    // 搭 ① 协商的既有请求下发, 不另开接口。
+    // First-message context hoisted into the system prompt (null when none);
+    // rides the existing negotiation response so the initial card stays whole.
+    const appendPromptRow = Messages.findAppendSystemPrompt(id);
+    res.json({
+      session_id: id,
+      session_version,
+      jsonl_path: primaryPath || null,
+      groups,
+      pending: getHistoryPendingOpeners(id),
+      append_system_prompt: appendPromptRow ? appendPromptRow.content : null,
+    });
   } catch (e) {
     console.warn(`[sessions/groups] failed (${id}): ${(e as Error).message}`);
     res.status(500).json({ error: (e as Error).message || String(e) });
@@ -1512,6 +1536,23 @@ router.get('/:id/features/scheduled-tasks', auth, (req: express.Request, res: ex
     console.warn(`[sessions/features/scheduled-tasks] failed (${sessionId}): ${(e as Error).message}`);
     res.status(500).json({ error: (e as Error).message || String(e) });
   }
+});
+
+// 会话所属项目 — 轻量只读接口, 供会话内 CLI (add_project_memory) 定位"当前项目".
+// Permission follows the session read rule; no runtime probing, so it is cheap.
+router.get('/:id/project', auth, (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const session = findSessionReadable(String(req.params.id), user);
+  if (!session) { res.status(404).json({ error: '未找到' }); return; }
+  if (!session.project_id) { res.status(400).json({ error: '当前 Session 未关联项目' }); return; }
+  const project = Projects.findById(String(session.project_id)) as any;
+  if (!project) { res.status(404).json({ error: '项目未找到' }); return; }
+  res.json({
+    session_id: session.session_id,
+    project_id: project.id,
+    project_name: project.name,
+    bind_path: project.bind_path || '',
+  });
 });
 
 // 进程存活 + PID — 前端轮询此接口作为"是否执行中"的唯一真相源.

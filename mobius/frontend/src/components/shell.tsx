@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { closeMobileSheet } from '../services/mobile-sheet'
 import { lazyWithRetry } from '../services/handle-stale-chunk'
 import { warmCreateMenuListsOnIdle } from '../services/warm-create-lists'
+import { safeSetCacheItem } from '../services/storage-budget'
 import { useStore, api } from '../store'
 import { GlobalCreateMenu, type CreateKind } from './global-create'
 import { AimuxStatusBadge } from './aimux-status-badge'
@@ -476,11 +477,8 @@ function readRecentCache(userId?: string): { list: RecentSession[]; ts: number }
 function writeRecentCache(userId: string | undefined, list: RecentSession[]) {
   const key = recentSessionsCacheKey(userId)
   if (!key) return
-  try {
-    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), list }))
-  } catch {
-    /* 配额满或隐私模式: 忽略, 不影响主流程 */
-  }
+  // 配额满或隐私模式: 忽略, 不影响主流程 (safeSetCacheItem 内部会先清理可重建缓存).
+  safeSetCacheItem(key, JSON.stringify({ ts: Date.now(), list }))
 }
 
 // 项目筛选 chip 样式: 选中态用 accent-primary 高亮 (主题自适应), 未选态中性描边 + hover。
@@ -844,7 +842,7 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
   // 顶部「新建」下拉: 项目 / Issue / Research 三入口. Issue/Research 需在项目上下文内.
   const [showNewMenu, setShowNewMenu] = useState(false)
   const [createKind, setCreateKind] = useState<CreateKind | null>(null)
-  // 顶栏「搜索」弹窗: 跨项目/Issue/Research 搜索所有会话 JSONL 内容.
+  // 顶栏「搜索」弹窗: 使用历史数据库全文索引搜索会话内容.
   const [showSearch, setShowSearch] = useState(false)
 
   const refreshCustomThemes = () => {
@@ -1625,7 +1623,7 @@ const DesktopDownloadModal = lazyWithRetry(() => import('./modals').then(module 
 const MobileDownloadModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.MobileDownloadModal })))
 const TerminalInstallModal = lazyWithRetry(() => import('./modals').then(module => ({ default: module.TerminalInstallModal })))
 const GlobalCreateRoot = lazyWithRetry(() => import('./global-create').then(module => ({ default: module.GlobalCreateRoot })))
-const SearchModal = lazyWithRetry(() => import('./search-modal').then(module => ({ default: module.SearchModal })))
+const SearchModal = lazyWithRetry(() => import('./search/search-modal').then(module => ({ default: module.SearchModal })))
 const CustomThemePalette = lazyWithRetry(() => import('./custom-theme-palette').then(module => ({ default: module.CustomThemePalette })))
 // 字体设置弹窗 (外观菜单入口) — 同样懒加载, 打开时才下载
 const FontSettingsModal = lazyWithRetry(() => import('./font-settings-modal').then(module => ({ default: module.FontSettingsModal })))

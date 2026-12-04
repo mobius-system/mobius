@@ -161,7 +161,7 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 }
 
 /** ① GET groups. 304 → notModified (缓存全可信). */
-async function fetchGroups(sid: string, etag: string | null, withEssential = false): Promise<{ notModified?: boolean; session_version?: number; jsonl_path?: string | null; groups?: HistoryGroupMeta[]; pending?: PendingOpenerMeta[] }> {
+async function fetchGroups(sid: string, etag: string | null, withEssential = false): Promise<{ notModified?: boolean; session_version?: number; jsonl_path?: string | null; groups?: HistoryGroupMeta[]; pending?: PendingOpenerMeta[]; append_system_prompt?: string | null }> {
   const query = withEssential ? '?with_essential=1' : ''
   const res = await fetch(`${API}/api/sessions/${encodeURIComponent(sid)}/groups${query}`, {
     // Essential data is an optional projection; never let a prior ETag hide it with 304.
@@ -181,6 +181,44 @@ async function fetchGroupEntries(sid: string, gid: string): Promise<{ version: n
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
   return { version: Number(data?.version) || 0, entries: Array.isArray(data?.entries) ? data.entries : [] }
+}
+
+// ── 初始卡片补显: 首轮被抽进系统提示词的上下文 ────────────────────────────
+// 驱动层把 <mobius_system_prompt> 块抽走注入 claude 系统提示词后, 转录首条用户消息只剩
+// 问题本体; 初始卡片因此取不到上下文。这里从 /append-system-prompt 取回被抽走的文本,
+// 前插回首条用户条目, 让卡片内容与拆分前一致。旧会话/codex 转录本身带上下文 → 不补。
+// Re-attach the context lifted into the system prompt so the initial card
+// keeps its pre-split content; transcripts that still carry the context
+// (old sessions / codex) are left untouched.
+
+const APPEND_PROMPT_HEADER_ZH = '以下信息描述了你正在协助的用户'
+const APPEND_PROMPT_HEADER_EN = 'The following describes the user you are assisting'
+
+// 条目"用户文本"读取 (claude type:'user' 与 codex response_item 两种形态) 与克隆式前插。
+// 前插必须返回**新条目对象**: EntryCard 的 useMemo 以 entry 引用为依赖, 原地改字符串
+// 不会触发初始模式重算 (曾致前插文本可见但卡片仍是普通 markdown)。
+// Read a user entry's text and build a CLONED entry with the text prepended —
+// a fresh object reference is what makes EntryCard's useMemo reclassify it.
+function userEntryText(entry: any): string | null {
+  const holder = entry?.type === 'response_item' ? entry.payload : entry?.type === 'user' ? entry.message : null
+  const content = holder?.content
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.map((b: any) => (typeof b === 'string' ? b : (b?.text ?? b?.input_text ?? ''))).filter(Boolean).join('\n')
+  return null
+}
+
+function prependUserEntry(entry: any, prepend: string): any | null {
+  const isCodex = entry?.type === 'response_item'
+  if (!isCodex && entry?.type !== 'user') return null
+  const holder = isCodex ? entry.payload : entry.message
+  const content = holder?.content
+  let next: any = null
+  if (typeof content === 'string') next = `${prepend}\n\n${content}`
+  else if (Array.isArray(content)) next = [{ type: 'text', text: `${prepend}\n` }, ...content]
+  else return null
+  return isCodex
+    ? { ...entry, payload: { ...entry.payload, content: next } }
+    : { ...entry, message: { ...entry.message, content: next } }
 }
 
 // ── Store ────────────────────────────────────────────────────────────────
@@ -230,6 +268,9 @@ export class SessionHistoryStore {
   // ① 完成前到达的 SSE 事件缓冲 (订阅先于协商的生命周期).
   private pendingEvents: Array<() => void> = []
   private essentialsLoading = false
+  // 初始卡片补显状态: 被抽走的上下文文本 + 是否已前插过.
+  private appendSystemPromptText: string | null = null
+  private appendPromptApplied = false
 
   constructor(sid: string) {
     this.sid = sid
@@ -426,6 +467,9 @@ export class SessionHistoryStore {
           return carried ? { ...g, essential_dict: carried } : g
         })
         this.pending = Array.isArray(data.pending) ? data.pending : []
+        // 初始卡片补显: 首轮被抽进系统提示词的上下文随协商响应下发, 前插回首条用户条目
+        // Initial-card re-attach: the hoisted context rides the negotiation
+        this.setAppendSystemPromptText(data.append_system_prompt)
         this.sessionVersion = Number(data.session_version) || 0
         if (typeof data.jsonl_path === 'string') this.jsonlPath = data.jsonl_path
         this.error = null
@@ -482,6 +526,59 @@ export class SessionHistoryStore {
   // ── ② 按需整组加载 ────────────────────────────────────────────────────
 
   /**
+   * Receive the first-message context the driver lifted into the claude
+   * system prompt (messages_v2 turn_summary='append_system_prompt'), pushed
+   * from the messages fetch chat.tsx already performs — no extra request.
+   * Re-attaches it to the first user entry so the initial card keeps its
+   * pre-split content. No text (old sessions, codex, undispatched) is a no-op.
+   */
+  setAppendSystemPromptText(text: string | null | undefined): void {
+    const value = typeof text === 'string' && text.trim() ? text : null
+    if (!value || this.appendSystemPromptText === value) return
+    this.appendSystemPromptText = value
+    if (this.applyAppendSystemPrompt()) this.emit()
+  }
+
+  /**
+   * Prepend the stored text to the first user entry across groups (in group
+   * order). Entries that already carry the context header (pre-split claude
+   * sessions, codex transcripts) mark the work done without doubling it.
+   * Returns true when an entry was mutated.
+   */
+  private applyAppendSystemPrompt(): boolean {
+    const text = this.appendSystemPromptText
+    if (!text || this.appendPromptApplied) return false
+    for (const group of this.groups) {
+      const gid = String(group.id)
+      const entries = this.entriesByGroup.get(gid)
+      if (!entries) continue
+      for (let i = 0; i < entries.length; i++) {
+        // mobius 输入卡 (entrypoint=mobius) 排在纯 jsonl 用户条目之前, 但它被
+        // extractInitialContext 的 mobius 豁免规则跳过 — 前插必须命中后面那张纯条目,
+        // 卡片才会点亮初始模式 (初始卡出现后, mobius 卡由"初始卡之前一律隐藏"规则收走).
+        // The mobius input card precedes the plain jsonl user entry but is exempt
+        // from initial detection; prepend to the plain entry so the card lights up.
+        if (entries[i]?.entrypoint === 'mobius' || entries[i]?.mobius) continue
+        const current = userEntryText(entries[i])
+        if (current === null) continue
+        // 已带引导语 = 转录本身含上下文 (旧数据/未拆分), 什么都不做
+        if (current.includes(APPEND_PROMPT_HEADER_ZH) || current.includes(APPEND_PROMPT_HEADER_EN)) {
+          this.appendPromptApplied = true
+          return false
+        }
+        const next = prependUserEntry(entries[i], text)
+        if (!next) continue
+        // 换新对象替换, 让下游 useMemo 依赖引用变化重新分类
+        // Swap in a fresh object so downstream memos reclassify the entry
+        entries[i] = next
+        this.appendPromptApplied = true
+        return true
+      }
+    }
+    return false
+  }
+
+  /**
    * 背景整组加载 (negotiate 预热 / 搜索定位 / openGroup 的自动加载共用).
    * 只负责数据驻留, 不改开合状态; open-loading 的组成功后升为 open-loaded,
    * 失败退回 open-unloaded (never-tried 与 failed 由 lastError 区分).
@@ -496,6 +593,8 @@ export class SessionHistoryStore {
       const data = await fetchGroupEntries(this.sid, key)
       const merged = this.mergeEntries(key, data.entries)
       this.entriesByGroup.set(key, merged)
+      // 首组条目后到时补一次前插 (negotiate 时首组可能还没驻留).
+      this.applyAppendSystemPrompt()
       this.groupVersions.set(key, Math.max(this.groupVersions.get(key) || 0, data.version || merged.length))
       const rt = this.runtimeOf(key)
       if (rt.state === 'open-loading') rt.state = 'open-loaded'

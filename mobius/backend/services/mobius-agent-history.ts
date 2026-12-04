@@ -30,6 +30,7 @@ import {
 import { DB_PATH } from '../config';
 import { MOBIUS_KIND, kindOpensRound } from './mobius-kinds';
 import { historyEntryImageAt, projectHistoryEntryImages } from './history-image-payload';
+import { initializeSearchIndex } from './search/index';
 // [legacy-migration] 懒迁移叶子模块 (冻结 .mobius.jsonl → 本库).
 // 全部会话迁移完成后: 删除该文件 + 本文件里 grep [legacy-migration] 的调用点.
 import { loadLegacyBackfill, type LegacyBackfill } from './mobius-agent-history-legacy';
@@ -78,6 +79,17 @@ function openStore(): Database.Database {
   fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
   _db = new Database(STORE_PATH);
   _db.pragma('journal_mode = WAL');
+  // 多 worker 共用一个库: 写事务必须 BEGIN IMMEDIATE (见本文件所有 tx.immediate()).
+  // busy_timeout 只对"取写锁"生效; 若事务先读后写, SQLite 会立刻抛 SQLITE_BUSY_SNAPSHOT,
+  // 繁忙时用户消息卡写不进库, 对话菜单就少一条提问.
+  // Workers share one store: write transactions must BEGIN IMMEDIATE (all tx.immediate()
+  // below). busy_timeout only covers lock acquisition; a deferred read-then-write raises
+  // SQLITE_BUSY_SNAPSHOT at once, which silently dropped user message cards when busy.
+  // 默认 3000ms; 后台索引进程可设 MOBIUS_AGENT_HISTORY_BUSY_TIMEOUT=0, 争锁立即让位给聊天保存.
+  // 3000ms by default; a background indexer may set the env var to 0 so it yields the lock
+  // immediately instead of making the chat path wait.
+  const busyTimeoutMs = Number(process.env.MOBIUS_AGENT_HISTORY_BUSY_TIMEOUT);
+  _db.pragma(`busy_timeout = ${Number.isFinite(busyTimeoutMs) && busyTimeoutMs >= 0 ? busyTimeoutMs : 3000}`);
   _db.exec(`
     CREATE TABLE IF NOT EXISTS ingest_state (
       session_id            TEXT PRIMARY KEY,
@@ -116,7 +128,13 @@ function openStore(): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_entries_group ON entries (session_id, group_seq, seq_in_group);
   `);
   _stmts = buildStatements(_db);
+  initializeSearchIndex(_db);
   return _db;
+}
+
+export function historyStorePath(): string {
+  openStore();
+  return STORE_PATH;
 }
 
 function S() {
@@ -231,10 +249,10 @@ export function buildMobiusPromptRecord(input: MobiusPromptInput): MobiusPromptR
 
 function buildMobiusUserEntry({
   sessionId, agentSessionId, cwd, backendName, content, inputText, finalPrompt,
-  requestId, turnNumber, source, userId, kind, timestamp, attachments, mentions,
+  requestId, turnNumber, source, userId, kind, timestamp, attachments, mentions, entryUuid,
 }: Partial<MobiusPromptRecord> & {
   sessionId?: any; agentSessionId?: any; cwd?: any; backendName?: any;
-}): any {
+} & CoreEntryRetryFields): any {
   const ts = timestamp || nowIso();
   const body = String(content || '');
   const typed = inputText == null ? null : String(inputText);
@@ -247,7 +265,7 @@ function buildMobiusUserEntry({
     promptId: crypto.randomUUID(),
     type: 'user',
     message: { role: 'user', content: body },
-    uuid: crypto.randomUUID(),
+    uuid: entryUuid || crypto.randomUUID(),
     timestamp: ts,
     permissionMode: 'bypassPermissions',
     userType: 'external',
@@ -502,7 +520,9 @@ function commitBatch(sessionId: string, rows: PendingRow[], newBookmark: number,
     db.prepare('UPDATE ingest_state SET primary_read_bytes = ?, session_version = ?, last_group_seq = ?, next_seq = ?, last_synced_at = ? WHERE session_id = ?')
       .run(newBookmark, version, gseq, nextSeq, nowIso(), sessionId);
   });
-  tx();
+  // 先读后写, 必须 IMMEDIATE 先拿写锁, 否则并发写会抛 SQLITE_BUSY_SNAPSHOT
+  // Read-then-write: take the write lock up front or a concurrent writer trips SQLITE_BUSY_SNAPSHOT
+  tx.immediate();
 }
 
 function pushSinkRow(sink: CommitSink, gseq: number, entry: any, entryUuid?: string): void {
@@ -629,7 +649,7 @@ function flushPendingOpenersToSink(sessionId: string, sink: CommitSink): number 
       .run(gseq, '[]', (cur.session_version || 0) + 1, sessionId);
     return gseq;
   });
-  const gseq = tx() as number;
+  const gseq = tx.immediate() as number;
 
   sink.newRounds.push({
     id: String(gseq), seq: gseq,
@@ -682,7 +702,57 @@ function writeMobiusCoreEntry(args: {
   primaryPath?: string | null;
   containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean;
   pendingInputs?: string[];
-} & MobiusPromptRecord): boolean {
+} & MobiusPromptRecord & CoreEntryRetryFields): boolean {
+  // 固定 uuid: 重试时靠 INSERT OR IGNORE 幂等, 不会写出重复提问卡
+  // Stable uuid makes retries idempotent (INSERT OR IGNORE never duplicates a card)
+  const entryUuid = args.entryUuid || crypto.randomUUID();
+  try {
+    return writeMobiusCoreEntryOnce({ ...args, entryUuid });
+  } catch (e) {
+    const attempt = args.retryAttempt || 0;
+    // 只对锁竞争重试: 其它错误 (字段/文件) 重试也不会好
+    // Retry lock contention only; other failures would just repeat
+    if (!isRetryableDbBusy(e) || attempt >= CORE_ENTRY_RETRY_DELAYS.length) throw e;
+    const delay = CORE_ENTRY_RETRY_DELAYS[attempt];
+    console.warn(`[agent-history] core entry busy (${args.sessionId}): [${(e as any)?.code}] retry ${attempt + 1}/${CORE_ENTRY_RETRY_DELAYS.length} in ${delay}ms`);
+    setTimeout(() => {
+      try {
+        writeMobiusCoreEntry({ ...args, entryUuid, retryAttempt: attempt + 1 });
+      } catch (err) {
+        console.warn(`[agent-history] core entry retry failed (${args.sessionId}): [${(err as any)?.code || 'unknown'}] ${(err as Error)?.message || err}`);
+      }
+    }, delay).unref?.();
+    // 首次失败照常抛给调用方 (适配器告警并返回 false), 重试在后台补写
+    // Rethrow so the adapter still warns; the background retry does the repair
+    throw e;
+  }
+}
+
+// 锁竞争重试退避 (ms): 三次足够覆盖十几秒的极端持锁, 再多会长期占着定时器
+// Backoff for lock contention: three tries cover even a very long hold
+const CORE_ENTRY_RETRY_DELAYS = [200, 800, 2000];
+
+// 重试内部字段: uuid 跨重试不变 (幂等), retryAttempt 数已重试次数
+// Retry bookkeeping: a stable uuid across attempts, plus how many tries already happened
+interface CoreEntryRetryFields {
+  entryUuid?: string;
+  retryAttempt?: number;
+}
+
+function isRetryableDbBusy(e: any): boolean {
+  const code = String(e?.code || '');
+  return code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT' || code === 'SQLITE_LOCKED';
+}
+
+function writeMobiusCoreEntryOnce(args: {
+  sessionId: string;
+  agentSessionId?: any;
+  cwd?: any;
+  backendName?: any;
+  primaryPath?: string | null;
+  containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean;
+  pendingInputs?: string[];
+} & MobiusPromptRecord & CoreEntryRetryFields): boolean {
   const sessionId = args.sessionId;
   if (!sessionId) return false;
   const entry = buildMobiusUserEntry(args);
@@ -723,7 +793,7 @@ function writeMobiusCoreEntry(args: {
         pushSinkRow(sink, gseq, entry);
       }
     });
-    tx();
+    tx.immediate();
     flushSink(sessionId, sink);
     return true;
   }
@@ -733,11 +803,13 @@ function writeMobiusCoreEntry(args: {
     const state = st.getState.get(sessionId) as any;
     st.insertEntry.run(sessionId, entry.uuid, state.next_seq || 1, null, null, 1, 'direct', ts, json);
     const pending: string[] = JSON.parse(state.pending_round_openers || '[]');
-    pending.push(entry.uuid);
+    // 重试可能重复入队同一个 uuid: 去重, 否则出队时条数/组元数据会算错
+    // A retry may enqueue the same uuid twice; dedupe or the flush miscounts the group
+    if (!pending.includes(entry.uuid)) pending.push(entry.uuid);
     db.prepare('UPDATE ingest_state SET next_seq = ?, pending_round_openers = ?, session_version = ?, last_synced_at = ? WHERE session_id = ?')
       .run((state.next_seq || 1) + 1, JSON.stringify(pending), (state.session_version || 0) + 1, nowIso(), sessionId);
   });
-  txA();
+  txA.immediate();
 
   // 出队决策: group 0 特殊 (新会话还没开过轮) → 立即出队 (等价旧 opener 提前);
   // 已开过轮 → 挂起等 scanPrimary 扫到 dequeue 事件再出队, 前端先收到 pending_opener.
@@ -815,7 +887,7 @@ function writeMobiusErrorEntry(args: {
       pushSinkRow(sink, gseq, entry);
     }
   });
-  tx();
+  tx.immediate();
   flushSink(sessionId, sink);
   return true;
 }
@@ -835,7 +907,10 @@ function markError(sessionId: string, message: string): SyncResult {
 
 // [legacy-migration] 第四个参数: 迁移源 (无则纯原生轨扫描); 第五个: 本次调用是否结算迁移标记.
 // 第六个: 出队事件检测 (缺省恒 true = 立即出队). 删除迁移时一并删掉 legacy 相关参数.
-function scanPrimary(sessionId: string, filePath: string, mode: 'initial' | 'members', legacy: LegacyBackfill | null, markLegacyDone: boolean, containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean, pendingInputs: string[] = []): SyncResult {
+// 第七个: 每批落库条数, 缺省 5000. 后台索引可传小值, 让写事务更短 (前台默认不变).
+// Seventh: rows per commit batch, 5000 by default; a background indexer may pass a small
+// value to keep write transactions short without slowing the foreground path.
+function scanPrimary(sessionId: string, filePath: string, mode: 'initial' | 'members', legacy: LegacyBackfill | null, markLegacyDone: boolean, containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean, pendingInputs: string[] = [], chunkEntries: number = SCAN_CHUNK_ENTRIES): SyncResult {
   const db = openStore();
   const st = S();
   const state = st.getState.get(sessionId) as any;
@@ -847,7 +922,7 @@ function scanPrimary(sessionId: string, filePath: string, mode: 'initial' | 'mem
   if (size < bookmark) {
     // 重置书签: 让本次从 0 开始, 同时把持久化书签也清零, 避免下次再撞到同样的不变量.
     openStore().prepare('UPDATE ingest_state SET primary_read_bytes = 0, error = NULL WHERE session_id = ?').run(sessionId);
-    return scanPrimary(sessionId, filePath, mode, legacy, markLegacyDone, containDequeueEvent, pendingInputs);
+    return scanPrimary(sessionId, filePath, mode, legacy, markLegacyDone, containDequeueEvent, pendingInputs, chunkEntries);
   }
 
   const sink: CommitSink = { newRounds: [], rowsByGroup: new Map() };
@@ -896,7 +971,7 @@ function scanPrimary(sessionId: string, filePath: string, mode: 'initial' | 'mem
       }
     }
     batchEnd = line.endByte;
-    if (pendingRows.length >= SCAN_CHUNK_ENTRIES) commit();
+    if (pendingRows.length >= Math.max(1, chunkEntries)) commit();
   }
   // [legacy-migration] 扫描结束: 取出剩余迁移条目.
   if (legacy) pendingRows.push(...legacy.takeAll());
@@ -918,7 +993,7 @@ function scanPrimary(sessionId: string, filePath: string, mode: 'initial' | 'mem
  * 首次 (无状态行) = backfill: 冻结的旧 .mobius.jsonl 与原生轨按时间戳归并,
  * 见开轮卡切组 (origin='legacy'). 之后旧文件永不再读.
  */
-function syncSession(sessionId: string, primaryPath: string | null | undefined, containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean, pendingInputs: string[] = []): SyncResult {
+function syncSession(sessionId: string, primaryPath: string | null | undefined, containDequeueEvent?: (entry: any, pendingInputs?: string[]) => boolean, pendingInputs: string[] = [], chunkEntries?: number): SyncResult {
   const st = S();
   let state = st.getState.get(sessionId) as any;
   let created = false;
@@ -935,7 +1010,7 @@ function syncSession(sessionId: string, primaryPath: string | null | undefined, 
   if (state.primary_path && state.primary_path !== primaryPath) {
     const oldPath = state.primary_path;
     if (fs.existsSync(oldPath)) {
-      const r = scanPrimary(sessionId, oldPath, 'members', null, false, containDequeueEvent, pendingInputs);
+      const r = scanPrimary(sessionId, oldPath, 'members', null, false, containDequeueEvent, pendingInputs, chunkEntries);
       if (!r.ok) return r;
       openStore().prepare('UPDATE ingest_state SET primary_path = ?, primary_read_bytes = 0 WHERE session_id = ?')
         .run(primaryPath, sessionId);
@@ -951,7 +1026,7 @@ function syncSession(sessionId: string, primaryPath: string | null | undefined, 
   // opener 提前写入也会建状态行, 若按 created 判定, 这些会话的旧文件会被永久跳过.
   const needLegacy = Number(state.legacy_read_bytes) === 0;
   const legacy = needLegacy ? loadLegacyBackfill(primaryPath) : null;
-  return scanPrimary(sessionId, primaryPath, created ? 'initial' : 'members', legacy, needLegacy, containDequeueEvent, pendingInputs);
+  return scanPrimary(sessionId, primaryPath, created ? 'initial' : 'members', legacy, needLegacy, containDequeueEvent, pendingInputs, chunkEntries);
 }
 
 // ── 对外: 查询 (① ② + 旧 getHistory 兼容) ───────────────────────────────
@@ -1105,7 +1180,7 @@ function deleteSessionData(sessionId: string): void {
     st.deleteRounds.run(sessionId);
     st.deleteState.run(sessionId);
   });
-  try { tx(); } catch {}
+  try { tx.immediate(); } catch {}
   subscribers.delete(sessionId);
 }
 

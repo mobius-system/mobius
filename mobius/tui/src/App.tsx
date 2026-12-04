@@ -12,7 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Box, Text } from 'ink'
 import { MobiusClient, getMe, login, ApiError } from './api.js'
-import { clearLogin, loadLogin, saveLogin, type LoginRecord } from './config.js'
+import { clearLogin, loadLogin, loginFromEnv, saveLogin, type LoginRecord } from './config.js'
 import { LoginScreen } from './components/Login.js'
 import { PrepScreen, type ReadyState } from './components/PrepScreen.js'
 import { ChatScreen } from './components/Chat.js'
@@ -23,6 +23,8 @@ import { startAimuxConnection, stopAimuxConnection, upgradeAimuxRuntime, type Ai
 import { AimuxStatusLine } from './components/AimuxStatus.js'
 import { bufferUnclaimedInput, useStableInput } from './components/primitives.js'
 
+import { upgradeTui, type TuiUpgradeStatus } from './upgrade-tui.js'
+
 type Route = 'boot' | 'login' | 'prep' | 'chat' | 'resume'
 
 export function App() {
@@ -31,6 +33,7 @@ export function App() {
   // the next Chat/Select mount, making the first arrows or typed characters
   // appear ignored until a later key causes another render.
   useStableInput(bufferUnclaimedInput, { interactive: false })
+  const [tuiUpgradeStatus, setTuiUpgradeStatus] = useState<TuiUpgradeStatus | undefined>()
   const [route, setRoute] = useState<Route>('boot')
   const [bootMsg, setBootMsg] = useState('初始化…')
   const [client, setClient] = useState<MobiusClient | null>(null)
@@ -77,6 +80,34 @@ export function App() {
 
   // ── bootstrap ──────────────────────────────────────────────────────────────
   useEffect(() => { (async () => {
+    // Environment credentials win over the stored login: an unattended start
+    // (container entrypoint, CI, a launcher that already knows the account)
+    // must not be silently beaten by a stale login.json.
+    const envLogin = loginFromEnv()
+    if (envLogin) {
+      setBootMsg('使用环境变量登录…')
+      try {
+        const r = await login(envLogin.server, envLogin.username, envLogin.password)
+        const rec: LoginRecord = {
+          server: envLogin.server,
+          username: envLogin.username,
+          password: envLogin.password,
+          token: r.token,
+          user: r.user,
+        }
+        await saveLogin(rec)
+        const envClient = new MobiusClient(rec.server, rec.token)
+        setUserId(r.user.id)
+        setClient(envClient)
+        setRoute('prep')
+        bootAimux(rec, envClient)
+        return
+      } catch (e: any) {
+        // Fall back to the stored login or the form; the user still gets to
+        // see why the environment credentials did not work.
+        setBootMsg(`环境变量登录失败: ${e?.message ?? String(e)}`)
+      }
+    }
     const rec = await loadLogin()
     if (!rec) { setRoute('login'); return }
     setPrefill({ server: rec.server, username: rec.username })
@@ -201,6 +232,8 @@ export function App() {
         onQuit={onQuit}
         onLogout={() => { void onLogout() }}
         onUpgradeAimux={() => { void upgradeAimuxRuntime() }}
+        onUpgradeTui={() => { void upgradeTui(setTuiUpgradeStatus) }}
+        tuiUpgradeStatus={tuiUpgradeStatus}
         onReconfigure={onReconfigure}
         onConfigCancel={onConfigCancel}
         aimuxStatus={aimuxStatus}

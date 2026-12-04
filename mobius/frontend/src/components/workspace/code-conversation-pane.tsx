@@ -1,13 +1,13 @@
 // Mobius文件浏览器
 
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { FileCode2, Loader2, AlertTriangle, ExternalLink, Save, Search, X, Sun, Moon, FolderOpen, Download, Copy, ClipboardPaste, Pencil, FolderTree, FilePlus2, FolderPlus, RefreshCw, Eye, EyeOff, WrapText, Plus, Check, DraftingCompass, ChevronLeft } from 'lucide-react'
+import { FileCode2, Loader2, AlertTriangle, ExternalLink, Save, Search, X, Sun, Moon, FolderOpen, Download, Copy, ClipboardPaste, Pencil, FolderTree, FilePlus2, FolderPlus, RefreshCw, Eye, EyeOff, WrapText, Plus, Check, DraftingCompass, ChevronLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import { api, HIDDEN_FOLDER_NAME } from '../../store'
 import { useRemoteDeviceNames } from '../../services/remote-device-names'
 import { ResizablePanel, useIsMobile } from '../resizable-panel'
 import { RemoteComputeMemoryModal } from '../memories'
-import { FileTreeLevel, fileIcon, formatSize, buildVscodeUrl, type Entry, type DirState } from '../project-files'
+import { FileTreeLevel, FileTypeIcon, formatSize, buildVscodeUrl, type Entry, type DirState } from '../project-files'
 import { FileTreeContextMenu, type ContextMenuItem } from './file-tree-context-menu'
 import { InlineRenameInput } from './inline-rename-input'
 import { HubProjectFileSource, LocalProjectFileSource, RemoteProjectFileSource, type ProjectFileSource, type DesktopFileBridge, type FileCreateKind } from './project-file-source'
@@ -27,6 +27,7 @@ import { copyTextToClipboard } from '../../utils/clipboard'
 import type { CodeSkinKey } from './code-mirror-editor'
 import { MarkdownWysiwygEditor } from './markdown-wysiwyg-editor'
 import { inlinePreviewAssets, projectFileDataUrl } from './preview-assets'
+import { blueprintRelativePath, blueprintStorageKey } from '../project-page/blueprint-navigation'
 
 const LazyCodeMirrorEditor = lazy(() => import('./code-mirror-editor').then(module => ({ default: module.CodeMirrorEditor })))
 
@@ -139,6 +140,24 @@ function loadRemoteRoot(projectId: string, remoteName: string): string {
   catch { return '' }
 }
 
+function isAbsoluteRemotePath(value: string): boolean {
+  return value.startsWith('/') || value.startsWith('\\\\') || /^[A-Za-z]:[\\/]/.test(value)
+}
+
+// Responsive middle truncation: the leading span shrinks while the identifying
+// leaf suffix stays visible. The title on the parent still exposes the full path.
+function MiddleEllipsisPath({ value }: { value: string }) {
+  const text = String(value || '')
+  if (text.length <= 32) return <>{text}</>
+  const tailLength = 14
+  return (
+    <span className="flex min-w-0 items-center">
+      <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{text.slice(0, -tailLength)}</span>
+      <span className="flex-shrink-0 whitespace-nowrap">…{text.slice(-tailLength)}</span>
+    </span>
+  )
+}
+
 // 远程文件源 API 统一附加 ?session= (或 &session=), 让后端把当前会话绑定的
 // aimux bridge 设备解析成合法远程文件源 (元素1 → 元素2 自动挂载)。
 function sessionQuery(sessionId?: string): string {
@@ -203,6 +222,9 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   // 而不是桌面端并排的 190px 树 + 窄编辑器. 打开文件时切到编辑器, 点「返回」回到文件树.
   const mobileListMode = isMobile && compact
   const [mobileShowTree, setMobileShowTree] = useState(true)
+  const [fileTreeHidden, setFileTreeHidden] = useState(false)
+  // 保留文件树挂载及栏宽；手机仍使用原有的列表 / 编辑器切换。
+  const hideFileTree = fileTreeHidden && !isMobile
   // 蓝图变体的树根: <HIDDEN_FOLDER_NAME>/blueprints (相对 bind_path); 工作区模式仍为项目根.
   const treeRoot = blueprint ? `/${HIDDEN_FOLDER_NAME}/blueprints` : '/'
   const desktop = getDesktopBridge()
@@ -223,6 +245,9 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   const [remoteName, setRemoteName] = useState(() => loadRemoteMachine(projectId))
   // 远程根目录: 用户改过的覆盖值 (空 = 用项目注册的 remote_path) 与内联编辑态。
   const [remoteRoot, setRemoteRoot] = useState(() => loadRemoteRoot(projectId, loadRemoteMachine(projectId)))
+  // Backend-resolved absolute root. Bridge metadata may only contain ".", while
+  // file.list resolves it against the reverse client's cwd.
+  const [resolvedRemoteRoot, setResolvedRemoteRoot] = useState('')
   const [remoteRootEditing, setRemoteRootEditing] = useState(false)
   const [remoteRootDraft, setRemoteRootDraft] = useState('')
   const [remoteRootError, setRemoteRootError] = useState('')
@@ -254,6 +279,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   const treeLoadKeyRef = useRef('')
   // 蓝图变体: 初始加载只自动打开第一张蓝图一次 (树重建/目录初始化后复位).
   const blueprintAutoOpenedRef = useRef(false)
+  const restoringBlueprintRef = useRef('')
   const [filter, setFilter] = useState('')
   const [showFileFilter, setShowFileFilter] = useState(false)
 
@@ -387,13 +413,15 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   // Switching remote machines swaps in that machine's remembered root and leaves edit mode
   useEffect(() => {
     setRemoteRoot(remoteName ? loadRemoteRoot(projectId, remoteName) : '')
+    setResolvedRemoteRoot('')
     setRemoteRootEditing(false)
     setRemoteRootError('')
   }, [projectId, remoteName])
 
   // 远端接口统一带上用户覆盖的根目录 (空则不传, 后端回落项目注册的 remote_path)。
   // Every remote API call carries the overridden root; when empty the backend falls back to remote_path
-  const remoteRootParam = remoteRoot ? `&root=${encodeURIComponent(remoteRoot)}` : ''
+  const effectiveRemoteRoot = resolvedRemoteRoot || remoteRoot
+  const remoteRootParam = effectiveRemoteRoot ? `&root=${encodeURIComponent(effectiveRemoteRoot)}` : ''
 
   // 提交用户输入的远程目录: 留空 = 恢复默认 (项目注册的 remote_path)。
   // Commit the typed remote dir; an empty value restores the project's registered remote_path
@@ -408,6 +436,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
     // Changing the dir rebuilds the tree and closes all tabs, so confirm unsaved edits first
     if (anyDirty && !window.confirm(`有 ${tabs.filter(t => t.dirty).length} 个文件存在未保存的修改，更改远程目录将丢弃。确定更改？`)) return
     setRemoteRoot(next)
+    setResolvedRemoteRoot('')
     try {
       if (next) localStorage.setItem(remoteRootStorageKey(projectId, remoteName), next)
       else if (remoteName) localStorage.removeItem(remoteRootStorageKey(projectId, remoteName))
@@ -436,6 +465,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
           setWritable(!!data?.bind_path)
           if (!data?.bind_path) setRootError('未绑定本地工作路径')
         } else if (source === 'remote') {
+          setResolvedRemoteRoot(typeof data?.absolute_root_path === 'string' ? data.absolute_root_path : '')
           // 远程文件正文可通过 aimux 保存；树级复制/移动/重命名暂不开放。
           setWritable(false)
           if (!remoteName) setRootError('当前项目未注册远程算力')
@@ -612,18 +642,35 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       if (source === 'local' && !data?.ok) throw new Error(data?.error || '读取本地文件失败')
       // Tab 可能已在读取期间被关闭: patchTab 对不存在的 key 是 no-op
       patchTab(key, { loading: false, fileData: data as FileContent, doc: (data as FileContent).content || '' })
+      if (restoringBlueprintRef.current === key) restoringBlueprintRef.current = ''
     } catch (e: any) {
+      if (blueprint && restoringBlueprintRef.current === key) {
+        restoringBlueprintRef.current = ''
+        blueprintAutoOpenedRef.current = false
+        try { localStorage.removeItem(blueprintStorageKey(projectId)) } catch {}
+        setTabs(previous => previous.filter(tab => tab.key !== key))
+        setActiveKey(previous => previous === key ? '' : previous)
+        return
+      }
       patchTab(key, { loading: false, error: e?.message || '读取文件失败' })
     } finally {
       openingRef.current.delete(key)
     }
-  }, [desktop, projectId, bindPath, localBindPath, remoteName, remoteRootParam, source, sessionId, patchTab, mobileListMode])
+  }, [desktop, projectId, bindPath, localBindPath, remoteName, remoteRootParam, source, sessionId, patchTab, mobileListMode, blueprint])
 
   // 蓝图变体: 仅初始加载时自动打开第一张蓝图 (根下直连 .html 优先, 否则第一个 module 的首张),
   // 打开即有内容, 消除右侧大片空白; 用户手动关掉全部 Tab 后不再强开.
   // Blueprint variant: open the first blueprint once on initial load so the reader never lands on a blank pane
   useEffect(() => {
-    if (!blueprint || blueprintAutoOpenedRef.current || tabsRef.current.length > 0) return
+    if (!blueprint || !rootLoaded || openFileRequest || openRequest || blueprintAutoOpenedRef.current || tabsRef.current.length > 0) return
+    let rememberedPath: string | null = null
+    try { rememberedPath = blueprintRelativePath(localStorage.getItem(blueprintStorageKey(projectId)) || '', bindPath, HIDDEN_FOLDER_NAME) } catch {}
+    if (rememberedPath) {
+      blueprintAutoOpenedRef.current = true
+      restoringBlueprintRef.current = `${bindPath.replace(/\/$/, '')}/${rememberedPath}`
+      setOpenRequest({ projectId, path: rememberedPath })
+      return
+    }
     const rootEntries = dirs[treeRoot]?.entries
     if (!rootEntries) return
     const isHtml = (e: Entry | undefined | null): e is Entry => !!e && e.type === 'file' && /\.html?$/i.test(e.name)
@@ -631,9 +678,20 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
     const target = rootEntries.find(isHtml)
       || children.map(p => (dirs[p]?.entries || []).find(isHtml)).find(Boolean)
     if (target) { blueprintAutoOpenedRef.current = true; void onSelectFile(target) }
-  }, [blueprint, treeRoot, dirs, onSelectFile])
+  }, [blueprint, rootLoaded, openFileRequest, openRequest, projectId, bindPath, treeRoot, dirs, onSelectFile])
 
   useEffect(() => {
+    if (!blueprint) return
+    const tab = tabs.find(candidate => candidate.key === activeKey)
+    if (!tab || tab.loading || tab.error) return
+    const path = blueprintRelativePath(tab.entry.abs_path, bindPath, HIDDEN_FOLDER_NAME)
+    if (path) {
+      try { localStorage.setItem(blueprintStorageKey(projectId), path) } catch {}
+    }
+  }, [blueprint, projectId, bindPath, tabs, activeKey])
+
+  useEffect(() => {
+    if (blueprint) return
     const onOpen = (event: Event) => {
       const request = (event as CustomEvent<OpenFileRequest>).detail
       if (!request || request.projectId !== projectId || (request.sessionId && request.sessionId !== sessionId)) return
@@ -641,7 +699,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
     }
     window.addEventListener('mobius:open-file-in-sidebar', onOpen)
     return () => window.removeEventListener('mobius:open-file-in-sidebar', onOpen)
-  }, [projectId, sessionId])
+  }, [projectId, sessionId, blueprint])
 
   // The chat shell keeps this request in state so lazy mounting cannot lose it.
   useEffect(() => {
@@ -651,7 +709,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   useEffect(() => {
     if (!openRequest || openRequest.projectId !== projectId || (openRequest.sessionId && openRequest.sessionId !== sessionId)) return
     // 蓝图变体只认中枢蓝图文件, 远程打开请求直接丢弃.
-    if (blueprint && openRequest.remote) { setOpenRequest(null); return }
+    if (blueprint && (openRequest.remote || !blueprintRelativePath(openRequest.path, bindPath, HIDDEN_FOLDER_NAME))) { setOpenRequest(null); return }
     const nextSource: FileSource = openRequest.remote ? 'remote' : 'hub'
     const targetRemote = openRequest.remote || ''
     const needsSourceChange = nextSource !== source || (nextSource === 'remote' && targetRemote !== remoteName)
@@ -677,6 +735,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       if (root !== remoteRoot) {
         setRootLoaded(false)
         setRemoteRoot(root)
+        setResolvedRemoteRoot('')
         try {
           if (root) localStorage.setItem(remoteRootStorageKey(projectId, targetRemote), root)
           else localStorage.removeItem(remoteRootStorageKey(projectId, targetRemote))
@@ -733,7 +792,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       } else if (source === 'remote') {
         await api(`/api/projects/${projectId}/remote-file${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`, {
           method: 'POST',
-          body: JSON.stringify({ remote: remoteName, path: rel, content: doc, root: remoteRoot || undefined }),
+          body: JSON.stringify({ remote: remoteName, path: rel, content: doc, root: effectiveRemoteRoot || undefined }),
         })
       } else {
         await api(`/api/projects/${projectId}/file`, {
@@ -755,7 +814,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       patchTab(key, { saving: false, saveError: e?.message || '保存失败' })
       return false
     }
-  }, [desktop, projectId, bindPath, localBindPath, remoteName, remoteRoot, source, sessionId, patchTab])
+  }, [desktop, projectId, bindPath, localBindPath, remoteName, effectiveRemoteRoot, source, sessionId, patchTab])
 
   // 保存当前激活 Tab (Ctrl+S / 工具栏保存按钮).
   const save = useCallback((): Promise<boolean> => saveTabByKey(activeKey), [activeKey, saveTabByKey])
@@ -834,9 +893,9 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
     if (source === 'local' && desktop && desktop.copyProjectLocalEntry && desktop.downloadProjectLocalFile && desktop.renameProjectLocalEntry) {
       return new LocalProjectFileSource(projectId, root, writable, desktop as DesktopFileBridge)
     }
-    if (source === 'remote') return new RemoteProjectFileSource(projectId, root, remoteName)
+    if (source === 'remote') return new RemoteProjectFileSource(projectId, root, remoteName, sessionId, effectiveRemoteRoot || undefined)
     return new HubProjectFileSource(projectId, root, writable)
-  }, [source, localBindPath, selectedRemote, remoteRoot, bindPath, writable, projectId, desktop, remoteName])
+  }, [source, localBindPath, selectedRemote, remoteRoot, effectiveRemoteRoot, bindPath, writable, projectId, desktop, remoteName, sessionId])
 
   const showToast = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
     setToast({ text, kind })
@@ -1169,8 +1228,8 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
       ...createItems,
       { type: 'separator' },
       { type: 'item', key: 'download', label: '下载', icon: <Download className={iconCls} />,
-        disabled: type === 'dir' || source === 'remote',
-        disabledReason: source === 'remote' ? '远程文件下载暂未开放' : (type === 'dir' ? '目录打包下载将在后续版本支持' : undefined),
+        disabled: type === 'dir',
+        disabledReason: type === 'dir' ? '目录打包下载将在后续版本支持' : undefined,
         onRun: () => onDownload(target) },
       { type: 'separator' },
       { type: 'item', key: 'copy', label: '复制', icon: <Copy className={iconCls} />, onRun: () => onCopy(target) },
@@ -1203,9 +1262,15 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   const codeEditorMinWidth = 320
   const codeEditorMaxWidth = Math.max(codeEditorMinWidth + 160, vw - 360 - 280)
   const codeEditorDefaultWidth = Math.max(codeEditorMinWidth, Math.min(codeEditorMaxWidth, Math.floor(vw * 0.44)))
+  const configuredRemoteRoot = remoteRoot || selectedRemote?.remote_path || ''
   const activeRootPath = source === 'local'
     ? localBindPath
-    : (source === 'remote' ? (remoteRoot || selectedRemote?.remote_path || '默认登录目录') : bindPath)
+    : (source === 'remote'
+      ? (resolvedRemoteRoot
+        || (isAbsoluteRemotePath(configuredRemoteRoot)
+          ? configuredRemoteRoot
+          : (rootLoaded && rootError ? '远程绝对路径解析失败' : '正在解析远程绝对路径…')))
+      : bindPath)
   // 是否为可预览的 Markdown 文件 (非二进制/未截断) — 控制右上角预览切换按钮的显示.
   const mdFile = !!selected && /\.(md|markdown)$/i.test(selected.name) && !!fileData && !fileData.binary && !fileData.truncated
   const htmlFile = !!selected && /\.html?$/i.test(selected.name) && !!fileData && !fileData.binary && !fileData.truncated
@@ -1222,7 +1287,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
         // 简易模式文件侧栏嵌在右侧抽屉里, 内层文件树不能再抽屉化 (否则作为关闭的抽屉渲染到屏幕外)
         noMobileDrawer={compact}
         className="border-r flex flex-col"
-        style={{ borderColor: 'var(--border-color)', background: 'var(--bg-primary)' }}>
+        style={{ borderColor: 'var(--border-color)', background: 'var(--bg-primary)', ...(hideFileTree ? { display: 'none' } : {}) }}>
         <div className="flex h-8 flex-shrink-0 items-center gap-1.5 border-b px-2.5" style={{ borderColor: 'var(--border-color)' }}>
           <FileCode2 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
           <span className="truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }} title={activeRootPath}>
@@ -1251,6 +1316,19 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
           >
             <RefreshCw className={`h-3.5 w-3.5 ${dirs['/']?.loading ? 'animate-spin' : ''}`} strokeWidth={1.8} />
           </button>
+          {!isMobile && (
+            <button
+              type="button"
+              onClick={() => setFileTreeHidden(true)}
+              title="隐藏文件列表"
+              aria-label="隐藏文件列表"
+              aria-expanded={true}
+              className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--bg-card-hover)]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.8} />
+            </button>
+          )}
         </div>
         {/* 蓝图变体隐藏位置选择 (固定中枢源), 改显蓝图路径提示 */}
         {!blueprint && (
@@ -1305,8 +1383,10 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-primary)' }}
                 />
               ) : (
-                <div className="min-w-0 flex-1 truncate font-mono text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }} title={activeRootPath || undefined}>
-                  {activeRootPath || (source === 'local' ? '未绑定本地工作路径' : (source === 'remote' ? '未配置远程工作路径' : '未绑定项目路径'))}
+                <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap font-mono text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }} title={activeRootPath || undefined}>
+                  {activeRootPath
+                    ? <MiddleEllipsisPath value={activeRootPath} />
+                    : (source === 'local' ? '未绑定本地工作路径' : (source === 'remote' ? '未配置远程工作路径' : '未绑定项目路径'))}
                 </div>
               )}
               {source === 'remote' && (remoteRootEditing ? (
@@ -1476,6 +1556,23 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
         // Blueprint variant: the preview swallows the width left over by the tree, so no empty strip
         style={{ background: cc.bg, color: cc.fg, ...(blueprint ? { flexGrow: 1, flexBasis: 0, maxWidth: 'none' } : {}) }}
       >
+        {hideFileTree && (
+          <div className="flex h-8 flex-shrink-0 items-center border-b px-2" style={{ borderColor: cc.border }}>
+            <button
+              type="button"
+              onClick={() => setFileTreeHidden(false)}
+              title="显示文件列表"
+              aria-label="显示文件列表"
+              aria-expanded={false}
+              autoFocus
+              className={`inline-flex h-6 items-center gap-1.5 rounded px-1.5 text-[length:var(--fs-sm)] transition-colors ${cc.hover}`}
+              style={{ color: cc.fg }}
+            >
+              <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.8} />
+              显示文件列表
+            </button>
+          </div>
+        )}
         {/* 移动端单列交互: 从编辑器返回文件树 (顶部左侧返回按钮) */}
         {mobileListMode && (
           <button
@@ -1516,7 +1613,7 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
                     boxShadow: isActive ? 'inset 0 2px 0 0 #3b82f6' : undefined,
                   }}
                 >
-                  <span className="flex-shrink-0 text-[length:var(--fs-lg)]">{fileIcon(tab.entry.name, 'file')}</span>
+                  <FileTypeIcon name={tab.entry.name} className="h-4 w-4" />
                   <span className="truncate text-[length:var(--fs-md)]">{tab.entry.name}</span>
                   {tab.dirty && (
                     <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full group-hover:opacity-0" style={{ background: cc.accent }} title="已修改未保存" />
@@ -1679,7 +1776,24 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
                   <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center" style={{ color: cc.muted }}>
                     <AlertTriangle className="w-6 h-6 text-amber-400" />
                     <div className="text-[length:var(--fs-lg)]" style={{ color: cc.fg }}>文件过大（&gt; 1.5MB），已截断不提供编辑</div>
-                    <div className="text-[length:var(--fs-sm)]">如需编辑请在 VSCode 中打开</div>
+                    <div className="text-[length:var(--fs-sm)]">可下载完整文件；如需编辑请在 VSCode 中打开</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const root = source === 'local' ? localBindPath : bindPath
+                        const relPath = source === 'remote'
+                          ? (tab.entry.rel_path || tab.fileData?.path || '/')
+                          : relPathUnderBind(tab.entry.abs_path, root)
+                        void onDownload({ entry: tab.entry, relPath, parentRelPath: dirnameRel(relPath) })
+                      }}
+                      className={`mt-2 inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[length:var(--fs-sm)] transition-colors ${cc.hover}`}
+                      style={{ borderColor: cc.border, color: cc.fg }}
+                      title="下载完整文件"
+                      aria-label={`下载完整文件 ${tab.entry.name}`}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      下载完整文件
+                    </button>
                   </div>
                 ) : tab.fileData ? (
                   /\.html?$/i.test(tab.entry.name) && tab.htmlPreview ? (
@@ -1922,7 +2036,7 @@ function FilteredFileTree({ dirs, expanded, onToggleDir, onSelectFile, selectedA
             title={e.abs_path}
             className={`w-full text-left flex items-center gap-1.5 px-2 py-1 rounded transition-colors text-[length:var(--fs-md)] ${sel ? '' : 'hover:bg-[var(--bg-card-hover)]'}`}
             style={{ paddingLeft: '8px', color: 'var(--text-primary)', background: sel ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : undefined }}>
-            <span className="flex-shrink-0">{fileIcon(e.name, 'file')}</span>
+            <FileTypeIcon name={e.name} />
             <span className="truncate flex-1">{e.name}</span>
           </button>
         )

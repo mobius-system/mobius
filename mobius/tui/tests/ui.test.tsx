@@ -15,7 +15,7 @@ process.env.MOBIUS_TUI_HOME = TMP_HOME
 
 import React from 'react'
 import { render } from 'ink-testing-library'
-import { ChatScreen, Composer, shimmerText } from '../src/components/Chat.js'
+import { ChatScreen, Composer, isAimuxQuestionSubmissionBlocked, shimmerText } from '../src/components/Chat.js'
 import { WindowsInputDecoder } from '../src/lib/windows-input.js'
 import { LoginScreen } from '../src/components/Login.js'
 import { PrepScreen } from '../src/components/PrepScreen.js'
@@ -126,6 +126,17 @@ async function testLogin() {
     unmount()
     console.log(`  ${captured ? '✓' : '·'} form keystroke submit ${captured ? 'succeeded' : 'skipped (harness timing)'} — logic covered by (a)`)
   } finally { restoreFetch() }
+
+  // (c) environment credentials for unattended starts.
+  const { loginFromEnv } = await import('../src/config.js')
+  ok(loginFromEnv({ MOBIUS_TUI_SERVER: ' https://m.example.com/ ', MOBIUS_TUI_USERNAME: 'alice' } as any)?.server === 'https://m.example.com',
+    'loginFromEnv trims the server and strips trailing slashes')
+  ok(loginFromEnv({ MOBIUS_TUI_SERVER: 'https://m.example.com', MOBIUS_TUI_USERNAME: 'alice' } as any)?.password === undefined,
+    'loginFromEnv leaves the password optional (passwordless servers)')
+  ok(loginFromEnv({ MOBIUS_TUI_SERVER: 'https://m.example.com', MOBIUS_TUI_USERNAME: 'alice', MOBIUS_TUI_PASSWORD: 's3cret' } as any)?.password === 's3cret',
+    'loginFromEnv forwards the password')
+  ok(loginFromEnv({ MOBIUS_TUI_SERVER: 'https://m.example.com' } as any) === null,
+    'loginFromEnv stays off unless server and username both exist')
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -211,6 +222,73 @@ async function testChat() {
     ok(/^tui-/.test(createdSessionBody?.pc_client_metadata?.aimux_id || ''), 'session metadata uses the TUI AIMUX identifier')
     ok(createdSessionBody?.pc_client_metadata?.local_path === process.cwd(), 'session metadata includes the TUI current directory')
     ok(switchedFrame.includes('智能体已经离开此设备前往新设备（remote-device-2）'), 'device switch renders the device-left warning')
+  } finally { restoreFetch() }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// TEST 2a — a pending AIMUX bridge heartbeat blocks prompts without consuming
+// the draft; once connected, the same draft can be retried with Enter.
+// ════════════════════════════════════════════════════════════════════════════
+async function testHeartbeatBlocksQuestionSubmission() {
+  console.log('\n[UI 2a] pending AIMUX heartbeat blocks question submission')
+  const client = new MobiusClient('http://mock.local', 'mock-jwt-token')
+  const ready: ReadyState = {
+    project: { id: 'p1', name: '测试项目' },
+    issue: { id: 'i1', project_id: 'p1', title: '测试任务' },
+    prefs: { model: 'codex', language: 'zh', excluded_skill_ids: [], excluded_memory_ids: [] },
+  }
+  let sessionCreates = 0
+  let messagePosts = 0
+  installMock((url, init) => {
+    if (url.includes('/events')) {
+      return new Response(new RS({
+        start(c: any) { c.enqueue(enc.encode('event: subscribed\ndata: {"event":"subscribed","session":{}}\n\n')) },
+      }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
+    if (url.includes('/api/issues/i1/sessions') && init?.method === 'POST') {
+      sessionCreates += 1
+      return jsonResponse({ session_id: 's-heartbeat' })
+    }
+    if (url.endsWith('/messages') && init?.method === 'POST') {
+      messagePosts += 1
+      return jsonResponse({ ok: true, session_id: 's-heartbeat', turn_number: 1 })
+    }
+    if (url.endsWith('/api/sessions/s-heartbeat/groups')) return jsonResponse({ groups: [], pending: [] })
+    if (url.endsWith('/api/sessions/s-heartbeat/status')) {
+      return jsonResponse({ session_id: 's-heartbeat', alive: true, working: false })
+    }
+    return jsonResponse({ error: 'no mock' }, 404)
+  })
+  try {
+    const baseProps = {
+      client, ready, webUserId: 'u',
+      onClear: () => {}, onResume: () => {}, onQuit: () => {}, onLogout: () => {},
+      onReconfigure: () => {}, onConfigCancel: () => {},
+    }
+    const waitingStatus = { state: 'starting', phase: 'heartbeat', detail: '等待 bridge 心跳确认…' } as const
+    ok(isAimuxQuestionSubmissionBlocked(waitingStatus), 'semantic heartbeat state is recognized as submission-blocking')
+    ok(!isAimuxQuestionSubmissionBlocked({ state: 'connected', phase: 'connected' }), 'connected AIMUX state allows submissions')
+
+    const view = render(<ChatScreen {...baseProps} aimuxStatus={waitingStatus} />)
+    await delay(40)
+    view.stdin.write('等待连接后发送的问题')
+    await delay(80) // outlast paste-burst detection so Enter is a real submit
+    view.stdin.write('\r')
+    await delay(100)
+    const blockedFrame = view.lastFrame() ?? ''
+    ok(sessionCreates === 0 && messagePosts === 0, 'heartbeat wait does not create a session or POST a message')
+    ok(blockedFrame.includes('暂时无法提交问题'), 'blocked Enter explains why the question was not sent')
+    ok(blockedFrame.includes('等待连接后发送的问题'), 'blocked Enter preserves the draft in the composer')
+    ok(blockedFrame.includes('等待 AIMUX 心跳 · 暂不可发送'), 'composer advertises the temporary submission lock')
+
+    view.rerender(<ChatScreen {...baseProps} aimuxStatus={{ state: 'connected', phase: 'connected', detail: '心跳正常 · tui-test' }} />)
+    await delay(40)
+    view.stdin.write('\r')
+    for (let i = 0; i < 30 && messagePosts === 0; i++) await delay(50)
+    const connectedFrame = view.lastFrame() ?? ''
+    view.unmount()
+    ok(sessionCreates === 1 && messagePosts === 1, 'the preserved draft submits once after heartbeat recovery')
+    ok(!connectedFrame.includes('暂时无法提交问题'), 'the blocking warning clears after a successful retry')
   } finally { restoreFetch() }
 }
 
@@ -394,7 +472,7 @@ async function testPrepRender() {
     ok(!frame.includes('已有项目A - 第一行') && !frame.includes('已有项目B - 单行描述'), 'unfocused project rows omit their descriptions')
     stdin.write('\x1b[B'); await delay(15) // move focus from search to the list
     stdin.write('\x1b[B'); await delay(15) // highlight the pinned easy-default row
-    ok((lastFrame() ?? '').includes('🕊️不使用任何项目 - 一键创建并进入'), 'easy-default project is pinned above the list')
+    ok((lastFrame() ?? '').includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'easy-default project is pinned above the list')
     stdin.write('\x1b[B'); await delay(15) // step over the blank separator to the first project
     const selectedFrame = lastFrame() ?? ''
     ok(selectedFrame.includes('已有项目A - 第一行 ⏎ 第二行'), 'selected multi-line description stays on the main row')
@@ -1466,8 +1544,9 @@ async function testUpgradeSlash() {
   })
   try {
     let upgrades = 0
+    let tuiUpgrades = 0
     const { stdin, lastFrame, unmount } = render(
-      <ChatScreen client={client} ready={ready} webUserId="u" onClear={() => {}} onResume={() => {}} onQuit={() => {}} onLogout={() => {}} onUpgradeAimux={() => { upgrades += 1 }} onReconfigure={() => {}} onConfigCancel={() => {}} />,
+      <ChatScreen client={client} ready={ready} webUserId="u" onClear={() => {}} onResume={() => {}} onQuit={() => {}} onLogout={() => {}} onUpgradeAimux={() => { upgrades += 1 }} onUpgradeTui={() => { tuiUpgrades += 1 }} onReconfigure={() => {}} onConfigCancel={() => {}} />,
     )
     await delay(60)
     // 打全了命令名弹窗就收起，所以先在只打了前缀时看菜单里有没有它。
@@ -1476,14 +1555,18 @@ async function testUpgradeSlash() {
     ok(menu.includes('/upgrade'), '/upgrade is offered in the slash-command menu')
     stdin.write('rade'); await delay(40)
     stdin.write('\r'); await delay(80)
-    unmount()
     ok(upgrades === 1, '/upgrade calls the host upgrade hook exactly once')
+    stdin.write('/upgrade_tui'); await delay(40); stdin.write('\r'); await delay(80)
+    ok(tuiUpgrades === 1, '/upgrade_tui calls the TUI upgrade hook exactly once')
+    ok(upgrades === 1, '/upgrade_tui does not upgrade AIMUX')
+    unmount()
   } finally { restoreFetch() }
 }
 
 async function main() {
   await testLogin()
   await testChat()
+  await testHeartbeatBlocksQuestionSubmission()
   await testFirstTurnBootstrapIndicator()
   await testResumedWorkingStatus()
   testMarkdownCodeRendering()

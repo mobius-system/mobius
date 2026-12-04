@@ -12,7 +12,7 @@ import fs from 'fs'
 import type { ClaudeBackendHost, ClaudeDispatchOpts } from './types'
 import { HUB } from './constants'
 import { buildClaudeLaunch } from './launch-command'
-import { sleep, sendMaybeInitialContextPrompt } from './prompt'
+import { sleep, sendMaybeInitialContextPrompt, extractMobiusSystemPrompt } from './prompt'
 import { clearRunning, markRunning } from './running-flags'
 import { ensureWatcher } from './runtime-store'
 import { ensureProjectTrusted, jsonlPathOf } from './session-paths'
@@ -26,6 +26,7 @@ import {
   sandboxPolicyFor,
 } from '../../services/user-isolation'
 import { resolveDispatchIdentity } from '../../services/session-dispatch-identity'
+import { Messages } from '../../repositories/messages'
 const { safeRemoveFlagDir } = require('../../utils/session-flags')
 const { log, tmux } = require('../tmux-operation-log')
 
@@ -123,6 +124,19 @@ export async function queueSession(backend: ClaudeBackendHost, opts: ClaudeDispa
   if (!sessionId) throw new Error('需要 sessionId')
   if (!prompt) throw new Error('需要 prompt')
 
+  // 驱动层后处理: 检出 <mobius_system_prompt> 标记块 → 随本次 spawn 注入系统提示词, 粘贴剩余正文。
+  // 文本经 launch-command 落到会话目录文件再由 claude -file 读取, 无命令行长度之忧。
+  // Driver post-processing: lift the marked block into the system prompt at
+  // spawn and paste the remainder as the user message; the text rides a file,
+  // never the command line.
+  let promptToSend = prompt
+  let appendSystemPrompt: string | null = null
+  const lifted = extractMobiusSystemPrompt(prompt)
+  if (lifted.systemPrompt) {
+    appendSystemPrompt = lifted.systemPrompt
+    promptToSend = lifted.message
+  }
+
   if (!windowExists(sessionId)) {
     // 无活窗口必须重开；字段优先opts，其次持久化行
     // No live window means respawn; opts wins, the persisted row is the fallback
@@ -152,10 +166,27 @@ export async function queueSession(backend: ClaudeBackendHost, opts: ClaudeDispa
       agentSessionId: finalAgentSid ?? undefined,
       aimuxRemoteName,
       aimuxGuiAuthorized,
+      appendSystemPrompt,
       sandboxPolicy: (opts as any).sandboxPolicy || null,
     })
+    if (appendSystemPrompt) {
+      // ✨ spawn 成功后才落库: 库里有行 = 该文本真实注入过系统提示词
+      // Persist only after a successful spawn: a row here means the text was
+      // really appended to the claude system prompt
+      try {
+        if (!Messages.findAppendSystemPrompt(sessionId)) {
+          Messages.insertSystem(sessionId, appendSystemPrompt, Messages.maxTurnFor(sessionId) || 1, 'append_system_prompt');
+        }
+      } catch (e: any) {
+        log(`[tmux-claude-code] append_system_prompt 落库失败 (${sessionId}): ${e?.message || e}`);
+      }
+    }
+  } else if (appendSystemPrompt) {
+    // 窗口已在: 系统提示词随该会话首渲染已定格, 无从再注入, 粘贴剩余正文并留痕
+    // Live window: its system prompt is already recorded, only paste the rest
+    log(`[tmux-claude-code] 窗口已存在, 标记块无法注入系统提示词, 仅粘贴剩余正文 (${sessionId})`)
   }
-  await sendMaybeInitialContextPrompt(backend.name, sessionId, prompt, isInitialContextPrompt)
+  await sendMaybeInitialContextPrompt(backend.name, sessionId, promptToSend, isInitialContextPrompt)
   const entry = backend.runtime.get(sessionId)
   if (!suppressRunningFlag) markRunning(flagRoot || entry?.flagRoot || entry?.cwd || cwd, sessionId)
 }
@@ -308,7 +339,7 @@ export async function terminateSession(backend: ClaudeBackendHost, sessionId: st
  * window killed rather than left behind.
  */
 export async function spawnWindow(backend: ClaudeBackendHost, opts: ClaudeDispatchOpts) {
-  let { sessionId, cwd, userId, flagRoot, model, useProxy, proxyMode: proxyModeArg, displayName, agentSessionId, settingsPath, captureStream = false, forceNoProxy = false, aimuxRemoteName, aimuxGuiAuthorized, sandboxPolicy = null } = opts
+  let { sessionId, cwd, userId, flagRoot, model, useProxy, proxyMode: proxyModeArg, displayName, agentSessionId, settingsPath, captureStream = false, forceNoProxy = false, aimuxRemoteName, aimuxGuiAuthorized, sandboxPolicy = null, appendSystemPrompt = null } = opts
   // 入参可为null，此处归一为非空，兜底在调用方
   // Nullable args become non-null here; the persisted fallback is the caller's
   if (!sessionId || !cwd) throw new Error('_spawnWindow 需要 sessionId + cwd')
@@ -349,6 +380,7 @@ export async function spawnWindow(backend: ClaudeBackendHost, opts: ClaudeDispat
     displayName: displayName || null,
     aimuxRemoteName,
     aimuxGuiAuthorized,
+    appendSystemPrompt: appendSystemPrompt || null,
   })
 
   // 在hub会话里建后台窗口，在cwd下跑bash -lc cmd

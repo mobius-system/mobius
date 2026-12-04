@@ -26,11 +26,13 @@ import { IS_CONHOST, hostText } from '../lib/host-text.js'
 import type { AnyEntry } from '../types.js'
 import { ConfigFlow, ReconfigFlow, type ConfigResult } from './ConfigFlow.js'
 import { AIMUX_VERSION, type AimuxStatus } from '../aimux.js'
-import { AimuxStatusLine, aimuxStatusText } from './AimuxStatus.js'
+import { AimuxStatusLine, aimuxStatusText, aimuxVersionLabel } from './AimuxStatus.js'
 import { isEscapeKeypress, isMouseInput, useMouseEvents, useStableInput } from './primitives.js'
 import { useDeleteKeyCapture, applyDeleteIntent, clampCursor, previousCursorBoundary, nextCursorBoundary, previousWordBoundary, nextWordBoundary } from '../lib/delete-keys.js'
 import { useCursorKeyCapture } from '../lib/cursor-keys.js'
 import { usePaintFlushOnInput } from '../lib/paint-flush.js'
+
+import type { TuiUpgradeStatus } from '../upgrade-tui.js'
 
 interface ChatProps {
   client: MobiusClient
@@ -43,6 +45,8 @@ interface ChatProps {
   onLogout: () => void
   /** 可选，与 aimuxStatus 一样只在接了 AIMUX 的宿主里给；缺省时 /upgrade 不动作。 */
   onUpgradeAimux?: () => void
+  onUpgradeTui?: () => void
+  tuiUpgradeStatus?: TuiUpgradeStatus
   onReconfigure: (result: ConfigResult) => void
   onConfigCancel: (sessionId: string | null) => void
   aimuxStatus?: AimuxStatus
@@ -57,6 +61,17 @@ interface TerminalSize {
 import { TUI_VERSION } from '../version.js'
 const DEFAULT_COMPOSER_ROWS = 5
 const STATUS_ROWS = 3
+const AIMUX_HEARTBEAT_BLOCKED_MESSAGE = 'AIMUX 正在等待 bridge 心跳确认，暂时无法提交问题；连接恢复后请再次按 Enter。'
+
+/**
+ * The heartbeat phase means the local daemon exists, but the server has not
+ * confirmed its reverse connection yet. Creating a session in that window can
+ * start an agent with an unavailable AIMUX remote, so keep the prompt local
+ * until the supervisor reports `connected`.
+ */
+export function isAimuxQuestionSubmissionBlocked(status?: AimuxStatus): boolean {
+  return status?.state === 'starting' && status.phase === 'heartbeat'
+}
 
 const SLASH_COMMANDS = [
   { cmd: '/clear', desc: '清空当前对话，开启新会话' },
@@ -68,11 +83,13 @@ const SLASH_COMMANDS = [
   { cmd: '/help', desc: '显示帮助' },
   { cmd: '/version', desc: '显示 TUI、AIMUX 和运行环境版本' },
   { cmd: '/upgrade', desc: '从 PyPI 安装最新 AIMUX 并重连' },
+  { cmd: '/upgrade_tui', desc: '升级 TUI 到 npm 最新版，重启后生效' },
   { cmd: '/quit', desc: '退出 TUI' },
 ]
 
-export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear, onResume, onQuit, onLogout, onUpgradeAimux, onReconfigure, onConfigCancel, aimuxStatus }: ChatProps) {
+export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear, onResume, onQuit, onLogout, onUpgradeAimux, onUpgradeTui, tuiUpgradeStatus, onReconfigure, onConfigCancel, aimuxStatus }: ChatProps) {
   const chat = useChat({ client, ready, resumeSessionId })
+  const aimuxQuestionSubmissionBlocked = isAimuxQuestionSubmissionBlocked(aimuxStatus)
   const [showHelp, setShowHelp] = useState(false)
   // null means "follow the tail". A concrete anchor identifies the exact row
   // at the top of the viewport while the user browses history.
@@ -134,6 +151,13 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
       }
       case '/model': setConfigOpen(true); return true
       case '/config': setReconfigOpen(true); return true
+      case '/upgrade_tui': {
+        setVersionInfo(null)
+        setShowHelp(false)
+        if (onUpgradeTui) onUpgradeTui()
+        else setSlashError('当前宿主不支持 TUI 自升级')
+        return true
+      }
       case '/upgrade': {
         // 安装与重连进度都走 aimuxStatus（状态行），失败也会落进 aimuxStatus.detail，
         // 所以这里只管触发，不额外弹错。
@@ -145,21 +169,33 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
       case '/quit': case '/exit': onQuit(); return true
       default: return false
     }
-  }, [aimuxStatus, chat, client.server, modelLabel, ready.prefs.model, onClear, onResume, onQuit, onLogout, onUpgradeAimux])
+  }, [aimuxStatus, chat, client.server, modelLabel, ready.prefs.model, onClear, onResume, onQuit, onLogout, onUpgradeAimux, onUpgradeTui])
 
-  const onSubmit = useCallback((text: string) => {
+  const onSubmit = useCallback((text: string): boolean => {
     const t = text.trim()
-    if (!t) return
+    if (!t) return false
     setSlashError(null)
     if (t.startsWith('/')) {
+      // /compact is the only slash command that dispatches content to the
+      // agent. Keep local navigation/help commands available while heartbeat
+      // confirmation is pending, but apply the same gate to this remote one.
+      if (t === '/compact' && aimuxQuestionSubmissionBlocked) {
+        setSlashError(AIMUX_HEARTBEAT_BLOCKED_MESSAGE)
+        return false
+      }
       if (!runSlash(t)) setShowHelp(true)
-      return
+      return true
+    }
+    if (aimuxQuestionSubmissionBlocked) {
+      setSlashError(AIMUX_HEARTBEAT_BLOCKED_MESSAGE)
+      return false
     }
     setShowHelp(false)
     setVersionInfo(null)
     setRowAnchor(null)
     void chat.send(t)
-  }, [chat, runSlash])
+    return true
+  }, [aimuxQuestionSubmissionBlocked, chat, runSlash])
 
   // First query of a fresh session triggers the full backend bootstrap (lazy
   // session creation, worker spawn, context load) before any output streams.
@@ -225,7 +261,7 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
     (entry) => rowsForEntry(entry),
   ), [transcriptEntries, rowsForEntry])
   const viewportRows = terminal.isTty ? Math.max(9, terminal.rows - 1) : terminal.rows
-  const activityRows = (chat.typing ? 2 : 0) + (chat.error ? 1 : 0) + (slashError ? 1 : 0) + (versionInfo ? versionInfo.length + 2 : 0)
+  const activityRows = (chat.typing ? 2 : 0) + (chat.error ? 1 : 0) + (tuiUpgradeStatus ? 1 : 0) + (slashError ? 1 : 0) + (versionInfo ? versionInfo.length + 2 : 0)
   const helpRows = showHelp ? SLASH_COMMANDS.length + 3 : 0
   // Conversation chrome is exactly two rows: compact header + navigation.
   const transcriptRows = Math.max(1, viewportRows - composerRows - STATUS_ROWS - activityRows - helpRows - 2)
@@ -397,7 +433,7 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
     >
       <Box flexDirection="column" flexGrow={1} flexShrink={1} overflowY="hidden">
         {showWelcome
-          ? <WelcomeCard ready={ready} columns={terminal.columns} resumed={Boolean(resumeSessionId)} modelDisplay={modelDisplay} />
+          ? <WelcomeCard ready={ready} columns={terminal.columns} resumed={Boolean(resumeSessionId)} modelDisplay={modelDisplay} aimuxStatus={aimuxStatus} />
           : <CompactHeader ready={ready} sessionId={chat.sessionId} columns={terminal.columns} />}
 
         {chat.switchedAway ? (
@@ -438,6 +474,7 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
         {chat.typing ? <WorkingIndicator firstQuery={firstQueryInFlight} /> : null}
         {chat.error ? <Text color="red">⚠ {chat.error}</Text> : null}
         {slashError ? <Text color="red">⚠ {slashError}</Text> : null}
+        {tuiUpgradeStatus ? <Text wrap="truncate-end" color={tuiUpgradeStatus.state === 'error' ? 'red' : tuiUpgradeStatus.state === 'success' ? 'green' : 'cyan'}>{tuiUpgradeStatus.detail}</Text> : null}
         {versionInfo ? <VersionBlock lines={versionInfo} /> : null}
 
         <Composer
@@ -450,6 +487,7 @@ export function ChatScreen({ client, ready, webUserId, resumeSessionId, onClear,
           inputActiveRef={chatInputActiveRef}
           onPauseToDequeue={chat.pauseToDequeue}
           hasPending={chat.pending.length > 0}
+          submissionBlocked={aimuxQuestionSubmissionBlocked}
         />
         <StatusArea
           ready={ready}
@@ -483,7 +521,7 @@ function useTerminalSize(): TerminalSize {
   return size
 }
 
-function WelcomeCard({ ready, columns, resumed, modelDisplay }: { ready: ReadyState; columns: number; resumed: boolean; modelDisplay: string }) {
+export function WelcomeCard({ ready, columns, resumed, modelDisplay, aimuxStatus }: { ready: ReadyState; columns: number; resumed: boolean; modelDisplay: string; aimuxStatus?: AimuxStatus }) {
   const cwd = compactPath(process.cwd())
   const width = Math.max(18, Math.min(68, columns - 4))
   const labelWidth = 11
@@ -500,6 +538,7 @@ function WelcomeCard({ ready, columns, resumed, modelDisplay }: { ready: ReadySt
         <MetaRow label="project:" value={ready.project.name} labelWidth={labelWidth} />
         <MetaRow label="task:" value={ready.issue.title} labelWidth={labelWidth} />
         <MetaRow label="directory:" value={cwd} labelWidth={labelWidth} />
+        <MetaRow label="aimux:" value={aimuxVersionLabel(aimuxStatus)} labelWidth={labelWidth} />
       </Box>
       <Box marginTop={1} paddingLeft={1}>
         <Text><Text bold>Tip:</Text> {resumed ? '已恢复历史会话；上下文会继续保留。' : '偏好按任务保存；下次进入会自动恢复模型、语言、Skill 与 Memory。'}</Text>
@@ -644,7 +683,8 @@ function VersionBlock({ lines }: { lines: string[] }) {
 }
 
 interface ComposerProps {
-  onSubmit: (text: string) => void
+  /** Return false when the caller rejects the submission so the draft stays intact. */
+  onSubmit: (text: string) => unknown
   onStop: () => void
   onQuit: () => void
   typing: boolean
@@ -654,9 +694,11 @@ interface ComposerProps {
   // 排队插队: 有挂起指令时空输入回车触发; hasPending 控制提示文案与触发开关.
   onPauseToDequeue?: () => void
   hasPending?: boolean
+  /** Visual hint only; onSubmit remains the authoritative gate (slash commands stay usable). */
+  submissionBlocked?: boolean
 }
 
-export function Composer({ onSubmit, onStop, onQuit, typing, commands, onHeightChange, inputActiveRef, onPauseToDequeue, hasPending }: ComposerProps) {
+export function Composer({ onSubmit, onStop, onQuit, typing, commands, onHeightChange, inputActiveRef, onPauseToDequeue, hasPending, submissionBlocked }: ComposerProps) {
   const [value, setValue] = useState('')
   const [cursor, setCursor] = useState(0)
   const [popupIdx, setPopupIdx] = useState(0)
@@ -873,10 +915,14 @@ export function Composer({ onSubmit, onStop, onQuit, typing, commands, onHeightC
       }
       const submitted = valueRef.current
       if (submitted.trim()) {
-        historyRef.current.push(submitted)
-        onSubmit(submitted)
-        edit('', 0)
-        setHistIdx(null)
+        // A rejected submission (for example while the AIMUX bridge heartbeat
+        // is still pending) remains editable and can be retried with Enter as
+        // soon as the blocking condition clears.
+        if (onSubmit(submitted) !== false) {
+          historyRef.current.push(submitted)
+          edit('', 0)
+          setHistIdx(null)
+        }
       } else if (hasPending) {
         // 空输入回车 = 插队: 打断当前 turn 并出队下一条排队指令.
         void onPauseToDequeue?.()
@@ -1014,7 +1060,9 @@ export function Composer({ onSubmit, onStop, onQuit, typing, commands, onHeightC
             ? <Text color="yellowBright" bold>请再次按下Ctrl+C退出</Text>
             : <Text dimColor>
                 {hasPending ? <Text color="yellowBright">{hostText('空回车插队 · ')}</Text> : null}
-                {hostText((stdout.columns ?? 80) >= 72 ? 'Enter 发送 · Shift+Enter / Alt+Enter / Ctrl+J 换行' : 'Enter 发送 · Alt+Enter / Ctrl+J 换行')}
+                {submissionBlocked
+                  ? <Text color="yellowBright">等待 AIMUX 心跳 · 暂不可发送（/ 命令可用）</Text>
+                  : hostText((stdout.columns ?? 80) >= 72 ? 'Enter 发送 · Shift+Enter / Alt+Enter / Ctrl+J 换行' : 'Enter 发送 · Alt+Enter / Ctrl+J 换行')}
               </Text>}
           <Text dimColor>{wrapped.length > maxRows ? `${visualCursor + 1}/${wrapped.length} 行` : `${wrapped.length} 行`}</Text>
         </Box>

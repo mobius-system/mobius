@@ -15,6 +15,7 @@ import { NewSessionModal } from './modals'
 import { CreateSessionForm } from './quick-create-session'
 import { OpenInVSCodeButton } from './project-files'
 import { ProjectBlueprintDrawer } from './project-page/ProjectBlueprintDrawer'
+import { blueprintRelativePath, type BlueprintFileRequest } from './project-page/blueprint-navigation'
 import { ResizablePanel, useIsMobile, useNarrowContainer } from './resizable-panel'
 import { useEditorAvailability } from './workspace/use-editor-availability'
 import { WebTerminalModal, type WebTerminalMode } from './web-terminal-modal'
@@ -72,7 +73,7 @@ const CHAT_HISTORY_MIN_WIDTH = 360
 // 「会话统一按钮组」的显示设置清单: 标准布局的侧栏与简易模式的工具浮层共用同一份,
 // 否则两处的显示开关会漂移 (存储 key 相同, 清单不同会互相隐藏对方的按钮).
 const SESSION_TOOL_VISIBILITY_OPTIONS: VisibilityOption[] = [
-  { id: 'file-changes', label: '查看文件修改' },
+  { id: 'project-blueprint', label: '查看项目蓝图' },
   { id: 'bash-commands', label: '查看运行命令' },
   { id: 'input-replay', label: '回放输入' },
   { id: 'jsonl-meta', label: '显示时间与序号' },
@@ -1387,7 +1388,6 @@ function ChatHeaderOverflowMenu({
   showJsonlMeta, onToggleShowJsonlMeta,
   autoUrgentOnEnter, onToggleAutoUrgentOnEnter,
   onStop, canStop,
-  onOpenBlueprint, canOpenBlueprint,
 }: {
   jsonlCount: number
   onOpenRaw: () => void
@@ -1397,8 +1397,6 @@ function ChatHeaderOverflowMenu({
   onToggleAutoUrgentOnEnter: () => void
   onStop: () => void
   canStop: boolean
-  onOpenBlueprint: () => void
-  canOpenBlueprint: boolean
 }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -1437,10 +1435,6 @@ function ChatHeaderOverflowMenu({
             disabled={!canStop}
             onClick={() => { setOpen(false); onStop() }}>
             <span>终止当前操作</span>
-          </button>
-          <button className={itemClass} disabled={!canOpenBlueprint}
-            onClick={() => { setOpen(false); onOpenBlueprint() }}>
-            <span>查看项目蓝图</span>
           </button>
           <button className={itemClass} disabled={jsonlCount === 0}
             onClick={() => { setOpen(false); onOpenRaw() }}>
@@ -1725,7 +1719,15 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
         isSelected ? 'bg-blue-500/10 border border-blue-500/20' : 'hover:bg-[var(--bg-card-hover)] border border-transparent'
       } ${nameMuted ? 'opacity-75' : ''}`}>
       <div className="flex-shrink-0">
-        <AgentStatusDot agentStatus={session.agent_status} />
+        {/* 已禁用的研究智能体: 状态点换成琥珀色叉号 (disabled research agent: amber X instead of the status dot) */}
+        {session.research_agent_disabled ? (
+          <svg className="w-2.5 h-2.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round">
+            <title>已禁用 · 不接收黑板信号</title>
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        ) : (
+          <AgentStatusDot agentStatus={session.agent_status} />
+        )}
       </div>
       <div className="flex-1 min-w-0 overflow-hidden">
         <div className="text-[length:var(--fs-sm)] font-medium leading-[13px] truncate" title={session.name} style={{ color: nameMuted ? textMuted : textPrimary }}>{session.name}</div>
@@ -2072,9 +2074,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [easyExpandAllSignal, setEasyExpandAllSignal] = useState(0)
   const [easyLoadingAll, setEasyLoadingAll] = useState(false)
   const [showRaw, setShowRaw] = useState(false)
-  // 项目蓝图全屏抽屉 (从 chat 头部 … 菜单打开).
-  // Full-screen project blueprint drawer, opened from the chat header overflow menu.
   const [projectBlueprintOpen, setProjectBlueprintOpen] = useState(false)
+  const [blueprintFileRequest, setBlueprintFileRequest] = useState<BlueprintFileRequest | undefined>()
   const [rawJsonlCopied, setRawJsonlCopied] = useState(false)
   const [rawJsonlDownloading, setRawJsonlDownloading] = useState(false)
   const [inputReplayOpen, setInputReplayOpen] = useState(false)
@@ -2150,6 +2151,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     setEasyRoundCount(previous => previous === count ? previous : count)
   }, [])
   const currentProjectId = (currentIssue as any)?.project_id || (currentSession as any)?.project_id || (currentTask as any)?.project_id || ''
+  const blueprintBindPath = (currentProject?.id === currentProjectId ? currentProject : projects.find(project => project.id === currentProjectId))?.bind_path || ''
   // ===== 简易模式右侧文件编辑栏 (复用代码对话 v2 的文件树 + CodeMirror 编辑器) =====
   // 开关状态存本浏览器; easyFilesMounted 首次打开后保活 (文件树展开/选中/未保存草稿不丢),
   // 关闭仅 display:none — 与 IssuePage 的 editorMounted/v2Mounted 同一模式.
@@ -2167,6 +2169,11 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     const openFile = (event: Event) => {
       const detail = (event as CustomEvent).detail
       if (!detail || detail.projectId !== currentProjectId || (detail.sessionId && detail.sessionId !== sessionId)) return
+      if (!detail.remote && blueprintRelativePath(detail.path, blueprintBindPath, HIDDEN_FOLDER_NAME)) {
+        setBlueprintFileRequest({ projectId: currentProjectId, path: detail.path })
+        setProjectBlueprintOpen(true)
+        return
+      }
       setDisplayFileRequest(detail)
       setDisplayFilesOpen(true)
       setEasyFilesMounted(true)
@@ -2175,7 +2182,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     }
     window.addEventListener('mobius:request-open-file-in-sidebar', openFile)
     return () => window.removeEventListener('mobius:request-open-file-in-sidebar', openFile)
-  }, [currentProjectId, sessionId, setDisplayFilesOpen])
+  }, [currentProjectId, sessionId, setDisplayFilesOpen, blueprintBindPath])
   useEffect(() => { if (easyFilesOpen) setEasyFilesMounted(true) }, [easyFilesOpen])
   // 左侧导航抽屉打开时收起文件抽屉 (两个抽屉不能同时开, 否则遮罩互相叠, 点不到东西)
   useEffect(() => {
@@ -3522,7 +3529,12 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       // 否则会把旧 session 的消息覆盖到新 session 的视图.
       const activeSid = useStore.getState().currentSession?.session_id || useStore.getState().currentTask?.task_id
       if (sid !== activeSid) return
-      const msgs = normalizeMessages(Array.isArray(data) ? data : (data.messages || []))
+      // 初始卡片补显的落库行 (首轮注入系统提示词的文本) 不进聊天流; 内容由 history store
+      // 从 groups 协商响应取 (append_system_prompt 字段), 前插回首条用户条目后随初始卡展示.
+      // The append_system_prompt row skips the chat flow; the history store
+      // re-attaches it from the groups negotiation response.
+      const rows = (Array.isArray(data) ? data : (data.messages || [])).filter((r: any) => r?.turn_summary !== 'append_system_prompt')
+      const msgs = normalizeMessages(rows)
       const current = useStore.getState().messages
       const displayMsgs = msgs
       const pendingLocal = current.filter((m: any) =>
@@ -3851,9 +3863,12 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     //    手里的 MCP 服务器还指着旧设备, 所以换设备必须换进程.
     await api(`/api/sessions/${sessionId}/terminate`, { method: 'POST' })
     // ④ 发送唤醒消息 (与 handleAnnouncePc 同款路径: setPendingSendAt → "正在发送/唤醒中"提示)
+    // GUI 能力看设备名前缀: gui- 表示客户端连上来时授权了图形界面, tui-/desktop- 没有.
+    // The gui- prefix is the contract: only a client that authorized GUI registers with it.
+    const guiCapable = typeof newId === 'string' && newId.startsWith('gui-')
     const content = newId
-      ? `【用户更新了mcp连接的设备（从${oldId || '中枢'}变成${newId}），这意味着用户命令你在新设备上完成一些操作，建议先用 remote_ping 检查和确认新设备的情况（返回远端操作系统、shell 和工作路径）。提示，你依然需要使用 remote_exec_command, remote_write_stdin, remote_apply_patch, remote_view_image, remote_ping 这些工具。】`
-      : `【用户把mcp连接的设备解除了（从${oldId}变回中枢），这意味着后续工作回到莫比乌斯中枢上完成。】`
+      ? `【用户更新了mcp连接的设备（从${oldId || '中枢'}变成${newId}），这意味着用户命令你在新设备上完成一些操作，建议先用 remote_ping 检查和确认新设备的情况（返回远端操作系统、shell 和工作路径）。提示，你依然需要使用 remote_exec_command, remote_write_stdin, remote_apply_patch, remote_view_image, remote_ping 这些工具。${guiCapable ? '该设备已授权图形界面（设备名前缀 gui-），可以用 remote_gui_list_windows 列出窗口、用 remote_gui_look 截图并拿到元素引用、用 remote_gui_act 点击或按键来操作桌面软件。' : '该设备没有授权图形界面（设备名前缀不是 gui-），只能用命令行与文件工具，不要尝试 remote_gui_*。'}】`
+      : `【用户把mcp连接的设备解除了（从${oldId}变回中枢），这意味着后续工作回到莫比乌斯中枢上完成，remote_gui_* 等远端图形工具也不再指向那台设备。】`
     const requestId = makeSendRequestId()
     setLastSendError('')
     addMessage({ role: 'user', content })
@@ -4080,7 +4095,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           showJsonlMeta={showJsonlMeta}
           connectionReady={connectionStatus === 'connected'}
           projectKnowledgeSending={projectKnowledgeSending}
-          onOpenFileChanges={() => setFileChangesOpen(true)}
+          onOpenBlueprint={() => { setBlueprintFileRequest(undefined); setProjectBlueprintOpen(true) }}
           onOpenBashCommands={() => setBashCommandsOpen(true)}
           onOpenInputReplay={() => setInputReplayOpen(true)}
           onToggleJsonlMeta={() => setShowJsonlMeta(value => !value)}
@@ -4310,10 +4325,27 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
             />
             <SessionTitle name={currentSession?.name || currentTask?.name} theme={theme} />
             <RemoteAimuxMcpIndicator
+              showHub
               session={currentSession ?? currentTask}
               sessionId={sessionId}
               onSwitchDevice={handleSwitchAimuxDevice}
             />
+            {!!currentSession?.research_agent_disabled && (
+              <div
+                className="flex min-w-0 items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[length:var(--fs-md)] text-amber-100"
+                role="status"
+              >
+                <span className="truncate">研究智能体已禁用，不接收黑板信号和自动唤醒。</span>
+                <button type="button" className="flex-shrink-0 underline underline-offset-2" onClick={async () => {
+                  if (!sessionId) return
+                  try {
+                    if (!window.confirm('当前研究智能体处于禁用状态，是否解禁？')) return
+                    await api(`/api/sessions/${sessionId}/research-agent/enable`, { method: 'POST' })
+                    updateResearchAgentDisabled(sessionId, false)
+                  } catch (e: any) { setLastSendError(e?.message || '重新启用失败') }
+                }}>重新启用</button>
+              </div>
+            )}
             {/* {currentModelLabel && (
               <span className="text-[length:var(--fs-xs)] px-2 py-0.5 rounded-md flex-shrink-0 hidden md:inline-flex"
                 title={`模型: ${currentModelLabel}`}
@@ -4420,27 +4452,11 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 onToggleAutoUrgentOnEnter={toggleAutoUrgentOnEnter}
                 onStop={handleStopSession}
                 canStop={!!sessionId}
-                onOpenBlueprint={() => setProjectBlueprintOpen(true)}
-                canOpenBlueprint={!!currentProjectId}
               />
             )}
           </JsonlCountSlot>
         </div>
       </div>}
-
-      {!!currentSession?.research_agent_disabled && (
-        <div className="mx-5 mt-3 flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[length:var(--fs-md)] flex-shrink-0">
-          <span className="flex-1">研究智能体已禁用，不接收黑板信号和自动唤醒。</span>
-          <button type="button" className="underline underline-offset-2" onClick={async () => {
-            if (!sessionId) return
-            try {
-              if (!window.confirm('当前研究智能体处于禁用状态，是否解禁？')) return
-              await api(`/api/sessions/${sessionId}/research-agent/enable`, { method: 'POST' })
-              updateResearchAgentDisabled(sessionId, false)
-            } catch (e: any) { setLastSendError(e?.message || '重新启用失败') }
-          }}>重新启用</button>
-        </div>
-      )}
 
       {stopFeedbackActive && (
         <div className="pointer-events-none fixed left-1/2 top-16 z-[80] -translate-x-1/2">
@@ -5243,6 +5259,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       <ProjectBlueprintDrawer
         open={projectBlueprintOpen}
         projectId={currentProjectId}
+        openFileRequest={blueprintFileRequest}
         onClose={() => setProjectBlueprintOpen(false)}
       />
 

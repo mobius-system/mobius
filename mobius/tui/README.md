@@ -43,6 +43,22 @@ Enter your Mobius server URL and username (most servers are passwordless).
 On success the token is saved and the next launch auto-logs in
 (validated via `/api/auth/me`; re-login on expiry).
 
+For unattended starts the credentials can come from the environment instead:
+
+```bash
+MOBIUS_TUI_SERVER=https://your-mobius-server.example.com \
+MOBIUS_TUI_USERNAME=alice \
+MOBIUS_TUI_PASSWORD=...        # optional; leave unset on passwordless servers
+mobius
+```
+
+When both `MOBIUS_TUI_SERVER` and `MOBIUS_TUI_USERNAME` are set, the TUI logs in
+immediately, saves the token to `~/.mobius/login.json`, and skips the login
+form. A partial environment is ignored, and a failed environment login falls
+back to the stored login or the form (the reason is shown in the boot message).
+Environment credentials win over `login.json`, so a stale token cannot beat an
+explicitly stated account.
+
 After a successful login the TUI also starts its local AIMUX reverse connection
 in the background. The first run creates `~/.mobius/aimux-venv` and installs
 the `aimux` Python package, then runs:
@@ -67,6 +83,14 @@ current Mobius JWT. Three consecutive failed checks terminate the stale AIMUX
 child and reconnect with 1/2/4/8/15-second capped exponential backoff. A
 successful bridge heartbeat resets the backoff and changes the status indicator
 to green.
+
+Every 30 minutes the TUI also reads `/aimux_bridge/api/health` and compares the
+broker's aimux version with the one in use. A newer server version installs that
+exact version locally and restarts the reverse connection, so a Mobius upgrade
+reaches TUIs that were left open; an older version is never forced on the client
+(the next TUI start aligns in either direction). Failures keep the existing
+version connected and are retried at most three times per version. Set
+`MOBIUS_TUI_AIMUX_FOLLOW_MS` to change the interval, or to `0` to disable it.
 
 ## Flow
 
@@ -130,6 +154,19 @@ npm test                   # all three
 ```
 
 ## Build an installable package
+
+### Upgrade from inside the TUI
+
+Enter `/upgrade_tui` in the chat composer to install the latest
+`@mobius-os/mobius` from the official npm registry. The command upgrades the
+current global installation using its existing prefix, shows progress and
+errors, and verifies the installed version. After success, enter `/quit` and
+run `mobius` again; use `/resume` to return to your conversation. If already
+on the latest version, no installation runs. Repeated requests while upgrading
+are ignored. Source checkouts and temporary npx installations receive an
+installation hint instead of being overwritten.
+
+`/upgrade` remains the separate command for upgrading AIMUX from PyPI.
 
 The TUI release version has one source of truth: `mobius/tui/package.json`.
 The welcome screen, npm package metadata, artifact filename, and download
