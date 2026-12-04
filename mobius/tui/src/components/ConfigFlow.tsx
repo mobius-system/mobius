@@ -390,7 +390,7 @@ export function ReconfigFlow({ client, onDone, onCancel, platform = process.plat
                     { label: '', value: '__sep__', disabled: true },
                     ...projects.filter(p => p.id !== pinnedProject?.id).map(p => ({ label: `${PROJECT_ITEM_ICON}${p.name}`, desc: p.description, value: p.id })),
                   ]}
-                  initialActive={pinnedProject ? 1 : projects.length ? 2 : 1}
+                  initialActive={1}
                   onSelect={v => {
                     if (v === '__create__') return setCreateMode('project')
                     if (v === '__easy_project__') return void createProject(EASY_DEFAULT_PROJECT_NAME)
@@ -418,7 +418,7 @@ export function ReconfigFlow({ client, onDone, onCancel, platform = process.plat
                     { label: '', value: '__sep__', disabled: true },
                     ...issues.filter(i => i.id !== pinnedIssue?.id).map(i => ({ label: `${ISSUE_ITEM_ICON}${i.title}`, desc: i.description, value: i.id })),
                   ]}
-                  initialActive={pinnedIssue ? 1 : issues.length ? 2 : 1}
+                  initialActive={1}
                   onSelect={v => {
                     if (v === '__create__') return setCreateMode('issue')
                     if (v === '__easy_issue__') return void createIssue(EASY_DEFAULT_ISSUE_TITLE)

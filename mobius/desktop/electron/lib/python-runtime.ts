@@ -8,7 +8,7 @@ import * as path from "node:path";
 
 // 自动连接对齐服务端版本，手动更新才安装最新版。
 // Automatic connections match the broker; only manual updates install the latest release.
-import { AIMUX_TARGET_VERSION, alignTarget } from "../../../tui/src/lib/aimux-protocol";
+import { AIMUX_TARGET_VERSION, alignTarget, compareVersionStrings } from "../../../tui/src/lib/aimux-protocol";
 export const AIMUX_PIN = `aimux==${AIMUX_TARGET_VERSION}`;
 
 /*
@@ -160,8 +160,9 @@ async function verifyVenvPython(): Promise<{ ok: boolean; reason?: string }> {
 }
 
 /*
- * Ensure a working runtime matching the broker, including downgrades. If a
- * version swap fails, continue only when the existing runtime still imports.
+ * Ensure a working runtime matching the broker, upgrades only — a broker
+ * rollback never downgrades a newer local AIMUX. If a version swap fails,
+ * continue only when the existing runtime still imports.
  */
 export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onRaw?: (data: string) => void, target = AIMUX_TARGET_VERSION): Promise<AimuxReady> {
   // Fast-path：aimux 已装好 → 验证 venv python 真实可用才跳过
@@ -173,10 +174,24 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onR
         onProgress?.({ phase: "ready" });
         return { ok: true, version: current };
       }
+      // AIMUX 只升不降：服务端回滚时保留本地较新版本，绝不向下重装。
+      if ((compareVersionStrings(current, target) ?? 0) > 0) {
+        const versionWarning = `AIMUX 只升不降：保留本地 ${current}（服务端 ${target}）`;
+        onRaw?.(`[ensureAimux] ${versionWarning}\n`);
+        onProgress?.({ phase: "ready", detail: versionWarning });
+        return { ok: true, version: current, versionWarning };
+      }
       onProgress?.({ phase: "install", detail: `对齐 AIMUX ${current} → ${target}…` });
       const swap = await run(venvPython(), ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", `aimux==${target}`], undefined, onRaw);
       const actual = await getAimuxVersion();
-      if (actual === "未知" || actual === "未安装") return { ok: false, error: "AIMUX 安装后无法导入，请重新安装" };
+      // TUI 的换版失败不阻断连接：保留现有版本并继续（只升不降）。
+      // TUI continues with the existing version when the swap fails; match it.
+      if (actual === "未知" || actual === "未安装") {
+        const versionWarning = `AIMUX 版本未对齐：本地 ${current}／目标 ${target}，按现有版本继续`;
+        onRaw?.(`${versionWarning}\n`);
+        onProgress?.({ phase: "ready", detail: versionWarning });
+        return { ok: true, version: current, versionWarning };
+      }
       const versionWarning = swap.code !== 0 || actual !== target ? `AIMUX 版本未对齐：本地 ${actual}／目标 ${target}，按现有版本继续` : undefined;
       if (versionWarning) onRaw?.(`${versionWarning}\n`);
       onProgress?.({ phase: "ready", detail: versionWarning });
@@ -219,10 +234,11 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, onR
   if (r.code !== 0) return { ok: false, error: `pip install 失败: ${r.stderr || r.stdout}` };
   if (!fs.existsSync(aimuxExe())) return { ok: false, error: `aimux 可执行未生成: ${aimuxExe()}` };
 
+  // 与 TUI 首装完全一致：pip 成功且可执行文件存在即视为安装成功，不强制版本号相等；
+  // 读不到版本时按目标版本继续（TUI 的 pythonAimuxVersion() ?? target 同义）。
   const version = await getAimuxVersion();
-  if (version !== target) return { ok: false, error: `AIMUX 安装版本校验失败: ${version} / ${target}` };
   onProgress?.({ phase: "ready" });
-  return { ok: true, version };
+  return { ok: true, version: version === "未知" || version === "未安装" ? target : version };
 }
 
 /** 查询当前 venv 里 aimux 的版本（状态面板展示用）。 */

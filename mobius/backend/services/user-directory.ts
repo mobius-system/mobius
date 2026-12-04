@@ -1,4 +1,5 @@
 import { db } from '../../db';
+import { isReservedAccount } from './reserved-accounts';
 
 // 账号名册查询的唯一收口处.
 //
@@ -32,17 +33,18 @@ function escapeLike(q: string): string {
 export function searchDirectory(actor: Actor, rawQuery: unknown, limit = 12): DirectoryEntry[] {
   const q = String(rawQuery ?? '').trim();
   if (!isAdminActor(actor)) return exactLookup(q);
+  // 保留账号 (system) 不是人: 不出现在任何账号选择器里.
   if (!q) {
-    return db.prepare(`
+    return (db.prepare(`
       SELECT id, display_name, role
       FROM users
       WHERE ${ACTIVE}
       ORDER BY display_name COLLATE NOCASE ASC, id COLLATE NOCASE ASC
       LIMIT ?
-    `).all(limit) as DirectoryEntry[];
+    `).all(limit) as DirectoryEntry[]).filter((u) => !isReservedAccount(u.id));
   }
   const like = `%${escapeLike(q)}%`;
-  return db.prepare(`
+  return (db.prepare(`
     SELECT id, display_name, role
     FROM users
     WHERE ${ACTIVE}
@@ -53,20 +55,20 @@ export function searchDirectory(actor: Actor, rawQuery: unknown, limit = 12): Di
            ELSE 2 END ASC,
       display_name ASC, id ASC
     LIMIT ?
-  `).all(like, like, q, q, limit) as DirectoryEntry[];
+  `).all(like, like, q, q, limit) as DirectoryEntry[]).filter((u) => !isReservedAccount(u.id));
 }
 
 // 普通用户: 只认完整账号 id 或完整昵称 (大小写不敏感), 不做包含匹配、不做空查询列表.
 function exactLookup(q: string): DirectoryEntry[] {
   if (!q) return [];
-  return db.prepare(`
+  return (db.prepare(`
     SELECT id, display_name
     FROM users
     WHERE ${ACTIVE}
       AND (id = ? COLLATE NOCASE OR display_name = ? COLLATE NOCASE)
     ORDER BY CASE WHEN id = ? COLLATE NOCASE THEN 0 ELSE 1 END, id ASC
     LIMIT ?
-  `).all(q, q, q, EXACT_LIMIT) as DirectoryEntry[];
+  `).all(q, q, q, EXACT_LIMIT) as DirectoryEntry[]).filter((u) => !isReservedAccount(u.id));
 }
 
 // 按 id 批量解析展示信息 (下拉框 chip / 成员表格渲染用).
@@ -79,9 +81,9 @@ export function resolveDirectoryIds(actor: Actor, rawIds: unknown, limit = 64): 
   if (!cleaned.length) return [];
   const placeholders = cleaned.map(() => '?').join(',');
   const columns = isAdminActor(actor) ? 'id, display_name, role' : 'id, display_name';
-  return db.prepare(`
+  return (db.prepare(`
     SELECT ${columns}
     FROM users
     WHERE id IN (${placeholders}) AND ${ACTIVE}
-  `).all(...cleaned) as DirectoryEntry[];
+  `).all(...cleaned) as DirectoryEntry[]).filter((u) => !isReservedAccount(u.id));
 }

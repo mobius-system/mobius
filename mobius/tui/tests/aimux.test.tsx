@@ -7,8 +7,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { render } from 'ink-testing-library'
 import { AimuxStatusLine } from '../src/components/AimuxStatus.js'
-import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode } from '../src/aimux.js'
+import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, bundleFailure, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode, BUNDLE_MIN_AIMUX_VERSION } from '../src/aimux.js'
 import { aimuxVersionLabel } from '../src/components/AimuxStatus.js'
+import { daemonAlive, DAEMON_HEARTBEAT_STALE_MS } from '../src/lib/aimux-protocol.js'
 import { WelcomeCard } from '../src/components/Chat.js'
 import { parseElevatedGroups } from '../src/lib/windows-admin.js'
 
@@ -462,14 +463,37 @@ function testGuiModeAvailability() {
 }
 
 function testAlignTarget() {
-  console.log('\n[AIMUX 6e] connect-time version target: the server wins, in both directions')
-  // 连接时读服务端 broker 的 aimux 版本，本地跟它对齐 —— 比 pin 新就升，比 pin 老就降。
-  ok(alignTarget('0.3.72', '0.3.61') === '0.3.72', 'a server newer than the pin is the target (upgrade)')
-  ok(alignTarget('0.3.60', '0.3.61') === '0.3.60', 'a server older than the pin is the target too (downgrade)')
+  console.log('\n[AIMUX 6e] connect-time version target only moves forward')
+  // AIMUX 只升不降：服务端 / pin / 已安装三者取最高，服务端回滚不能把客户端拽回旧版。
+  ok(alignTarget('0.3.72', '0.3.61') === '0.3.72', 'a server newer than the pin upgrades to it')
+  ok(alignTarget('0.3.60', '0.3.61') === '0.3.61', 'a server older than the pin does not downgrade below the pin')
+  ok(alignTarget('0.3.60', '0.3.61', '0.3.70') === '0.3.70', 'an already-installed newer aimux is always kept')
+  ok(alignTarget('0.3.80', '0.3.61', '0.3.70') === '0.3.80', 'a server newer than both still upgrades')
   ok(alignTarget(null) === AIMUX_VERSION, 'an unknown server version falls back to the pin')
   ok(alignTarget(undefined) === AIMUX_VERSION, 'a missing server version falls back to the pin')
   ok(alignTarget('   ') === AIMUX_VERSION, 'a blank server version falls back to the pin')
   ok(alignTarget('0.3.71', '0.3.71') === '0.3.71', 'an exact match targets that same version (no swap happens)')
+}
+
+function testDaemonAlive() {
+  console.log('\n[AIMUX 6j] daemon liveness: the heartbeat beats a live PID')
+  const now = 1_000_000
+  const dead = () => false
+  const alive = () => true
+
+  ok(daemonAlive({ pid: 123, daemon_heartbeat_at: now - 1000 }, now, dead) === true,
+    'a fresh heartbeat proves liveness even when kill(0) fails (defunct process)')
+  ok(daemonAlive({ pid: 123, daemon_heartbeat_at: now - DAEMON_HEARTBEAT_STALE_MS - 1 }, now, alive) === false,
+    'a stale heartbeat plus a live PID means the number was recycled')
+  ok(daemonAlive({ pid: 123, daemon_heartbeat_at: now - DAEMON_HEARTBEAT_STALE_MS }, now, dead) === true,
+    'exactly at the threshold still counts as alive')
+  ok(daemonAlive({ pid: 123 }, now, alive) === true,
+    'an older daemon without the field still uses the PID check')
+  ok(daemonAlive({ pid: 123 }, now, dead) === false,
+    'missing field and a dead PID is dead')
+  ok(daemonAlive(null, now, alive) === false, 'no runtime record is not alive')
+  ok(daemonAlive({ daemon_heartbeat_at: now - 5000 }, now, dead) === true,
+    'a fresh heartbeat alone is enough')
 }
 
 function testWelcomeCardAimuxVersion() {
@@ -530,9 +554,25 @@ function testBundleHealthCheck() {
   const win = bundleHealthCheckCode('win32')
   const linux = bundleHealthCheckCode('linux')
   ok(win.includes('aimux.bridge_client') && win.includes('win32_setctime'), 'Windows bundle probe imports the real bridge path and its platform dependency')
-  ok(win.includes(`aimux.__version__ == '${AIMUX_VERSION}'`), 'bundle probe pins the expected AIMUX version by default')
-  ok(!bundleHealthCheckCode('linux', null).includes('__version__'), 'a null expectation only asks the bundle to import aimux (the swap happens through pip)')
+  ok(win.includes('>= (0, 3, 72)'), 'bundle probe accepts any AIMUX at or above the compatibility floor')
+  ok(!win.includes(`== '${AIMUX_VERSION}'`), 'the probe no longer demands an exact match with the pin')
+  ok(win.includes("'bundled aimux ' + aimux.__version__") && win.includes(`older than required ${BUNDLE_MIN_AIMUX_VERSION}`), 'the assertion reports the actual bundled version and the floor instead of a bare AssertionError')
+  ok(win.includes('print(aimux.__version__)'), 'the probe echoes the bundled version on success')
+  ok(!bundleHealthCheckCode('linux', null).includes('__version__'), 'a null floor only asks the bundle to import aimux (the swap happens through pip)')
   ok(!linux.includes('win32_setctime'), 'non-Windows bundle probe does not require the Windows-only package')
+}
+
+function testBundleFailureWording() {
+  console.log('\n[AIMUX 6c] bundle failures are named by cause')
+  const version = bundleFailure(
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nAssertionError: bundled aimux 0.3.72 is older than required 0.3.92\n",
+    1,
+  )
+  ok(version.includes('版本不符') && version.includes('0.3.72') && version.includes('0.3.92'), 'a version assertion is reported as a version mismatch, not an import failure')
+  ok(!version.includes('未找到 Python'), 'a failed bundled runtime never claims Python is missing')
+  ok(bundleFailure("ModuleNotFoundError: No module named 'aimux'", 1).includes('缺少 aimux'), 'a missing module is reported as an incomplete bundle')
+  ok(bundleFailure("ModuleNotFoundError: No module named 'win32_setctime'", 1).includes('缺少 win32_setctime'), 'the Windows-only dependency is named explicitly')
+  ok(bundleFailure('some unexpected traceback', 2).includes('校验失败 (code=2)'), 'unknown failures keep the exit code for diagnosis')
 }
 
 async function testFetchServerAimuxVersion() {
@@ -580,17 +620,30 @@ async function fakeVenv(home: string, version: string | null, failInstall = fals
 }
 
 async function testEnsureAimuxVersionSwap() {
-  console.log('\n[AIMUX 6g] connecting swaps the local aimux to the server version')
-  for (const [installed, target, what] of [['0.3.60', '0.3.71', 'upgrade'], ['0.3.72', '0.3.71', 'downgrade']] as const) {
+  console.log('\n[AIMUX 6g] connecting upgrades aimux and never downgrades it')
+  {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), 'mobius-tui-swap-'))
     const savedHome = process.env.MOBIUS_TUI_HOME
     process.env.MOBIUS_TUI_HOME = home
     try {
-      const fake = await fakeVenv(home, installed)
-      const r = await ensureAimux(undefined, target)
-      ok(r.ok && r.version === target, `${what}: ensureAimux(${target}) over ${installed} reports the new version`)
-      ok(await fake.version() === target, `${what}: pip install aimux==${target} actually ran`)
-      ok(!r.versionWarning, `${what}: no warning when the swap succeeds`)
+      const fake = await fakeVenv(home, '0.3.60')
+      const r = await ensureAimux(undefined, '0.3.71')
+      ok(r.ok && r.version === '0.3.71', 'upgrade: ensureAimux(0.3.71) over 0.3.60 reports the new version')
+      ok(await fake.version() === '0.3.71', 'upgrade: pip install aimux==0.3.71 actually ran')
+      ok(!r.versionWarning, 'upgrade: no warning when the swap succeeds')
+    } finally { if (savedHome === undefined) delete process.env.MOBIUS_TUI_HOME; else process.env.MOBIUS_TUI_HOME = savedHome; await fs.rm(home, { recursive: true, force: true }) }
+  }
+  {
+    // AIMUX 只升不降：即使调用方传了更低目标，也必须保留本地较新版本。
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'mobius-tui-swap-'))
+    const savedHome = process.env.MOBIUS_TUI_HOME
+    process.env.MOBIUS_TUI_HOME = home
+    try {
+      const fake = await fakeVenv(home, '0.3.72')
+      const r = await ensureAimux(undefined, '0.3.71')
+      ok(r.ok && r.version === '0.3.72', 'downgrade request: the newer installed version is kept')
+      ok(await fake.version() === '0.3.72', 'downgrade request: pip install aimux==0.3.71 never runs')
+      ok(!r.versionWarning, 'downgrade request: keeping the newer version is not an error')
     } finally { if (savedHome === undefined) delete process.env.MOBIUS_TUI_HOME; else process.env.MOBIUS_TUI_HOME = savedHome; await fs.rm(home, { recursive: true, force: true }) }
   }
 
@@ -677,10 +730,12 @@ async function main() {
   testAlignTarget()
   testFollowServerVersion()
   testWelcomeCardAimuxVersion()
+  testDaemonAlive()
   await testFetchServerAimuxVersion()
   await testEnsureAimuxVersionSwap()
   testAimuxIdentifierScopesWorkspace()
   testBundleHealthCheck()
+  testBundleFailureWording()
   await testEnsureFromBundleReady()
   await testDownloadBundleStream()
   console.log(`\n==== AIMUX RESULT: ${pass} passed, ${fail} failed ====\n`)

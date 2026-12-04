@@ -84,6 +84,9 @@ RUNTIME_SETTINGS = ordered_unique(
         "MOBIUS_SKILLS_PROXY",
         "MOBIUS_SKILLS_NO_PROXY",
         "MOBIUS_AGENT_TMUX_SOCKET",
+        "AIMUX_VERSION",
+        "TUI_INSTALLER_VER",
+        "MOBIUS_PM2_MAX_MEMORY",
         "DEEPSEEK_HARNESS_NODE",
         "MOBIUS_TMUX_AGENT_INACTIVE_MS",
         "MOBIUS_TMUX_AGENT_CLEANUP_INTERVAL_MS",
@@ -101,6 +104,7 @@ RUNTIME_SETTINGS = ordered_unique(
         "MOBIUS_TOKEN_PROXY_PORT",
         "MOBIUS_MOBILE_SYNC_REPO",
         "GITHUB_TOKEN_DESKTOP",
+        "MOBIUS_DESKTOP_SYNC_ENABLED",
         "USER_ISOLATION_METHOD",
         "USER_ISOLATION_DOCKER_IMAGE",
     ]
@@ -153,6 +157,9 @@ class EnvFileLoader:
     environ: MutableMapping[str, str] = field(default_factory=lambda: os.environ)
     setting_source: dict[str, str] = field(default_factory=dict)
     loaded_env_keys: set[str] = field(default_factory=set)
+    # 写在文件里、但被外部环境顶掉的键 → {key: 该值原本来自哪个文件}
+    # Keys whose file value lost to an already-present environment variable.
+    skipped_overrides: dict[str, str] = field(default_factory=dict)
 
     def mark_preexisting(self) -> None:
         for key in self.known_settings:
@@ -177,6 +184,12 @@ class EnvFileLoader:
                     current_source = self.setting_source.get(key, "loaded from external environment")
                     self.setting_source[key] = current_source
                     if current_source != source:
+                        # 只看"外部环境顶掉文件"这一种: 文件之间的优先级 (.env > .env.default)
+                        # 是设计如此, 不该报警. 外部环境胜出才是"改了 .env 却不生效"的根因.
+                        # Only external-env shadows are suspicious; file precedence between
+                        # .env and .env.default is by design and must not spam warnings.
+                        if current_source.startswith("loaded from external environment"):
+                            self.skipped_overrides[key] = source
                         continue
 
                 self.environ[key] = value
@@ -184,6 +197,14 @@ class EnvFileLoader:
                 self.loaded_env_keys.add(key)
 
         return "loaded"
+
+    def shadowed_settings(self) -> list[tuple[str, str, str]]:
+        """(key, 被忽略的文件来源, 实际生效来源) — 供启动横幅与日志展示."""
+        rows: list[tuple[str, str, str]] = []
+        for key in sorted(self.skipped_overrides):
+            effective = self.setting_source.get(key, "loaded from external environment")
+            rows.append((key, self.skipped_overrides[key], effective))
+        return rows
 
     def load_runtime_json(self, env_file: Path, source: str) -> str:
         if not env_file.is_file():

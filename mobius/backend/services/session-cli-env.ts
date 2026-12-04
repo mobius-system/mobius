@@ -19,8 +19,25 @@
 import * as path from 'path'
 import jwt from 'jsonwebtoken'
 
+import { db } from '../../db'
 import { APP_DIR, JWT_SECRET, PORT } from '../config'
 import { reminderHookBaseUrl } from './session-reminder-hook'
+
+/**
+ * Current token_version for a user (0 when the row is gone).
+ * The CLI token must carry it, otherwise an account whose password was just changed
+ * would keep a token the middleware already considers stale.
+ */
+function tokenVersionFor(userId: string): number {
+  try {
+    const row = db.prepare(
+      `SELECT token_version FROM users WHERE id = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+    ).get(userId) as { token_version?: number } | undefined
+    return Number(row?.token_version ?? 0)
+  } catch {
+    return 0
+  }
+}
 
 export interface SessionCliEnvInput {
   userId: string
@@ -54,9 +71,13 @@ export function buildSessionCliEnv(input: SessionCliEnvInput): SessionCliEnv {
     cliDir: path.join(APP_DIR, 'mobius', 'scripts', 'cli'),
     vars: {
       MOBIUS_BASE: reminderHookBaseUrl({ isolated: !!input.isolated, backendPort: PORT }),
-      // 所有 CLI 共用一枚令牌: 中间件只读 id, session_id 仅用于审计与日志关联
-      // One token for every CLI: the middleware reads id; session_id is for audit
-      MOBIUS_CLI_JWT: jwt.sign({ id: userId, session_id: sessionId }, JWT_SECRET, { expiresIn: '7d' }),
+      // 所有 CLI 共用一枚令牌: 中间件只读 id 和 tv, session_id 仅用于审计与日志关联
+      // One token for every CLI: the middleware reads id and tv; session_id is for audit
+      MOBIUS_CLI_JWT: jwt.sign(
+        { id: userId, session_id: sessionId, tv: tokenVersionFor(userId) },
+        JWT_SECRET,
+        { expiresIn: '7d' },
+      ),
     },
   }
 }

@@ -8779,7 +8779,167 @@ function AdminProjectPermissionsPanel() {
   )
 }
 
-export type AdminPanelTab = 'users' | 'project-permissions' | 'runtime' | 'others' | 'settings' | 'assistant' | 'models' | 'migration' | 'sandboxes'
+// =====================================================================
+// 个人安全: 登录 IP 白名单 (per-user). 每个用户只配置自己的账号, 管理员也一样.
+// 服务端从 X-Forwarded-For 最右项取真实客户端 IP (前置 nginx 追加), 这里展示检测结果
+// 并支持「加入当前 IP」, 防止把自己锁在门外.
+// =====================================================================
+type IpWhitelistPayload = {
+  enabled: boolean
+  entries: string[]
+  clientIp: string | null
+  remoteAddress: string | null
+  viaProxy: boolean
+  currentIpInWhitelist: boolean
+}
+
+function PersonalSecurityPanel() {
+  const [enabled, setEnabled] = useState(false)
+  const [entriesText, setEntriesText] = useState('')
+  const [meta, setMeta] = useState<IpWhitelistPayload | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [savedFlash, setSavedFlash] = useState(false)
+  const [error, setError] = useState('')
+
+  const applyPayload = (next: IpWhitelistPayload) => {
+    setMeta(next)
+    setEnabled(next.enabled)
+    setEntriesText((next.entries || []).join('\n'))
+  }
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const next = await api('/api/profile/ip-whitelist') as IpWhitelistPayload
+      applyPayload(next)
+      setError('')
+    } catch (e: any) {
+      setError(e?.message || String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { void load() }, [])
+
+  const parseEntries = () => entriesText.split('\n').map((line) => line.trim()).filter(Boolean)
+
+  const addCurrentIp = () => {
+    const ip = meta?.clientIp
+    if (!ip) return
+    const lines = parseEntries()
+    if (lines.includes(ip)) return
+    lines.push(ip)
+    setEntriesText(lines.join('\n'))
+  }
+
+  const save = async () => {
+    const entries = parseEntries()
+    if (enabled && entries.length === 0) {
+      setError('启用白名单前至少填写一条 IP 或网段')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const next = await api('/api/profile/ip-whitelist', {
+        method: 'PUT',
+        body: JSON.stringify({ enabled, entries }),
+      }) as IpWhitelistPayload
+      applyPayload(next)
+      setSavedFlash(true)
+      window.setTimeout(() => setSavedFlash(false), 1500)
+    } catch (e: any) {
+      setError(e?.message || String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const lockedOut = enabled && !!meta && !loading && !meta.currentIpInWhitelist
+
+  return (
+    <div className="flex flex-col gap-3">
+      <section className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <KeyRound className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+              登录 IP 白名单
+            </h3>
+            <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+              开启后，只有名单中的 IP 或网段可以登录你的账号。支持单个 IP（如 1.2.3.4）和 CIDR 网段（如 223.104.40.0/24），每行一条。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading || saving}
+            title="刷新"
+            className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-[var(--border-color)] text-[var(--text-secondary)] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        <div className="mb-3 rounded-md border px-3 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-secondary)' }}>
+          <div>
+            服务端识别到的当前访问 IP：
+            <span className="ml-1 font-mono" style={{ color: 'var(--text-primary)' }}>{loading ? '检测中…' : (meta?.clientIp || '未知')}</span>
+            {meta?.viaProxy && meta.remoteAddress && (
+              <span style={{ color: 'var(--text-muted)' }}>（经代理 {meta.remoteAddress} 转发）</span>
+            )}
+          </div>
+          {!loading && meta && (
+            <div className="mt-1" style={{ color: meta.currentIpInWhitelist ? 'var(--text-muted)' : '#f59e0b' }}>
+              {meta.currentIpInWhitelist ? '该 IP 已在当前名单内' : '该 IP 不在当前名单内'}
+            </div>
+          )}
+        </div>
+
+        {lockedOut && (
+          <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[length:var(--fs-sm)] text-amber-400">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>警告：白名单已启用，但当前访问 IP 不在名单内，下次登录会被拒绝。请点「加入当前 IP」后保存。</span>
+          </div>
+        )}
+
+        {error && <div className="mb-3 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-[length:var(--fs-sm)] text-red-400">{error}</div>}
+
+        <label className="mb-3 flex items-center gap-2 text-[length:var(--fs-md)]" style={{ color: 'var(--text-primary)' }}>
+          <input type="checkbox" checked={enabled} disabled={loading || saving} onChange={(e) => setEnabled(e.target.checked)} />
+          启用登录 IP 白名单
+        </label>
+
+        <label className="block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+          白名单（每行一条 IP 或 CIDR 网段）
+          <textarea
+            value={entriesText}
+            onChange={(e) => { setEntriesText(e.target.value); setError('') }}
+            rows={8}
+            spellCheck={false}
+            placeholder={'223.104.40.0/24\n111.196.165.0/24'}
+            className="mt-1 w-full rounded-md border px-2.5 py-2 font-mono text-[length:var(--fs-md)]"
+            style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-primary)' }}
+          />
+        </label>
+
+        <div className="mt-3 flex items-center gap-2">
+          <button type="button" onClick={() => void save()} disabled={loading || saving} className="h-8 rounded-md px-3 text-[length:var(--fs-sm)] btn-primary disabled:opacity-50">
+            {saving ? '保存中…' : '保存'}
+          </button>
+          <button type="button" onClick={addCurrentIp} disabled={loading || saving || !meta?.clientIp} className="h-8 rounded-md border border-[var(--border-color)] px-3 text-[length:var(--fs-sm)] disabled:opacity-50" style={{ color: 'var(--text-secondary)' }}>
+            加入当前 IP
+          </button>
+          {savedFlash && <span className="inline-flex items-center gap-1 text-[length:var(--fs-sm)] text-emerald-400"><Check className="h-3.5 w-3.5" />已保存</span>}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export type AdminPanelTab = 'users' | 'project-permissions' | 'runtime' | 'others' | 'settings' | 'assistant' | 'models' | 'migration' | 'sandboxes' | 'personal-security'
 
 const ADMIN_PANEL_TABS: { key: AdminPanelTab; label: string; icon: ReactNode }[] = [
   { key: 'users', label: '用户管理', icon: <UsersIcon className="h-3.5 w-3.5" /> },
@@ -8790,13 +8950,14 @@ const ADMIN_PANEL_TABS: { key: AdminPanelTab; label: string; icon: ReactNode }[]
   { key: 'migration', label: 'Skill与Memory管理', icon: <Package className="h-3.5 w-3.5" /> },
   { key: 'assistant', label: '管理员小莫配置', icon: <Sparkles className="h-3.5 w-3.5" /> },
   { key: 'others', label: '其他设置', icon: <SlidersHorizontal className="h-3.5 w-3.5" /> },
+  { key: 'personal-security', label: '个人安全', icon: <KeyRound className="h-3.5 w-3.5" /> },
   { key: 'sandboxes', label: '容器管理', icon: <Container className="h-3.5 w-3.5" /> },
 ]
 
 // 普通用户能进的 tab: 「Skill与Memory管理」只管自己的用户级条目与自己做主的项目,
-// 「其他设置」是浏览器本地设置 (Logo / 名称 / 文本遮蔽规则), 都不涉及全站数据.
-// 其余 tab 全是全站管理面, 对普通用户既不显示也不可达.
-const NON_ADMIN_PANEL_TAB_KEYS: readonly AdminPanelTab[] = ['migration', 'others']
+// 「其他设置」是浏览器本地设置 (Logo / 名称 / 文本遮蔽规则),「个人安全」只读写自己的
+// IP 白名单, 都不涉及全站数据. 其余 tab 全是全站管理面, 对普通用户既不显示也不可达.
+const NON_ADMIN_PANEL_TAB_KEYS: readonly AdminPanelTab[] = ['migration', 'others', 'personal-security']
 
 export function AdminPanel({ onClose, initialTab }: { onClose: () => void; initialTab?: AdminPanelTab }) {
   const isAdmin = useStore((s) => s.user?.role === 'admin')
@@ -8995,6 +9156,7 @@ export function AdminPanel({ onClose, initialTab }: { onClose: () => void; initi
           )}
 
           {activeTab === 'migration' && <SkillMemoryMigrationPanel />}
+          {activeTab === 'personal-security' && <PersonalSecurityPanel />}
           {activeTab === 'sandboxes' && <AdminSandboxesPanel />}
 
           {activeTab === 'runtime' && error && (

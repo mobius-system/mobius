@@ -1431,26 +1431,26 @@ router.get('/:id/features/git-diff', auth, (req: express.Request, res: express.R
   }
 });
 
-// 从会话 JSONL 转录里重建本会话创建过的 cron 任务: 扫描 CronCreate / CronDelete 工具调用,
-// 用 tool_result 里的 "Scheduled ... job <id>" 把 CronCreate 配对出 jobId, 减去已 CronDelete 的,
-// 得到仍活跃的. durable 任务已落盘 scheduled_tasks.json, 调用方按 id 去重; 这里返回所有活跃任务.
-// 用途: 非 durable(session-only)任务不落盘, 只有转录里有痕迹 — 这是唯一能从外部看到它们的方式.
+/*
+ * Reconstruct session-only CronCreate/CronDelete tasks by streaming the transcript in 256 KB chunks
+ * so multi-hundred-MB jsonl files never blow V8 string limits or heap.
+ */
 function scanSessionCronTasksFromTranscript(jsonlPath: string): Array<{ id: string; cron: string; prompt: string; recurring: boolean; durable: boolean }> {
   const createdInfo = new Map<string, { cron: string; prompt: string; recurring: boolean; durable: boolean }>();
   const jobIdByToolUse = new Map<string, string>();
   const deletedIds = new Set<string>();
-  let raw = '';
-  try { raw = fs.readFileSync(jsonlPath, 'utf8'); } catch { return []; }
-  for (const line of raw.split('\n')) {
-    if (!line) continue;
+
+  const consumeLine = (lineBuf: Buffer) => {
+    if (lineBuf.length === 0) return;
+    const line = lineBuf.toString('utf8');
     // 廉价预过滤: 只解析可能相关的行, 避免对大转录逐行 JSON.parse.
     // 注意回报措辞 job/task 两种格式混杂存在 (不同 CC 版本/路径), 必须都兼容.
     if (!line.includes('CronCreate') && !line.includes('CronDelete')
-      && !line.includes('Scheduled recurring') && !line.includes('Scheduled one-shot')) continue;
+      && !line.includes('Scheduled recurring') && !line.includes('Scheduled one-shot')) return;
     let obj: any;
-    try { obj = JSON.parse(line); } catch { continue; }
+    try { obj = JSON.parse(line); } catch { return; }
     const blocks = obj?.message?.content;
-    if (!Array.isArray(blocks)) continue;
+    if (!Array.isArray(blocks)) return;
     for (const b of blocks) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'tool_use' && b.name === 'CronCreate') {
@@ -1468,7 +1468,49 @@ function scanSessionCronTasksFromTranscript(jsonlPath: string): Array<{ id: stri
         if (m) jobIdByToolUse.set(String(b.tool_use_id), m[1]);
       }
     }
+  };
+
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(jsonlPath, 'r');
+    const size = fs.fstatSync(fd).size;
+    const CHUNK = 256 * 1024;
+    let pos = 0;
+    let carryChunks: Buffer[] = [];
+    while (pos < size) {
+      const want = Math.min(CHUNK, size - pos);
+      const buf = Buffer.alloc(want);
+      const n = fs.readSync(fd, buf, 0, want, pos);
+      if (n <= 0) break;
+      const sub = n === want ? buf : buf.subarray(0, n);
+      let from = 0;
+      let nl = sub.indexOf(10, from);
+      if (nl < 0) {
+        carryChunks.push(sub);
+        pos += n;
+        continue;
+      }
+      while (nl >= 0) {
+        if (carryChunks.length > 0) {
+          if (nl > from) carryChunks.push(sub.subarray(from, nl));
+          consumeLine(Buffer.concat(carryChunks));
+          carryChunks = [];
+        } else {
+          consumeLine(sub.subarray(from, nl));
+        }
+        from = nl + 1;
+        nl = sub.indexOf(10, from);
+      }
+      if (from < sub.length) carryChunks = [sub.subarray(from)];
+      pos += n;
+    }
+    if (carryChunks.length > 0) consumeLine(Buffer.concat(carryChunks));
+  } catch {
+    return [];
+  } finally {
+    if (fd != null) { try { fs.closeSync(fd); } catch {} }
   }
+
   const out: Array<{ id: string; cron: string; prompt: string; recurring: boolean; durable: boolean }> = [];
   for (const [tuId, info] of createdInfo) {
     const jobId = jobIdByToolUse.get(tuId);
@@ -1514,8 +1556,10 @@ router.get('/:id/features/scheduled-tasks', auth, (req: express.Request, res: ex
       try { lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')); } catch { lock = null; }
     }
     const schedulerAlive = !!(lock && typeof lock.pid === 'number' && pidExists(lock.pid));
-    // session-only 任务从转录重建, 再按 id 去掉已落盘的 durable 任务 (避免重复).
-    const jsonlPath = sessionJsonlPath(session, sessionId);
+    // session-only 任务仅 Claude Code 会写 CronCreate; 非 CC 后端 (如 GB 级 Codex rollout) 直接跳过扫描
+    // Only Claude Code writes CronCreate tool calls; skip scanning non-CC backends (e.g. multi-GB Codex rollouts)
+    const sessionBackend = backendForSession(session);
+    const jsonlPath = sessionBackend?.name === 'tmux-claude-code' ? sessionJsonlPath(session, sessionId) : null;
     let sessionTasks: any[] = [];
     if (jsonlPath) {
       const fileIds = new Set(tasks.map((t: any) => String(t.id)));
@@ -2281,8 +2325,9 @@ issueScoped.post('/', auth, async (req: express.Request, res: express.Response) 
     const project = Projects.findById(issue.project_id) as any;
     const bindPath = (project?.bind_path || '').trim();
     if (!bindPath) { res.status(400).json({ error: '当前项目未绑定路径, 无法创建 Session 转接文档' }); return; }
+    // 转接文档从会话历史库构建, jsonlPath 仅用于同步喂库 — 拿不到也照常出文档
+    // The digest is built from the history store; jsonlPath only feeds the sync
     const jsonlPath = sessionJsonlPath(sourceSession, continueFromSessionId);
-    if (!jsonlPath) { res.status(400).json({ error: '旧 Session 没有可读取的 JSONL 记录' }); return; }
     try {
       transferResult = writeSessionTransferBundle({
         bindPath,

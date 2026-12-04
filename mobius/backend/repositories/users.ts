@@ -4,9 +4,11 @@ import { randomUUID } from 'crypto';
 import { db } from '../../db';
 import { isWithin } from '../services/file-access';
 import {
+  EXTENSION_SYSTEM_USER_ID,
   WORKSPACE_ROOT,
   workDirFor,
 } from '../config';
+import { isReservedAccount } from '../services/reserved-accounts';
 import type { UserRow, UserGroupRawRow } from '../types/rows';
 import type * as BetterSqlite3 from 'better-sqlite3';
 
@@ -54,7 +56,8 @@ const restoreUser = db.prepare(`
       role = @role,
       work_dir = @work_dir,
       group_id = @group_id,
-      deleted_at = NULL
+      deleted_at = NULL,
+      token_version = token_version + 1
   WHERE id = @id
 `) as BetterSqlite3.Statement;
 
@@ -539,7 +542,7 @@ const Users = {
     WHERE u.id = ? COLLATE NOCASE AND ${ACTIVE_USER_SQL}
   `).get(id) as UserRow | undefined),
   findAuthById: (id: string) => ensureUsableWorkDir(db.prepare(`
-    SELECT u.id, u.display_name, u.role, u.work_dir, u.group_id, g.name AS group_name
+    SELECT u.id, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name
     FROM users u
     LEFT JOIN user_groups g ON g.id = u.group_id
     WHERE u.id = ? AND ${ACTIVE_USER_SQL}
@@ -565,7 +568,9 @@ const Users = {
         group_name: row.group_name || DEFAULT_GROUP_NAME,
       };
       return shaped.deleted_at ? shaped : ensureUsableWorkDir(shaped);
-    });
+    // 保留账号 (system) 是拓展项目 URL 的命名空间占位, 不是员工: 不出现在员工管理列表里,
+    // 免得被当成可改密码/可删除的普通账号.
+    }).filter((row) => !isReservedAccount(row.id));
   },
   listGroups: (): Array<GroupRow | null> => {
     ensureDefaultGroup();
@@ -670,11 +675,28 @@ const Users = {
     SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE id = ? AND ${ACTIVE_USER_SQL}
   `).run(id),
-  updatePassword: (id: string, hash: string) => db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(hash, id),
+  // 改密的同时递增 token_version: 该账号此前签发的 JWT (含终端/IDE/CLI) 立刻失效.
+  updatePassword: (id: string, hash: string) => db.prepare(`UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(hash, id),
   updateRole: (id: string, role: string) => db.prepare(`UPDATE users SET role = ? WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(role, id),
   updateDisplayName: (id: string, displayName: string) => db.prepare(`UPDATE users SET display_name = ? WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(displayName, id),
-  activeAdminCount: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND ${ACTIVE_USER_SQL}`).get() as { c: number }).c,
-  countAll: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE ${ACTIVE_USER_SQL}`).get() as { c: number }).c,
+  // 保留账号只做命名空间占位, 不参与"还剩几个管理员"的判断, 否则会把最后一个真人管理员放走.
+  activeAdminCount: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_ID) as { c: number }).c,
+  countAll: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_ID) as { c: number }).c,
+  // 每次拓展注册表重载时调用: 把保留账号还原成"不可登录的占位行".
+  // 被改出密码 / 被降级 / 被软删都算篡改; 还原时递增 token_version, 吊销它可能已签发的令牌.
+  repairReservedAccount: (id: string): boolean => {
+    const row = db.prepare('SELECT id, password_hash, role, deleted_at FROM users WHERE id = ?').get(id) as
+      { id: string; password_hash: string; role: string; deleted_at: string | null } | undefined;
+    if (!row) return false;
+    const dirty = row.password_hash !== '' || row.role !== 'admin' || (row.deleted_at !== null && row.deleted_at !== '');
+    if (!dirty) return false;
+    db.prepare(`
+      UPDATE users
+      SET password_hash = '', role = 'admin', deleted_at = NULL, token_version = token_version + 1
+      WHERE id = ?
+    `).run(id);
+    return true;
+  },
 };
 
 export { Users };

@@ -11,6 +11,14 @@ process.env.MOBIUS_AGENT_HISTORY_STORE_PATH = path.join(root, 'history.db')
 const history = require('../backend/services/mobius-agent-history')
 const service = require('../backend/services/search/service')
 
+async function waitFor(predicate, label) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    if (predicate()) return
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`timed out waiting for ${label}`)
+}
+
 async function main() {
   assert.strictEqual(cpuRestMs(35, 10, 1), 97)
   assert.strictEqual(cpuRestMs(35, 200, 1), 0)
@@ -83,8 +91,33 @@ async function main() {
   await new Promise(resolve => setTimeout(resolve, 1500))
   const afterLock = verification.prepare('SELECT last_rowid FROM history_search_state').get().last_rowid
   assert.ok(afterLock > beforeLock, 'indexing must resume after yielding to a foreground write lock')
-  verification.close()
   console.log(`chat writes during indexing: 40/40 saved, max ${maximumWriteMs.toFixed(1)}ms`)
+  // 原始记录已消失的会话 (无路径 / 文件被删) 由索引器登记后不再算「尚未归集」; 不在清单里的会话仍计入.
+  // Sessions whose transcript is gone (no path / file deleted) are recorded by the indexer and stop
+  // counting as "not yet ingested"; a session absent from the inventory still counts.
+  const vanished = path.join(root, 'vanished.jsonl')
+  service.refreshSearchSources([{ sessionId: 'inside', path: source, backend: 'tmux-codex' },
+    { sessionId: 'no-path', path: null, backend: 'tmux-claude-code' },
+    { sessionId: 'vanished', path: vanished, backend: 'tmux-codex' }])
+  await waitFor(() => verification.prepare("SELECT COUNT(*) c FROM history_search_unavailable WHERE session_id IN ('no-path','vanished')").get().c === 2,
+    'indexer to record transcript-less sessions')
+  const swept = await service.searchHistory({ ...request, sessionIds: ['no-path', 'vanished', 'outside'] }, new AbortController().signal)
+  assert.strictEqual(swept.unavailable_sessions, 1)
+  assert.strictEqual(swept.missing_sessions, 2)
+  // 粘性错误自愈: 旧版截断检测留下的 error 在文件确实比书签短时被书签重置分支清掉.
+  // Sticky-error recovery: an error left by the old truncation detector clears once the file is shorter than the bookmark.
+  const shrunk = path.join(root, 'shrunk.jsonl')
+  const firstLine = JSON.stringify({ uuid: 'shrunk-1', type: 'assistant', message: { role: 'assistant', content: '第一行' } }) + '\n'
+  fs.writeFileSync(shrunk, firstLine + JSON.stringify({ uuid: 'shrunk-2', type: 'assistant', message: { role: 'assistant', content: '第二行' } }) + '\n')
+  history.syncSession('shrunk', shrunk)
+  verification.prepare("UPDATE ingest_state SET error=? WHERE session_id='shrunk'").run('原生 jsonl 变小')
+  fs.writeFileSync(shrunk, firstLine)
+  service.refreshSearchSources([{ sessionId: 'shrunk', path: shrunk, backend: 'tmux-codex' }])
+  await waitFor(() => {
+    const state = verification.prepare("SELECT error, primary_read_bytes b FROM ingest_state WHERE session_id='shrunk'").get()
+    return state.error === null && state.b === Buffer.byteLength(firstLine)
+  }, 'sticky truncation error to self-heal')
+  verification.close()
   console.log('indexed-search-worker: ok')
 }
 

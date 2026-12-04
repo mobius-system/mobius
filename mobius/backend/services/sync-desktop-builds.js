@@ -151,6 +151,15 @@ async function syncDesktopBuilds(options = {}) {
     log = console.log,
   } = options;
 
+  // 单站点本地发布：build.py 会在目录里写 .local-publish 标记。
+  // 任何实例（包括用同一份代码起的测试后端）看到标记都不得用 GitHub Release 覆盖本地清单。
+  // A local publish marker from build.py wins over GitHub sync in every instance sharing this code.
+  const localMarker = path.join(DESKTOP_BUILDS_DIR, ".local-publish");
+  if (fs.existsSync(localMarker)) {
+    log(`[desktop-sync] skipped: local publish marker present (${localMarker})`);
+    return { ok: true, skipped: true, tag: null, version: "", downloaded: 0, cached: 0, failed: 0, elapsed: 0, files: [] };
+  }
+
   const startTime = Date.now();
   log(`[desktop-sync] Checking latest release from ${REPO}...`);
 

@@ -40,6 +40,8 @@ import { webTerminalAllowedFor } from '../services/user-isolation';
 import { Sessions } from '../repositories/sessions';
 // @ts-ignore
 import { Projects } from '../repositories/projects';
+import { Users } from '../repositories/users';
+import { isReservedAccount } from '../services/reserved-accounts';
 // @ts-ignore — service 仍是 .js
 import * as modelRegistry from '../services/model-registry';
 
@@ -69,7 +71,12 @@ function verifyUser(token: string | null): { id: string; role?: string } | null 
   if (!token) return null;
   try {
     const u = jwt.verify(token, JWT_SECRET) as any;
-    return u && u.id ? { id: u.id, role: u.role } : null;
+    if (!u || !u.id || isReservedAccount(u.id)) return null;
+    // 不能只信票面上的 id/role: 账号可能已被软删, 或改过密码导致票面 tv 过期.
+    const dbUser = Users.findAuthById(String(u.id)) as { id: string; role?: string; token_version?: number } | undefined;
+    if (!dbUser) return null;
+    if (Number(u.tv ?? 0) !== Number(dbUser.token_version ?? 0)) return null;
+    return { id: dbUser.id, role: dbUser.role };
   } catch {
     return null;
   }

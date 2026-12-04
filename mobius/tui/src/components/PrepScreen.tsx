@@ -279,7 +279,7 @@ function toItems(arr: { id: string; name: string; description?: string }[]): Sel
 // the normal Select for keyboard navigation. Enter in the search field chooses
 // the first matching row, which keeps the common "type a unique name, Enter"
 // workflow to one step.
-function SearchableSelect({
+export function SearchableSelect({
   items,
   createItem,
   title,
@@ -287,6 +287,7 @@ function SearchableSelect({
   onSelect,
   onCreate,
   onQuit,
+  initialActive,
 }: {
   items: SelectItem[]
   createItem?: SelectItem
@@ -295,6 +296,8 @@ function SearchableSelect({
   onSelect: (value: string) => void
   onCreate?: () => void
   onQuit?: () => void
+  /** Row highlighted before the user moves; defaults to the first real item (after the prepended create row). */
+  initialActive?: number
 }) {
   const [query, setQuery] = useState('')
   const [focus, setFocus] = useState<'search' | 'list'>('search')
@@ -337,6 +340,7 @@ function SearchableSelect({
           : <Select
               items={visibleItems}
               focused={focus === 'list'}
+              initialActive={initialActive ?? (createItem ? 1 : 0)}
               onBack={() => setFocus('search')}
               onSelect={choose}
             />}

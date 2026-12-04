@@ -54,4 +54,43 @@ const uuidFallback = projectHistoryEntryImages('image-session-test', {
 }, 'sha1:stored-row')
 assert.match(uuidFallback.message.content[0].source.url, /entry_uuid=sha1%3Astored-row/)
 
+// MCP ImageContent ({ type: 'image', data, mimeType }) inside stringified event_msg/item_completed
+const mcpEntry = {
+  uuid: 'mcp-image-entry',
+  type: 'event_msg',
+  payload: {
+    type: 'item_completed',
+    item: {
+      type: 'McpToolCall',
+      result: {
+        content: [{
+          type: 'text',
+          text: JSON.stringify({
+            content: [
+              { type: 'image', data: base64, mimeType: 'image/png' },
+              { type: 'text', text: 'film.png' },
+            ],
+          }),
+        }],
+      },
+    },
+  },
+}
+const projectedMcp = projectHistoryEntryImages('image-session-test', mcpEntry)
+const parsedMcpText = JSON.parse(projectedMcp.payload.item.result.content[0].text)
+assert.strictEqual(parsedMcpText.content[0].data, undefined)
+assert.match(parsedMcpText.content[0].url, /^\/access_base64_image\?.*entry_uuid=mcp-image-entry.*image_index=0/)
+assert.strictEqual(JSON.stringify(projectedMcp).includes(base64), false)
+assert.deepStrictEqual(historyEntryImageAt(mcpEntry, 0), { mime: 'image/png', base64 })
+
+// Multi-megabyte base64 data URL must not trigger RegExp stack overflow
+const giantBase64 = Buffer.alloc(4 * 1024 * 1024, 0x41).toString('base64')
+const giantEntry = {
+  uuid: 'giant-image-entry',
+  payload: { output: [{ type: 'input_image', image_url: `data:image/png;base64,${giantBase64}` }] },
+}
+const projectedGiant = projectHistoryEntryImages('image-session-test', giantEntry)
+assert.match(projectedGiant.payload.output[0].image_url, /^\/access_base64_image\?.*image_index=0/)
+assert.strictEqual(historyEntryImageAt(giantEntry, 0)?.base64.length, giantBase64.length)
+
 console.log('✅ history-image-payload: all assertions passed')

@@ -91,6 +91,8 @@ interface Branding {
   systemNameEn: string
   hiddenFolderName: string
   appDir: string
+  aimuxVersion: string
+  tuiInstallerVersion: string
 }
 
 declare global {
@@ -112,6 +114,8 @@ const DEFAULT_BRANDING: Branding = {
   systemNameEn: 'Mobius',
   hiddenFolderName: '.mobius',
   appDir: '',
+  aimuxVersion: '0.3.93',
+  tuiInstallerVersion: '21',
 }
 
 function loadRawBranding(): Branding {
@@ -123,6 +127,8 @@ function loadRawBranding(): Branding {
     systemNameEn: typeof injected.systemNameEn === 'string' ? injected.systemNameEn : DEFAULT_BRANDING.systemNameEn,
     hiddenFolderName: typeof injected.hiddenFolderName === 'string' && injected.hiddenFolderName ? injected.hiddenFolderName : DEFAULT_BRANDING.hiddenFolderName,
     appDir: typeof injected.appDir === 'string' ? injected.appDir : DEFAULT_BRANDING.appDir,
+    aimuxVersion: typeof injected.aimuxVersion === 'string' && injected.aimuxVersion ? injected.aimuxVersion : DEFAULT_BRANDING.aimuxVersion,
+    tuiInstallerVersion: typeof injected.tuiInstallerVersion === 'string' && injected.tuiInstallerVersion ? injected.tuiInstallerVersion : DEFAULT_BRANDING.tuiInstallerVersion,
   }
 }
 
@@ -145,6 +151,12 @@ export const HIDDEN_FOLDER_NAME = RAW_BRANDING.hiddenFolderName
 // 仓库根绝对路径 (APP_DIR): 同样由 index.html 同步注入, 启动时定型. 用于给 agent 展示 skill 绝对路径等,
 // 避免前端硬编码部署路径. 空字符串表示后端未下发 (旧版), 调用方需自行回退.
 export const APP_DIR = RAW_BRANDING.appDir
+
+// 目标 aimux 版本 (安装命令等文案): 同样由后端 branding 下发, 未下发时回退到默认值.
+export const AIMUX_VERSION = RAW_BRANDING.aimuxVersion
+
+// Windows 一键安装脚本序号 (安装弹窗的 install-v<N>.ps1 / tui-install-v<N>.cmd 文件名).
+export const TUI_INSTALLER_VERSION = RAW_BRANDING.tuiInstallerVersion
 
 interface User {
   id: string

@@ -38,6 +38,7 @@ import {
 } from '../services/agent-prompt-events';
 import { runningFlagPathOf, failedFlagPathOf, readFailedFlag } from '../utils/session-flags';
 import { isolationAllowsNormalUsers } from '../services/user-isolation';
+import { isReservedAccount } from '../services/reserved-accounts';
 
 const router = express.Router();
 
@@ -186,6 +187,8 @@ function tryCreateWorkDir(workDir: string): string | null {
 
 function createEmployeeAccount(input: EmployeeInput | null | undefined): any {
   const payload = normalizeEmployeePayload(input);
+  // 保留账号 (system) 不是员工: 既不能新建, 也不能借"软删恢复"把密码塞进去.
+  if (isReservedAccount(payload.id)) throw errorWithStatus('系统保留账号不允许创建或恢复', 400);
   // 先把工作目录审一遍再建号: 普通用户必须落在工作区根下; 指向已有内容的目录 /
   // 别人的工作目录一律拒绝.
   assertWorkDirAssignable(payload.id, payload.work_dir, payload.role);
@@ -647,6 +650,12 @@ router.post('/users', adminAuth, (req: express.Request, res: express.Response) =
       return res.status(503).json({ error: 'Landlock 沙盒不可用，当前禁止创建普通用户账号', code: 'AGENT_SANDBOX_UNAVAILABLE' });
     }
     const user = createEmployeeAccount(req.body || {});
+    AdminAuditLog.record({
+      adminId: adminReqUser(req).id,
+      action: user.status === 'restored' ? 'restore-user' : 'create-user',
+      resourceType: 'user',
+      resourceId: user.id,
+    });
     res.status(user.status === 'created' ? 201 : 200).json({ ok: true, user });
   } catch (e) {
     const err = e as RepoError;
@@ -687,6 +696,10 @@ router.post('/users/bulk', adminAuth, (req: express.Request, res: express.Respon
     }
   }
 
+  const bulkActor = adminReqUser(req).id;
+  for (const u of [...created, ...restored]) {
+    AdminAuditLog.record({ adminId: bulkActor, action: 'create-user', resourceType: 'user', resourceId: u.id });
+  }
   res.json({
     ok: failed.length === 0,
     created,
@@ -703,6 +716,7 @@ router.post('/users/bulk', adminAuth, (req: express.Request, res: express.Respon
 
 router.patch('/users/:id/group', adminAuth, (req: express.Request, res: express.Response) => {
   try {
+    if (isReservedAccount(req.params.id)) { res.status(400).json({ error: '系统保留账号不允许修改' }); return; }
     const body = (req.body || {}) as {
       group_id?: unknown;
       groupId?: unknown;
@@ -726,6 +740,8 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
   try {
     const me = adminReqUser(req);
     const id = String(req.params.id || '').trim();
+    // 保留账号 (system) 只做命名空间占位: 不能改密码/角色/目录, 否则就成了隐蔽的第二个管理员身份.
+    if (isReservedAccount(id)) { res.status(400).json({ error: '系统保留账号不允许修改' }); return; }
     const target = Users.findById(id);
     if (!target) { res.status(404).json({ error: '员工账号不存在或已删除' }); return; }
     const body = req.body || {};
@@ -768,7 +784,13 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
     if (typeof pwd === 'string' && pwd.length > 0) {
       if (pwd.length < 6) { res.status(400).json({ error: '密码至少 6 位' }); return; }
       Users.updatePassword(id, bcrypt.hashSync(pwd, 10));
+      // 改密本身就把目标账号此前签发的 JWT 全部作废 (token_version+1), 这里再留痕.
+      AdminAuditLog.record({ adminId: me.id, action: 'reset-user-password', resourceType: 'user', resourceId: id });
     }
+    if (hasField('role') && effectiveRole !== target.role) {
+      AdminAuditLog.record({ adminId: me.id, action: 'change-user-role', resourceType: 'user', resourceId: id });
+    }
+    AdminAuditLog.record({ adminId: me.id, action: 'update-user', resourceType: 'user', resourceId: id });
     const fresh = Users.findById(id);
     res.json({ ok: true, user: { id: fresh?.id, display_name: fresh?.display_name, role: fresh?.role, work_dir: fresh?.work_dir } });
   } catch (e) {
@@ -780,6 +802,7 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
 router.delete('/users/:id', adminAuth, (req: express.Request, res: express.Response) => {
   const user = adminReqUser(req);
   const id = String(req.params.id || '').trim();
+  if (isReservedAccount(id)) { res.status(400).json({ error: '系统保留账号不允许删除' }); return; }
   if (id === user.id) { res.status(400).json({ error: '不能删除当前登录账号' }); return; }
   const target = Users.findById(id);
   if (!target) { res.status(404).json({ error: '员工账号不存在或已删除' }); return; }
@@ -789,6 +812,7 @@ router.delete('/users/:id', adminAuth, (req: express.Request, res: express.Respo
   }
   const result = Users.softDelete(id) as { changes?: number };
   if ((result.changes ?? 0) <= 0) { res.status(404).json({ error: '员工账号不存在或已删除' }); return; }
+  AdminAuditLog.record({ adminId: user.id, action: 'delete-user', resourceType: 'user', resourceId: id });
   res.json({ ok: true });
 });
 

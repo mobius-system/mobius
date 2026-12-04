@@ -470,9 +470,10 @@ async function testPrepRender() {
     // Only the highlighted row carries its description; unfocused rows stay
     // compact and show their names alone.
     ok(!frame.includes('已有项目A - 第一行') && !frame.includes('已有项目B - 单行描述'), 'unfocused project rows omit their descriptions')
+    // The cursor opens on the skip row; the first ↓ only moves focus into the list.
+    ok(frame.includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'easy-default project is the default highlight')
     stdin.write('\x1b[B'); await delay(15) // move focus from search to the list
-    stdin.write('\x1b[B'); await delay(15) // highlight the pinned easy-default row
-    ok((lastFrame() ?? '').includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'easy-default project is pinned above the list')
+    ok((lastFrame() ?? '').includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'the skip row stays highlighted after entering the list')
     stdin.write('\x1b[B'); await delay(15) // step over the blank separator to the first project
     const selectedFrame = lastFrame() ?? ''
     ok(selectedFrame.includes('已有项目A - 第一行 ⏎ 第二行'), 'selected multi-line description stays on the main row')
@@ -663,8 +664,10 @@ async function testConfigGuiStep() {
     // Wait on the loaded rows, not the step titles: the titles render while the
     // list is still fetching, and an Enter sent then goes nowhere.
     ok(await waitFor(lastFrame, '配置项目'), 'config flow shows the project picker')
+    stdin.write('\x1b[B'); await delay(40)       // cursor opens on the skip row; move to the real project
     stdin.write('\r')
     ok(await waitFor(lastFrame, '配置任务'), 'reaches the issue step')
+    stdin.write('\x1b[B'); await delay(40)       // same for the task picker
     stdin.write('\r')
     ok(await waitFor(lastFrame, '模型一'), 'reaches the model step')
     stdin.write('\r')

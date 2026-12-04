@@ -166,7 +166,26 @@ def write_accepted_settings_log(
     for key, source, masked_value in accepted_setting_rows(loader):
         lines.append(f"{key:<44} {source:<24} {masked_value}")
 
+    # 被外部环境顶掉的 .env 值: 这是"改了 .env 却不生效"的唯一线索, 必须写进日志
+    # .env values overridden by an already-set environment variable must be visible
+    shadowed = loader.shadowed_settings()
+    if shadowed:
+        lines.append("")
+        lines.append("IGNORED (外部环境优先 / external env wins):")
+        for key, skipped_source, effective_source in shadowed:
+            lines.append(f"{key:<44} {skipped_source:<24} IGNORED; effective={effective_source}")
+
     log_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def report_shadowed_settings(loader: EnvFileLoader, env_file: Path) -> None:
+    """把"外部环境覆盖 .env"喊到启动横幅上, 不再静默."""
+    for key, skipped_source, effective_source in loader.shadowed_settings():
+        print(
+            f"=== [env] {key}: {skipped_source} value IGNORED — already set by {effective_source}. "
+            f"`unset {key}` before starting if {env_file} should win ===",
+            flush=True,
+        )
 
 
 def apply_product_port() -> None:
@@ -530,6 +549,7 @@ def main(
 
     try:
         loader, env_file, env_default_file, env_status, default_status = load_configuration(run_cwd, script_name)
+        report_shadowed_settings(loader, env_file)
         if args.other_versions and args.hard_reset:
             raise ConfigError("--other-versions and --hard-reset cannot be used together")
         if args.only_update_frontend and (args.other_versions or args.hard_reset):

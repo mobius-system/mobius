@@ -1264,6 +1264,10 @@ export function FileTreeLevel({ relPath, depth, dirs, expanded, onToggleDir, onO
       </div>
     )
   }
+  // 文件与文件夹共用同一左边距, 只按深度缩进: 类型靠前导符号区分 (文件夹=展开/收起箭头, 文件=类型图标), 不靠缩进.
+  // Files and folders share one left padding that only scales with depth; the leading glyph
+  // (chevron for folders, type icon for files) tells them apart, never an extra indent.
+  const rowPadLeft = `${depth * 9.6 + 8}px`
   const actionLabel = fileActionLabel || '在 VSCode Web 打开'
   const ctxHandler = (entry: Entry, childPath: string) => onContextMenu
     ? (e: React.MouseEvent) => {
@@ -1286,10 +1290,10 @@ export function FileTreeLevel({ relPath, depth, dirs, expanded, onToggleDir, onO
                 // 重命名时不能把 <input> 嵌进 <button>, 改渲染 div 行。
                 <div
                   className="w-full text-left flex items-center gap-1.5 px-2 py-1 rounded text-[length:var(--fs-md)]"
-                  style={{ paddingLeft: `${depth * 9.6 + 8}px`, color: 'var(--text-primary)' }}
+                  style={{ paddingLeft: rowPadLeft, color: 'var(--text-primary)' }}
                   onContextMenu={ctxHandler(entry, childPath)}
                 >
-                  <svg className={`w-3 h-3 flex-shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className={`w-3.5 h-3.5 flex-shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
                   {renderRenameInput?.({ entry, relPath: childPath, parentRelPath: relPath })}
@@ -1306,8 +1310,8 @@ export function FileTreeLevel({ relPath, depth, dirs, expanded, onToggleDir, onO
                     onClick={() => onToggleDir(childPath)}
                     onContextMenu={ctxHandler(entry, childPath)}
                     className={`min-w-0 flex-1 text-left flex items-center gap-1.5 px-2 py-1 rounded transition-colors text-[length:var(--fs-md)] ${dragOverRel === childPath ? '' : 'hover:bg-[var(--bg-card-hover)]'}`}
-                    style={{ paddingLeft: `${depth * 9.6 + 8}px`, color: 'var(--text-primary)', background: dragOverRel === childPath ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)' : undefined, outline: dragOverRel === childPath ? '1px solid color-mix(in srgb, var(--accent-primary) 55%, transparent)' : undefined, outlineOffset: '-1px' }}>
-                    <svg className={`w-3 h-3 flex-shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    style={{ paddingLeft: rowPadLeft, color: 'var(--text-primary)', background: dragOverRel === childPath ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)' : undefined, outline: dragOverRel === childPath ? '1px solid color-mix(in srgb, var(--accent-primary) 55%, transparent)' : undefined, outlineOffset: '-1px' }}>
+                    <svg className={`w-3.5 h-3.5 flex-shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                     </svg>
                     <span className="truncate">{entry.name}</span>
@@ -1355,7 +1359,7 @@ export function FileTreeLevel({ relPath, depth, dirs, expanded, onToggleDir, onO
             <div
               key={childPath}
               className="w-full text-left flex items-center gap-1.5 px-2 py-1 rounded text-[length:var(--fs-md)]"
-              style={{ paddingLeft: `${depth * 9.6 + 8 + 14}px`, color: 'var(--text-primary)' }}
+              style={{ paddingLeft: rowPadLeft, color: 'var(--text-primary)' }}
               onContextMenu={ctxHandler(entry, childPath)}
             >
               <FileTypeIcon name={entry.name} />
@@ -1374,7 +1378,7 @@ export function FileTreeLevel({ relPath, depth, dirs, expanded, onToggleDir, onO
               disabled={!vscodeReady}
               title={vscodeReady ? actionLabel : '未配置 VSCode Web'}
               className={`min-w-0 flex-1 text-left flex items-center gap-1.5 px-2 py-1 rounded transition-colors text-[length:var(--fs-md)] disabled:cursor-default ${selected ? '' : 'hover:bg-[var(--bg-card-hover)]'}`}
-              style={{ paddingLeft: `${depth * 9.6 + 8 + 14}px`, color: vscodeReady ? 'var(--text-primary)' : 'var(--text-muted)', background: selected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : undefined }}>
+              style={{ paddingLeft: rowPadLeft, color: vscodeReady ? 'var(--text-primary)' : 'var(--text-muted)', background: selected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : undefined }}>
               <FileTypeIcon name={entry.name} />
               <span className="truncate flex-1">{entry.name}</span>
               {entry.size !== null && (

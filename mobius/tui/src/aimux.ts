@@ -13,7 +13,7 @@ import { Readable } from 'node:stream'
 import extract from 'extract-zip'
 import { mobiusHome } from './config.js'
 import { windowsElevated } from './lib/windows-admin.js'
-import { alignTarget, aimuxWorkspaceHash, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, currentUsername, AIMUX_TARGET_VERSION, type GuiMode } from './lib/aimux-protocol.js'
+import { alignTarget, compareVersionStrings, aimuxWorkspaceHash, daemonAlive, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, currentUsername, AIMUX_TARGET_VERSION, type GuiMode } from './lib/aimux-protocol.js'
 export { alignTarget, aimuxWorkspaceHash, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, type GuiMode } from './lib/aimux-protocol.js'
 
 export type AimuxState = 'starting' | 'connected' | 'failed' | 'stopped' | 'disabled'
@@ -93,8 +93,17 @@ async function pythonForAimux(onProgress?: (p: InstallProgress) => void): Promis
 // 系统 python（如被精简掉 ensurepip 的容器镜像）。aimux 全部依赖为纯 Python，
 // 故三平台可共用同一套打包产物，分别按 arch 发布到 CDN。
 /** Plan B 内置运行时包版本；每次发版跟 aimux pin 一起 +1，测试也从这里取。 */
-export const BUNDLE_VER = '18'
+export const BUNDLE_VER = '19'
 const BUNDLE_AIMUX_VERSION = AIMUX_TARGET_VERSION
+/**
+ * 内置运行时里 aimux 的最低兼容版本。
+ *
+ * 校验用「至少」而不是「恰好等于 pin」：包比 pin 旧但仍在兼容线以上时 TUI 照常启动，
+ * 随后由 ensureAimux 用 pip 就地升到目标版本；包比 pin 新也照样通过。只有低于这条线
+ * （reverse connect 需要的 flag 可能缺失）才判定为不可用并重下整包。
+ * 0.3.72 是 v18 内置包实测可用的版本。
+ */
+export const BUNDLE_MIN_AIMUX_VERSION = '0.3.72'
 /** Version expected from the installed or bundled AIMUX runtime. */
 export const AIMUX_VERSION = BUNDLE_AIMUX_VERSION
 const bundleDir = () => path.join(mobiusHome(), 'python-bundle')
@@ -135,21 +144,34 @@ export const bundleBaseUrl = () => (process.env.MOBIUS_TUI_PYTHON_BUNDLE_URL || 
 export const bundleUrl = (arch: string) => `${bundleBaseUrl()}/mobius-python-${arch}-v${BUNDLE_VER}.zip`
 
 /**
- * 内置运行时校验脚本。`expected` 非 null 时额外断言 aimux 版本——版本对不上就重下整包
+ * 内置运行时校验脚本。`minimum` 非 null 时要求 aimux 版本不低于它——低于兼容线就重下整包
  * （老行为，pin 与包版本一致时用）。传 null 表示"只要求能 import"：服务端要求另一个
  * 版本时靠 pip 就地换，而不是重下几百 MB 的包。
  */
 export function bundleHealthCheckCode(
   platform: NodeJS.Platform = process.platform,
-  expected: string | null = BUNDLE_AIMUX_VERSION,
+  minimum: string | null = BUNDLE_MIN_AIMUX_VERSION,
 ): string {
   const imports = platform === 'win32'
     ? 'import aimux, aimux.bridge_client, win32_setctime'
     : 'import aimux, aimux.bridge_client'
-  return expected ? `${imports}; assert aimux.__version__ == '${expected}'` : imports
+  const floor = minimumVersionTuple(minimum)
+  if (!floor) return imports
+  // 断言必须带消息并回显实际版本：裸 assert 只会留下空的 "AssertionError"，
+  // 日志里分不清是包坏了还是版本太低。成功时也打印版本，便于和 pin 对照。
+  // 比较用 >=：内置包比 pin 旧但仍在兼容线以上时仍可用，随后由 pip 就地升级。
+  // 用字符串拼接而不是 f-string，避免和外壳的引号冲突。
+  return `${imports}; import re as _re; _m = _re.match(r'(\\d+)\\.(\\d+)\\.(\\d+)', aimux.__version__); assert _m and tuple(map(int, _m.groups())) >= ${floor}, 'bundled aimux ' + aimux.__version__ + ' is older than required ${minimum}'; print(aimux.__version__)`
 }
 
-function bundleReady(expected: string | null = BUNDLE_AIMUX_VERSION): boolean {
+/** ``0.3.72`` -> ``(0, 3, 72)``；无法解析时返回 null（此时只要求 import 成功）。 */
+function minimumVersionTuple(version: string | null): string | null {
+  if (!version) return null
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim())
+  return match ? `(${Number(match[1])}, ${Number(match[2])}, ${Number(match[3])})` : null
+}
+
+function bundleReady(expected: string | null = BUNDLE_MIN_AIMUX_VERSION): boolean {
   return existsSync(bundlePython()) && spawnSync(
     bundlePython(),
     ['-c', bundleHealthCheckCode(process.platform, expected)],
@@ -179,7 +201,13 @@ async function downloadBundle(arch: string, onProgress?: (p: InstallProgress) =>
     logInstall(`  fetch error: ${e?.name} ${e?.message ?? e} elapsed=${Date.now() - startedAt}ms\n`)
     return { ok: false, error: msg }
   }
-  if (!res.ok) { if (timer) clearTimeout(timer); logInstall(`  HTTP ${res.status} ${res.statusText}\n`); return { ok: false, error: `下载失败: HTTP ${res.status} (${url})` } }
+  if (!res.ok) {
+    if (timer) clearTimeout(timer)
+    logInstall(`  HTTP ${res.status} ${res.statusText}\n`)
+    // 404 几乎总是“包没以这个 BUNDLE_VER 上传”，直接给出文件名，别再让人猜网络问题。
+    const hint = res.status === 404 ? `（CDN 上没有这个 bundle 版本，检查 AIMUX_BUNDLE_VER / 是否已上传）` : ''
+    return { ok: false, error: `下载内置运行时失败: HTTP ${res.status} ${hint} · ${url}` }
+  }
   const total = Number(res.headers.get('content-length') || 0)
   logInstall(`  200 OK content-length=${total || 'unknown (chunked)'}\n`)
   const ws = createWriteStream(zipPath)
@@ -231,32 +259,66 @@ async function extractBundle(zipPath: string, onProgress?: (p: InstallProgress) 
   return { ok: true }
 }
 
+/** 从 Python 的 stderr 里挑一行最能说明原因的输出（异常行优先，其次最后一行）。
+ *  用途：既写进完整日志，也带进用户可见的错误文案，避免再出现"无法 import"这种错误归纳。 */
+function stderrReason(stderr: string): string {
+  const lines = stderr.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  const exception = [...lines].reverse().find(l => /^\w*(Error|Exception)\b/.test(l))
+  return (exception ?? lines[lines.length - 1] ?? '').slice(0, 200)
+}
+
+/**
+ * Turn the health-check stderr into a user-facing reason.
+ *
+ * The bundled runtime can fail for very different causes: a too-old aimux, a
+ * truncated zip (missing module), or a broken interpreter. Collapsing them to
+ * "cannot import aimux" made the 2026-12-03 version mismatch surface as
+ * "Python not found" — always classify before wording the error.
+ */
+export function bundleFailure(stderr: string, code: number | null): string {
+  const text = stderr.trim()
+  const version = /bundled aimux (\S+) is older than required (\S+)/.exec(text)
+  if (version) {
+    return `内置运行时 aimux 版本不符：包内 ${version[1]}，要求 ≥ ${version[2]}（请重新下载内置运行时）`
+  }
+  if (/No module named '?win32_setctime'?/.test(text)) {
+    return '内置运行时缺少 win32_setctime，包不完整'
+  }
+  if (/No module named '?aimux'?/.test(text)) {
+    return '内置运行时缺少 aimux，包不完整'
+  }
+  return `内置运行时校验失败 (code=${code ?? '?'}): ${stderrReason(text) || '无输出'}`
+}
+
 /** 解压后校验内置 python 能 import aimux。用 spawn（非阻塞 spawnSync）避免冻结 Ink 渲染；
  *  60s 上限强杀（首次 import 在慢盘上可能慢，但不会无限）；stderr(traceback) 落日志，让"解压完仍卡"可诊断。 */
-async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
+async function verifyBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_MIN_AIMUX_VERSION): Promise<{ ok: boolean; error?: string }> {
   onProgress?.({ phase: 'install', detail: '校验内置运行时（首次 import aimux，可能耗时）…' })
   const py = bundlePython()
-  logInstall(`  verify start: ${py} -c "import aimux…" (expect ${expected ? `v${expected}` : 'any version'})\n`)
+  logInstall(`  verify start: ${py} -c "import aimux…" (minimum ${expected ? `v${expected}` : 'any version'})\n`)
   const startedAt = Date.now()
   return new Promise(resolve => {
     let child: ChildProcess
     try { child = spawn(py, ['-c', bundleHealthCheckCode(process.platform, expected)], { windowsHide: true }) }
-    catch (e: any) { resolve({ ok: false, error: `校验失败: ${e?.message ?? e}` }); return }
+    catch (e: any) { resolve({ ok: false, error: `无法启动内置运行时解释器 ${py}: ${e?.message ?? e}` }); return }
     let stderr = ''
-    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {}; resolve({ ok: false, error: `校验超时（60s 未完成 import aimux，疑似慢盘）· 日志: ${aimuxLogPath()}` }) }, 60_000)
-    child.stdout?.on('data', b => logInstall(`  verify stdout: ${b.toString('utf8').slice(-200)}`))
+    const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {}; resolve({ ok: false, error: `内置运行时校验超时（60s 未完成 import aimux，解释器 ${py}，疑似慢盘）· 日志: ${aimuxLogPath()}` }) }, 60_000)
+    child.stdout?.on('data', b => logInstall(`  verify stdout: ${b.toString('utf8').slice(-500)}`))
     child.stderr?.on('data', b => { stderr += b.toString('utf8') })
-    child.on('error', e => { clearTimeout(timer); resolve({ ok: false, error: `校验失败: ${e.message}` }) })
+    child.on('error', e => { clearTimeout(timer); resolve({ ok: false, error: `无法启动内置运行时解释器 ${py}: ${e.message}` }) })
     child.on('close', code => {
       clearTimeout(timer)
-      logInstall(`  verify exit code=${code} elapsed=${Date.now() - startedAt}ms stderr=${stderr.slice(-300) || '(empty)'}\n`)
+      // 完整打印 stderr：只截尾部会把 traceback 的上下文一起切掉。4KB 已能容纳常规 traceback。
+      const fullStderr = stderr.trim() || '(empty)'
+      logInstall(`  verify exit code=${code} elapsed=${Date.now() - startedAt}ms\n  verify stderr:\n${fullStderr.length > 4096 ? fullStderr.slice(-4096) + '\n  …(truncated)' : fullStderr}\n`)
       if (code === 0) resolve({ ok: true })
-      else resolve({ ok: false, error: `内置运行时无法 import aimux (code=${code}) · 日志: ${aimuxLogPath()}` })
+      // 区分"版本不符 / 缺模块 / 其他 import 失败"，不再把它们统称成 "无法 import aimux"。
+      else resolve({ ok: false, error: `${bundleFailure(stderr, code)} · 日志: ${aimuxLogPath()}` })
     })
   })
 }
 
-export async function ensureFromBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_AIMUX_VERSION): Promise<{ ok: boolean; error?: string; launcher?: AimuxLauncher }> {
+export async function ensureFromBundle(onProgress?: (p: InstallProgress) => void, expected: string | null = BUNDLE_MIN_AIMUX_VERSION): Promise<{ ok: boolean; error?: string; launcher?: AimuxLauncher }> {
   if (bundleReady(expected)) { logInstall(`bundle fast-path: python-bundle already ready\n`); return { ok: true, launcher: { kind: 'module', python: bundlePython() } } }
   const arch = bundleArch()
   if (!arch) return { ok: false, error: `当前平台无内置运行时 (platform=${process.platform} arch=${process.arch})` }
@@ -342,6 +404,12 @@ export async function fetchServerAimuxVersion(server: string, token: string, tim
  * 所以**升级和降级是同一条命令**，不需要先卸载、更不需要重建 venv。
  */
 async function swapAimuxVersion(python: string, target: string, current: string, onProgress?: (p: InstallProgress) => void): Promise<{ ok: boolean; error?: string }> {
+  // 最后一道防线：任何调用路径都不允许把 aimux 换回旧版本。
+  const cmp = compareAimuxVersions(target, current)
+  if (cmp !== null && cmp < 0) {
+    logInstall(`aimux version swap refused: ${current} → ${target} is a downgrade\n`)
+    return { ok: false, error: `拒绝降级 aimux ${current} → ${target}（只允许升级）` }
+  }
   logInstall(`aimux version swap ${current} → ${target} via ${python}\n`)
   onProgress?.({ phase: 'install', detail: `切换 AIMUX ${current} → ${target}…` })
   const r = await run(python, [
@@ -369,19 +437,24 @@ export interface AimuxReady {
 /**
  * 保证本地有一个能跑的 aimux，且版本恰好是 `target`。
  *
- * `target` 默认是 pin；连接时上层传的是**服务端 broker 的版本**（见 alignTarget），
- * 所以本地比服务端新也会被换下去——版本不匹配本身就会让 bridge 出各种怪问题。
+ * `target` 默认是 pin；连接时上层按 alignTarget 取服务端版本 / pin / 已安装版本的**最高值**。
+ * 本函数还有一道硬约束：目标低于已安装版本时直接保留现有版本——AIMUX 只能升、不能降。
  * 换版本失败不阻断连接：记一条 `versionWarning`，按现有版本继续。
  */
 export async function ensureAimux(onProgress?: (p: InstallProgress) => void, target = AIMUX_TARGET_VERSION): Promise<AimuxReady> {
-  // Fast-path：版本正好对上 → 直接用。
+  // 硬约束：AIMUX 只升不降。即使调用方传了更低的目标（例如服务端回滚），也保留本地较新版本。
   const existing = installedAimuxVersion()
+  const downgrade = compareAimuxVersions(target, existing)
+  if (downgrade !== null && downgrade < 0) {
+    logInstall(`ensureAimux refuses to downgrade ${existing} → ${target}; keeping ${existing}\n`)
+    target = existing as string
+  }
   if (existing === target) {
     logInstall(`ensureAimux fast-path: venv aimux ${existing} == target ${target}\n`)
     onProgress?.({ phase: 'ready' })
     return { ok: true, launcher: { kind: 'exe', path: aimuxExe() }, version: existing }
   }
-  // 手上已经有 venv，只是版本不对 → 原地换版本（升级/降级同一条路）。
+  // 手上已经有 venv，只是版本偏旧 → 原地升级（目标低于本地时已在上面被拦下）。
   if (existing !== null) {
     const swap = await swapAimuxVersion(venvPython(), target, existing, onProgress)
     if (swap.ok) { onProgress?.({ phase: 'ready' }); return { ok: true, launcher: { kind: 'exe', path: aimuxExe() }, version: target } }
@@ -415,14 +488,16 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, tar
   // ── Plan B 兜底：本地 python/venv 不可用 → 下载内置 python+aimux 运行时 ──
   logInstall(`  venv path failed (${venvError || ''}) → falling back to bundle\n`)
   onProgress?.({ phase: 'install', detail: '本地 Python 不可用，改用内置运行时…' })
-  // 目标就是 pin 时仍按老规矩校验包内版本（版本不对就重下整包）；目标是服务端版本时
-  // 只要求包能 import，随后用 pip 就地换成目标版本——否则每次都得重下整包还会校验失败。
-  const expected = target === AIMUX_TARGET_VERSION ? BUNDLE_AIMUX_VERSION : null
+  // 内置包只要达到兼容下限就能用；与目标的差异交给下面的 pip 换版处理，
+  // 不再因为「包内版本 ≠ 当前 pin」而整包重下或直接失败。
+  const expected = BUNDLE_MIN_AIMUX_VERSION
   const bundle = await ensureFromBundle(onProgress, expected)
   if (bundle.ok && bundle.launcher) {
     const py2 = bundle.launcher.kind === 'module' ? bundle.launcher.python : null
     const bundled = py2 ? pythonAimuxVersion(py2) : null
-    if (py2 && bundled !== null && bundled !== target) {
+    // 内置包比目标新时保留包内版本；只有更旧才用 pip 升上去。
+    const bundledVsTarget = compareAimuxVersions(bundled, target)
+    if (py2 && bundled !== null && bundledVsTarget !== null && bundledVsTarget < 0) {
       const swap = await swapAimuxVersion(py2, target, bundled, onProgress)
       if (!swap.ok) {
         logInstall(`########## bundle version swap failed: ${swap.error}；按现有 ${bundled} 继续 ##########\n`)
@@ -433,8 +508,13 @@ export async function ensureAimux(onProgress?: (p: InstallProgress) => void, tar
     onProgress?.({ phase: 'ready' })
     return { ok: true, launcher: bundle.launcher, version: py2 ? pythonAimuxVersion(py2) ?? undefined : undefined }
   }
-  logInstall(`########## ensureAimux FAILED: ${venvError}；内置运行时也失败: ${bundle.error} ##########\n`)
-  return { ok: false, error: `${venvError}；内置运行时也失败: ${bundle.error}` }
+  // 内置运行时才是兜底路径：它的失败原因通常最具体（版本/缺模块/下载），放在前面。
+  // 本地 Python 只是“另一种尝试”，没有 Python 时不能把它说成整体失败的主因。
+  const localLine = py
+    ? `本地安装失败：${venvError}`
+    : '本地 Python 不可用：未找到 Python 3.10+（或 uv）'
+  logInstall(`########## ensureAimux FAILED: ${bundle.error}；${localLine} ##########\n`)
+  return { ok: false, error: `AIMUX 启动失败：${bundle.error}；${localLine}` }
 }
 
 // ── GUI (computer use) authorization ─────────────────────────────────────
@@ -609,7 +689,7 @@ async function ensureRuntimeDir(): Promise<void> {
   await fs.mkdir(aimuxRuntimeDir(), { recursive: true, mode: 0o700 })
 }
 
-interface RuntimeRecord { pid?: number; last_feed_watchdog?: number; need_external_restart?: boolean; realtime_healthy_display?: boolean; identifier?: string; launched_at?: number }
+interface RuntimeRecord { pid?: number; last_feed_watchdog?: number; need_external_restart?: boolean; realtime_healthy_display?: boolean; identifier?: string; launched_at?: number; daemon_heartbeat_at?: number }
 async function readRuntime(hash: string): Promise<RuntimeRecord | null> {
   try {
     return JSON.parse(await fs.readFile(runtimePath(hash), 'utf8')) as RuntimeRecord
@@ -744,8 +824,7 @@ export class AimuxSupervisor {
   private async ensureDaemon(): Promise<void> {
     if (this.stopping) return
     const current = await readRuntime(this.hash)
-    const pid = current?.pid ?? null
-    if (current && pid !== null && pidAlive(pid)) {
+    if (current && daemonAlive(current)) {
       await touchWatchdog(this.hash)
       this.opts.onStatus({ state: 'starting', phase: 'heartbeat', detail: 'AIMUX runtime 已存在，复用中…', identifier: this.opts.identifier })
       return
@@ -757,8 +836,7 @@ export class AimuxSupervisor {
   private async spawnDaemon(): Promise<void> {
     if (this.stopping) return
       const current = await readRuntime(this.hash)
-      const pid = current?.pid ?? null
-      if (pid !== null && pidAlive(pid)) { await touchWatchdog(this.hash); return }
+      if (current && daemonAlive(current)) { await touchWatchdog(this.hash); return }
       const { server, token, identifier, onStatus } = this.opts
       onStatus({ state: 'starting', phase: 'connecting', detail: '正在启动 AIMUX 守护进程…', identifier, attempt: this.reconnectAttempt })
       const gui = resolvedGuiArgs()
@@ -807,7 +885,9 @@ export class AimuxSupervisor {
       await this.updateRuntimeHealth(false)
       const runtime = await readRuntime(this.hash)
       const pid = runtime?.pid ?? null
-      const alive = pid !== null && pidAlive(pid)
+      // A reused PID (or a defunct process) still answers pidAlive; the daemon's
+      // own heartbeat is what distinguishes "still running" from "number taken".
+      const alive = daemonAlive(runtime)
       // Runtime state on disk means the daemon got past its own start — which on
       // Windows may have meant an elevation prompt — so the attempt produced
       // something and the retry budget is not the thing to withhold.
@@ -1025,7 +1105,10 @@ export async function startAimuxConnection(opts: StartOptions): Promise<void> {
     skipAutoAlignOnce = false
     const installedBefore = installedAimuxVersion()
     const serverVersion = skipAlign ? null : await fetchServerAimuxVersion(opts.server, opts.token)
-    const target = skipAlign ? (installedBefore ?? AIMUX_TARGET_VERSION) : alignTarget(serverVersion)
+    // 只升不降：服务端版本、pin、已安装版本三者取最高，服务端回滚不会把本地拽回旧版。
+    const target = skipAlign
+      ? (installedBefore ?? AIMUX_TARGET_VERSION)
+      : alignTarget(serverVersion, AIMUX_TARGET_VERSION, installedBefore)
     logInstall(`aimux target=${target} server=${serverVersion ?? '(unknown)'} pin=${AIMUX_TARGET_VERSION} installed=${installedBefore ?? '(none)'}${skipAlign ? ' (auto-align skipped once after /upgrade)' : ''}\n`)
     const ready = await ensureAimux(p => onStatus({
       state: 'starting',
@@ -1168,8 +1251,12 @@ export async function restartAimuxConnectionForGuiChange(): Promise<void> {
  *  不这么做的话，新 supervisor 会按 pid 复用到刚升级前的旧 daemon。 */
 async function stopDaemonFromRuntime(): Promise<void> {
   const hash = aimuxWorkspaceHash()
-  const pid = (await readRuntime(hash))?.pid ?? null
-  if (pid !== null && pidAlive(pid)) {
+  const runtime = await readRuntime(hash)
+  const pid = runtime?.pid ?? null
+  // Only signal the PID when the daemon's own heartbeat (or, for an old daemon,
+  // the PID check) says this is still our process; a recycled PID must not be
+  // killed just because the runtime file still names it.
+  if (pid !== null && daemonAlive(runtime)) {
     // EPERM means the daemon is elevated and not ours to signal; waiting for it
     // to die would just stall the caller, so leave it to its own watchdog.
     let ours = true

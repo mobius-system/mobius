@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
 import { ChevronDown, ExternalLink, Folder, FolderOpen, Loader2, Pencil, AlertTriangle, CopyPlus, Eye, Square, CheckSquare, X } from 'lucide-react'
-import { useStore, api, APP_DIR } from '../store'
+import { useStore, api, APP_DIR, AIMUX_VERSION, TUI_INSTALLER_VERSION } from '../store'
 import { GithubIcon, timeAgo } from './shell'
 import { SkillsManager } from './skills'
 import { MemoriesManager } from './memories'
@@ -3338,7 +3338,8 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
 // (未知扩展名 → application/octet-stream, 浏览器直接下载而不是内联显示)。
 // Windows double-click installer: a .cmd wrapper around install.ps1, served from
 // the same origin so the `download` attribute works and the file is never rendered.
-const WINDOWS_TUI_INSTALLER_FILE = 'tui-install-v21.cmd'
+const WINDOWS_TUI_INSTALLER_VER = `v${TUI_INSTALLER_VERSION}`
+const WINDOWS_TUI_INSTALLER_FILE = `tui-install-${WINDOWS_TUI_INSTALLER_VER}.cmd`
 
 const TERMINAL_INSTALL_OPTIONS = [
   {
@@ -3359,7 +3360,7 @@ const TERMINAL_INSTALL_OPTIONS = [
     id: 'windows',
     label: 'Windows',
     sub: 'PowerShell 5.1+ · 无需 Node.js、无需管理员权限',
-    command: 'irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-v21.ps1 | iex',
+    command: `irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-${WINDOWS_TUI_INSTALLER_VER}.ps1 | iex`,
     note: '两种方式效果相同：下载的文件双击即可安装（被 SmartScreen 拦截时点「更多信息 → 仍要运行」）。安装后重新打开 PowerShell 并运行 mobius；同时在文件夹和文件夹空白处添加“在Mobius终端中打开”与“在Mobius终端中打开（管理员权限）”右键菜单。',
   },
 ] as const
@@ -3596,10 +3597,14 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     if (newPw !== confirmPw) { setErr('两次输入的新密码不一致'); return }
     setLoading(true); setErr('')
     try {
-      await api('/api/auth/change-password', {
+      const res = await api('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({ old_password: oldPw, new_password: newPw }),
       })
+      // 后端会作废此前所有 JWT; 这里换上新补发的令牌, 避免下一次请求被 401 踢回登录页.
+      if (res && typeof res.token === 'string' && res.token) {
+        localStorage.setItem('cc-token', res.token)
+      }
       setSuccess(true)
       setTimeout(onClose, 1500)
     } catch {
@@ -3714,7 +3719,7 @@ export function AimuxGuideModal({ onClose }: { onClose: () => void }) {
   // 输入为空时回退到默认值, 避免生成 --identifier 空参数导致命令非法
   const effectiveIdentifier = identifier.trim() || defaultIdentifier
 
-  const installCmd = 'pip install --force-reinstall aimux==0.3.84'
+  const installCmd = `pip install --force-reinstall aimux==${AIMUX_VERSION}`
   const connectCmd = `aimux reverse connect ${baseUrl} --identifier ${effectiveIdentifier} --token ${userJwt}`
   // 步骤4 话术: 命名占位用第2步输入的 identifier (实时随输入更新); skill 路径用后端 branding 下发的
   // APP_DIR 绝对路径展开 (用户要求显示绝对路径, agent 无论 cwd 在哪都能直达内置 skill 源目录);

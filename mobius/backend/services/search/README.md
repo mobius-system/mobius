@@ -29,7 +29,12 @@ are left to their owning runtime to ingest, to avoid changing live turn grouping
 
 Only undeleted Mobius sessions enter the inventory. Query scope is computed from
 current permissions before retrieval and rechecked before response delivery. Index
-progress and unavailable histories are reported separately. There is no scan
+progress and unavailable histories are reported separately. Each inventory refresh
+sweeps transcript availability: a session with no recorded path or whose file no
+longer exists is recorded in `history_search_unavailable`, so `unavailable_sessions`
+counts only sessions that can still be ingested and never stalls on histories that
+are gone for good. The vanished count is returned as `missing_sessions` for
+diagnostics and is not surfaced as a warning. There is no scan
 fallback when an index is incomplete, the worker fails or a query times out.
 
 Prerequisites: SQLite with FTS5 contentless-delete support (3.43+) and Node with

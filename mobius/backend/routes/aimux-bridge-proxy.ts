@@ -25,6 +25,7 @@ import http from 'http';
 import path from 'path';
 import url from 'url';
 import jwt from 'jsonwebtoken';
+import { isReservedAccount } from '../services/reserved-accounts';
 import { JWT_SECRET } from '../config';
 import { auth, authOrQuery } from '../middleware/auth';
 import { Users } from '../repositories/users';
@@ -249,7 +250,11 @@ function verifyUserPayload(req: any): { id: string } | null {
   try {
     const payload: any = jwt.verify(token, JWT_SECRET);
     const id = typeof payload === 'string' ? payload : payload?.id;
-    return id && Users.findAuthById(id) ? { id } : null;
+    if (!id || isReservedAccount(id)) return null;
+    const user = Users.findAuthById(id) as { token_version?: number } | undefined;
+    if (!user) return null;
+    if (Number(payload?.tv ?? 0) !== Number(user.token_version ?? 0)) return null;
+    return { id };
   } catch {
     return null;
   }
@@ -262,7 +267,9 @@ function verifyUpgrade(req: any): boolean {
   try {
     const payload: any = jwt.verify(token, JWT_SECRET);
     const id = typeof payload === 'string' ? payload : payload?.id;
-    return Boolean(id && Users.findAuthById(id));
+    if (!id || isReservedAccount(id)) return false;
+    const user = Users.findAuthById(id) as { token_version?: number } | undefined;
+    return Boolean(user) && Number(payload?.tv ?? 0) === Number(user!.token_version ?? 0);
   } catch {
     return false;
   }

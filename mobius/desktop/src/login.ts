@@ -38,16 +38,17 @@ desktop
   })
   .catch(() => {});
 
-// 登录页是浅色底 (#f5f5f7): overlay 背景设为该浅色 + 深色图标, 避免透明背景导致按钮不显示 / 浅图标在浅底看不清。
+// 登录页与欢迎向导同为暗色底 (#0f1318): overlay 背景设为同色 + 浅色图标, 避免透明背景导致按钮不显示。
 // 进入工作台后由远程前端 App.tsx 按当前主题再覆盖。
-desktop?.setTitleBarOverlay?.({ color: "#f5f5f7", symbolColor: "#3d3d3d" }).catch(() => {});
+desktop?.setTitleBarOverlay?.({ color: "#0f1318", symbolColor: "#cbd5e1" }).catch(() => {});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   errEl.hidden = true;
   progEl.hidden = false;
-  progEl.textContent = "正在登录…";
+  progEl.textContent = "";
   submitEl.disabled = true;
+  submitEl.innerHTML = '<span class="spin"></span><span>正在登录…</span>';
   try {
     const res = await desktop.login({
       server: serverEl.value.trim(),
@@ -67,5 +68,6 @@ form.addEventListener("submit", async (e) => {
     errEl.textContent = (err as Error).message || "登录失败";
     progEl.hidden = true;
     submitEl.disabled = false;
+    submitEl.textContent = "进入";
   }
 });

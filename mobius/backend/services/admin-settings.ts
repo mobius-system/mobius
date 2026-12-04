@@ -5,6 +5,7 @@
  *   - 每个 Session 模型创建新 Session 时检查的提问 / tmux 窗口限制.
  *   - 每个 Session 模型是否使用 proxychains.
  *   - 管理员小莫是否接收 Session 完成/失败状态上报（默认关闭）.
+ *   - 每个用户自己的登录 IP 白名单 (启用后只有白名单 IP / CIDR 可以登录该账号).
  *
  * 旧 agentBackendDefaults 已移除: 代理只从 modelNetworkProxy.perModel 读取.
  *
@@ -13,6 +14,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { MOBIUS_DATA_PATH } from '../config'
+import { parseCidrEntry } from './ip-utils'
 
 const SETTINGS_FILE = path.join(MOBIUS_DATA_PATH, 'admin-settings.json')
 
@@ -127,6 +129,10 @@ const DEFAULTS: any = Object.freeze({
   // 按用户维度持久化: 换设备/换浏览器不再重复触发首登引导. value=true 表示该用户已看过;
   // 管理员在本文件清掉某用户条目后, 该用户下次登录会重新看到首登引导.
   userFirstLoginSeen: {},
+  // 每个用户自己的登录 IP 白名单: { [userId]: { enabled, entries } }.
+  // 用户在「用户菜单-登录 IP 白名单」里配置; 开启后只有命中 entries (IP 或 CIDR) 的客户端能登录该账号.
+  // 跨设备生效 (存服务端), 客户端 IP 取自 X-Forwarded-For 最右项 (由前置 nginx 追加).
+  userIpWhitelists: {},
   // 场景级首触引导已看标记 (per-user × per-scene 嵌套字典). 与 userFirstLoginSeen 并行,
   // 不影响首登引导. scene 取自 SCENE_SEEN_WHITELIST (admin-center/research-page/session-page/self-cognition).
   // 结构: { [userId]: { [scene]: true } }. 清掉某用户某 scene 条目后, 该用户下次进入该场景重新触发引导.
@@ -671,6 +677,106 @@ function normalizeUserSceneSeenForRead(value: any): Record<string, Record<string
   return out
 }
 
+// ── 平台 IP 登录白名单 ────────────────────────────────────────────────────────
+const IP_WHITELIST_MAX_ENTRIES = 500
+
+function ipWhitelistEntryKey(parsed: { family: number; network: bigint; prefix: number }): string {
+  return `${parsed.family}:${parsed.network.toString()}/${parsed.prefix}`
+}
+
+// 读取时静默丢弃非法/重复条目 (手工编辑 settings 文件写错不应导致登录全挂).
+function normalizeIpWhitelistEntriesForRead(value: any): string[] {
+  const raw = Array.isArray(value) ? value : []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    const parsed = parseCidrEntry(item)
+    if (!parsed) continue
+    const key = ipWhitelistEntryKey(parsed)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(String(item).trim())
+    if (out.length >= IP_WHITELIST_MAX_ENTRIES) break
+  }
+  return out
+}
+
+// 写入时强校验: 非法条目直接报错并指出第几条, 避免管理员以为保存成功实际没生效.
+function normalizeIpWhitelistEntriesForWrite(value: any): string[] {
+  if (!Array.isArray(value)) throw new Error('IP 白名单必须是字符串数组')
+  if (value.length > IP_WHITELIST_MAX_ENTRIES) {
+    throw new Error(`IP 白名单最多 ${IP_WHITELIST_MAX_ENTRIES} 条`)
+  }
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (let i = 0; i < value.length; i += 1) {
+    const source = String(value[i] ?? '').trim()
+    if (!source) continue
+    const parsed = parseCidrEntry(source)
+    if (!parsed) {
+      throw new Error(`第 ${i + 1} 条不是合法的 IP 或 CIDR 网段: ${source}`)
+    }
+    const key = ipWhitelistEntryKey(parsed)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(source)
+  }
+  return out
+}
+
+function normalizeUserIpWhitelistEntryForRead(value: any): { enabled: boolean; entries: string[] } {
+  const obj = value && typeof value === 'object' ? value : {}
+  return {
+    enabled: parseBooleanSetting(obj.enabled, false),
+    entries: normalizeIpWhitelistEntriesForRead(obj.entries ?? obj.ips),
+  }
+}
+
+// 读取时按 userId 清洗键名, 丢弃空条目; 保留 enabled=false 的条目 (用户可能只是暂时关闭).
+function normalizeUserIpWhitelistsForRead(value: any): Record<string, { enabled: boolean; entries: string[] }> {
+  const out: Record<string, { enabled: boolean; entries: string[] }> = {}
+  const obj = value && typeof value === 'object' ? value : {}
+  for (const [rawId, rawValue] of Object.entries(obj)) {
+    try {
+      const id = normalizeUserId(rawId)
+      const entry = normalizeUserIpWhitelistEntryForRead(rawValue)
+      if (entry.enabled || entry.entries.length > 0) out[id] = entry
+    } catch {}
+  }
+  return out
+}
+
+function getUserIpWhitelist(userId: any): { enabled: boolean; entries: string[] } {
+  const id = normalizeUserId(userId)
+  const map = loadSettings().userIpWhitelists || {}
+  return normalizeUserIpWhitelistEntryForRead(map[id])
+}
+
+// 支持部分更新: 只传 enabled 或只传 entries 都行, 未传的沿用当前值.
+// 启用但一条有效条目都没有 → 直接拒绝, 否则该账号会被永久锁死.
+function setUserIpWhitelist(userId: any, value: any): { enabled: boolean; entries: string[] } {
+  const id = normalizeUserId(userId)
+  const obj = value && typeof value === 'object' ? value : {}
+  const current = getUserIpWhitelist(id)
+  const enabled = Object.prototype.hasOwnProperty.call(obj, 'enabled')
+    ? parseBooleanSetting(obj.enabled, current.enabled)
+    : current.enabled
+  const entries = Object.prototype.hasOwnProperty.call(obj, 'entries')
+    || Object.prototype.hasOwnProperty.call(obj, 'ips')
+    ? normalizeIpWhitelistEntriesForWrite(obj.entries ?? obj.ips)
+    : current.entries
+  if (enabled && entries.length === 0) {
+    throw new Error('启用白名单前至少填写一条 IP 或网段')
+  }
+  const next = loadSettings()
+  if (!next.userIpWhitelists || typeof next.userIpWhitelists !== 'object') {
+    next.userIpWhitelists = {}
+  }
+  next.userIpWhitelists[id] = { enabled, entries }
+  writeSettings(next)
+  return getUserIpWhitelist(id)
+}
+
 function normalizeLightModelApiForRead(value: any): any {
   const obj = value && typeof value === 'object' ? value : {}
   return {
@@ -746,6 +852,9 @@ function loadSettings(): any {
     }
     if (parsed && typeof parsed === 'object' && parsed.sessionReminders) {
       merged.sessionReminders = normalizeSessionRemindersForRead(parsed.sessionReminders)
+    }
+    if (parsed && typeof parsed === 'object' && parsed.userIpWhitelists) {
+      merged.userIpWhitelists = normalizeUserIpWhitelistsForRead(parsed.userIpWhitelists)
     }
     return merged
   } catch (e) {
@@ -1144,6 +1253,8 @@ const adminSettings = {
   setUserFirstLoginSeen,
   getUserSceneSeen,
   markUserSceneSeen,
+  getUserIpWhitelist,
+  setUserIpWhitelist,
 }
 
 export {
@@ -1189,6 +1300,8 @@ export {
   setUserFirstLoginSeen,
   getUserSceneSeen,
   markUserSceneSeen,
+  getUserIpWhitelist,
+  setUserIpWhitelist,
 }
 
 export default adminSettings

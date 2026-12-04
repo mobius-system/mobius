@@ -1,11 +1,13 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR } from '../config';
+import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR, AIMUX_VERSION, TUI_INSTALLER_VERSION } from '../config';
 import { auth } from '../middleware/auth';
 import { Users } from '../repositories/users';
 import { assertUserIsolationAvailable } from '../services/user-isolation';
 import { searchDirectory, resolveDirectoryIds } from '../services/user-directory';
+import { isReservedAccount } from '../services/reserved-accounts';
+import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
 
 const router = express.Router();
 
@@ -24,6 +26,10 @@ router.get('/branding', (_req: express.Request, res: express.Response) => {
     hiddenFolderName: HIDDEN_FOLDER_NAME,
     // 仓库根绝对路径 (APP_DIR), 前端展示给 agent 的 skill 绝对路径等场景用, 避免硬编码部署路径.
     appDir: APP_DIR,
+    // 目标 aimux 版本: 安装命令等用户可见文案从这里取, 不在前端硬编码.
+    aimuxVersion: AIMUX_VERSION,
+    // Windows 一键安装脚本序号: 前端安装弹窗据此拼 CDN 文件名, 不在前端硬编码.
+    tuiInstallerVersion: TUI_INSTALLER_VERSION,
   });
 });
 
@@ -45,6 +51,13 @@ router.post('/login', (req: express.Request, res: express.Response) => {
     res.status(401).json({ error: 'User not found' });
     return;
   }
+  // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
+  // 以前它"登录不上"仅仅是因为 password_hash 是空串; 管理员/伪造令牌一旦给它设了密码就能进.
+  if (isReservedAccount(user.id)) {
+    console.warn(`[auth] rejected login for reserved account "${user.id}" from ${req.ip || 'unknown'}`);
+    res.status(401).json({ error: 'User not found' });
+    return;
+  }
   try { assertUserIsolationAvailable(user); } catch (e) {
     return res.status((e as any).status || 503).json({ error: (e as Error).message, code: 'AGENT_SANDBOX_UNAVAILABLE' });
   }
@@ -52,9 +65,23 @@ router.post('/login', (req: express.Request, res: express.Response) => {
     res.status(401).json({ error: 'Wrong password' });
     return;
   }
+  // 该账号自己配置的登录 IP 白名单: 放在密码校验之后, 避免未认证请求借错误提示探测账号.
+  // 未开启时不过问, 行为与以前完全一致.
+  const ipGate = checkUserLoginIpAllowed(user.id, req);
+  if (!ipGate.allowed) {
+    console.warn(
+      `[auth] rejected login for "${user.id}" from ${ipGate.clientIp || 'unknown'}`
+      + ` (peer ${ipGate.remoteAddress || 'unknown'}): IP not in user whitelist`,
+    );
+    res.status(403).json({
+      error: `当前 IP (${ipGate.clientIp || '未知'}) 不在该账号的登录 IP 白名单内`,
+      code: 'IP_NOT_ALLOWED',
+    });
+    return;
+  }
 
   const token = jwt.sign(
-    { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir },
+    { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0) },
     JWT_SECRET,
     { expiresIn: '7d' },
   );
@@ -106,8 +133,18 @@ router.post('/change-password', auth, (req: express.Request, res: express.Respon
     res.status(401).json({ error: '原密码错误' });
     return;
   }
+  // 改密 → token_version+1, 该账号此前签发的所有 JWT (含终端/IDE/CLI) 立即失效.
   Users.updatePassword(user.id, bcrypt.hashSync(new_password, 10));
-  res.json({ ok: true });
+  // 给当前这次操作补发一枚新令牌, 免得用户改完自己的密码立刻被踢出登录.
+  const fresh = Users.findByLoginId(user.id) as any;
+  const token = fresh
+    ? jwt.sign(
+        { id: fresh.id, display_name: fresh.display_name, role: fresh.role, work_dir: fresh.work_dir, tv: Number(fresh.token_version ?? 0) },
+        JWT_SECRET,
+        { expiresIn: '7d' },
+      )
+    : null;
+  res.json({ ok: true, token });
 });
 
 export = router;

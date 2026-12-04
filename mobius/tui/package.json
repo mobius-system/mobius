@@ -1,6 +1,6 @@
 {
   "name": "@mobius-os/mobius",
-  "version": "0.3.82",
+  "version": "0.3.94",
   "type": "module",
   "description": "Mobius terminal client. Reuses Mobius frontend TypeScript types and jsonl entry shapes.",
   "bin": {
@@ -11,6 +11,8 @@
     "dev": "tsx src/main.tsx",
     "start": "tsx src/main.tsx",
     "typecheck": "tsc --noEmit",
+    "sync:aimux-version": "node scripts/sync-aimux-version.mjs",
+    "prepublishOnly": "node scripts/sync-aimux-version.mjs --check && npm run typecheck",
     "test:integration": "tsx tests/integration.test.ts",
     "test:size": "tsx tests/terminal-size.test.ts",
     "test:ui": "tsx tests/ui.test.tsx",
@@ -23,6 +25,7 @@
     "test:scroll": "tsx tests/scroll.test.tsx",
     "test:viewport": "tsx tests/viewport.test.ts",
     "test:selection": "FORCE_COLOR=1 tsx tests/selection.test.tsx",
+    "test:picker": "FORCE_COLOR=1 tsx tests/picker-default.test.tsx",
     "test": "npm run typecheck && npm run test:size && npm run test:ui && npm run test:integration"
   },
   "dependencies": {
