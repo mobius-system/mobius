@@ -58,7 +58,11 @@ export function ImageOutputPanel({ imageUrls, textBody }: { imageUrls: string[];
         ))}
       </div>
       {hasText && (
-        <div className="mt-2 max-h-[24rem] overflow-auto rounded border border-[var(--border-color)]/60 bg-black/5 dark:bg-white/[0.02]">
+        // 外层卡片已有边框, 内层不再套一圈; 底色走主题令牌, 与 Write/Read 面板一致
+        // The outer card already draws a border, so the nested body only needs a theme-token background
+        // 旧写法 border-[var(--border-color)]/60 在 Tailwind 3 下不生成规则, 会回落到 preflight 的 #e5e7eb (暗色下发白)
+        // The old border-[var(--border-color)]/60 emits no rule in Tailwind 3 and fell back to the preflight #e5e7eb (glaring in dark themes)
+        <div className="mt-2 max-h-[24rem] overflow-auto rounded bg-[var(--prose-bg)]">
           <ResultTextPreview text={textBody!} />
         </div>
       )}
