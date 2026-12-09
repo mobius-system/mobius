@@ -2655,8 +2655,9 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
-  // ↑ 召回历史输入: 仅当输入框为空时按 ↑ 召回最近一条; 2 秒内连按 ↑ 逐条回退到更早输入,
-  // 每次按下刷新 2 秒冷却; 冷却过后 ↑ 回归普通作用, 待输入框再次为空才可从头召回.
+  // ↑/↓ 召回历史输入: 仅当输入框为空时按 ↑ 召回最近一条; 2 秒内连按 ↑ 逐条回退到更早输入,
+  // 按 ↓ 逐条回到更新的输入, 最新一条再按 ↓ 回到空输入框; 每次按下 (含停在两端) 都刷新 2 秒冷却;
+  // 冷却过后方向键回归普通作用, 待输入框再次为空才可从头召回.
   // 历史输入与"回放输入"弹窗同源 (/api/sessions/:id/inputs, newest-first → entries[0] 即"上一次").
   const inputRecallRef = useRef<{
     active: boolean
@@ -2680,19 +2681,9 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     preloadSessionInputCache(sessionId)
   }, [sessionId])
 
-  const startInputRecall = useCallback((entries: SessionInputEntry[]) => {
-    const recalledEntries = entries.filter((entry) => replayTextOf(entry).trim().length > 0)
-    if (recalledEntries.length === 0) return false
+  // 每次召回导航后续命 2 秒冷却; 到时结束召回序列.
+  const refreshInputRecallCooldown = useCallback(() => {
     const st = inputRecallRef.current
-    st.entries = recalledEntries
-    st.index = 0
-    st.active = true
-    const text = replayTextOf(recalledEntries[0])
-    setInput(text)
-    requestAnimationFrame(() => {
-      const el = inputRef.current
-      if (el) { el.focus(); try { el.setSelectionRange(text.length, text.length) } catch {} }
-    })
     if (st.timer) clearTimeout(st.timer)
     st.timer = setTimeout(() => {
       const current = inputRecallRef.current
@@ -2700,36 +2691,46 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       current.index = -1
       current.timer = null
     }, 2000)
-    return true
+  }, [])
+
+  // 把第 index 条历史输入填入输入框, 光标落到末尾; index = -1 表示回到空输入框.
+  const showRecalledInput = useCallback((index: number) => {
+    const st = inputRecallRef.current
+    st.index = index
+    const text = index >= 0 ? replayTextOf(st.entries[index]) : ''
+    setInput(text)
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (el) { el.focus(); try { el.setSelectionRange(text.length, text.length) } catch {} }
+    })
   // setInput is session-scoped and intentionally recreated with the active draft.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
-  const handleInputArrowUp = useCallback(async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const startInputRecall = useCallback((entries: SessionInputEntry[]) => {
+    const recalledEntries = entries.filter((entry) => replayTextOf(entry).trim().length > 0)
+    if (recalledEntries.length === 0) return false
+    const st = inputRecallRef.current
+    st.entries = recalledEntries
+    st.active = true
+    showRecalledInput(0)
+    refreshInputRecallCooldown()
+    return true
+  }, [showRecalledInput, refreshInputRecallCooldown])
+
+  const handleInputArrowKey = useCallback(async (e: React.KeyboardEvent<HTMLTextAreaElement>, direction: 'up' | 'down') => {
     const st = inputRecallRef.current
     if (st.active) {
-      // 已在召回序列中: 2 秒内连按, 逐条回退到更早输入; 到最早一条后停在原地并续命冷却.
-      const nextIndex = st.index + 1
-      if (nextIndex < st.entries.length) {
-        st.index = nextIndex
-        const text = replayTextOf(st.entries[nextIndex])
-        setInput(text)
-        requestAnimationFrame(() => {
-          const el = inputRef.current
-          if (el) { try { el.setSelectionRange(text.length, text.length) } catch {} }
-        })
-      }
-      if (st.timer) clearTimeout(st.timer)
-      st.timer = setTimeout(() => {
-        const cur = inputRecallRef.current
-        cur.active = false
-        cur.index = -1
-        cur.timer = null
-      }, 2000)
+      // 已在召回序列中: 2 秒内连按, ↑ 逐条回退到更早输入, ↓ 逐条回到更新输入 (最新一条再按 ↓ 清空);
+      // 到两端后停在原地, 但同样续命冷却.
       e.preventDefault()
+      const nextIndex = st.index + (direction === 'up' ? 1 : -1)
+      if (direction === 'up' ? nextIndex < st.entries.length : nextIndex >= -1) showRecalledInput(nextIndex)
+      refreshInputRecallCooldown()
       return
     }
-    // 召回序列未激活: 仅当输入框为空时从头触发.
+    // 召回序列未激活: ↓ 维持普通作用; 仅当输入框为空时 ↑ 从头触发.
+    if (direction === 'down') return
     const currentInput = inputRef.current?.value ?? ''
     if (currentInput.trim()) return
     if (!sessionId) return
@@ -2751,8 +2752,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     } finally {
       if (inputRecallRef.current.sessionId === sessionId) st.fetching = false
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, startInputRecall])
+  }, [sessionId, startInputRecall, showRecalledInput, refreshInputRecallCooldown])
 
   const attachments = attachmentsBySession[sessionId] || []
   const closeAttachmentImagePreview = useCallback(() => setAttachmentImagePreview(null), [])
@@ -2939,7 +2939,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     ? '编辑消息后按 Enter 重新发送...'
     : isNewConversation
       ? '今天有什么计划？'
-      : '发送指令：\n· Shift+Enter 换行\n· Ctrl/⌘+V 粘贴文件/截图\n· ↑键回溯\n· @引用文件/智能体'
+      : '发送指令：\n· Shift+Enter 换行\n· Ctrl/⌘+V 粘贴文件/截图\n· ↑/↓键回溯\n· @引用文件/智能体'
 
   const handleChatInputChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     const nextValue = event.target.value
@@ -4602,8 +4602,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                     </EasySessionToolBar>
                   }
                   onKeyDown={e => {
-                    if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                      handleInputArrowUp(e)
+                    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                      handleInputArrowKey(e, e.key === 'ArrowUp' ? 'up' : 'down')
                       return
                     }
                     if (e.key !== 'Enter') return
@@ -4735,7 +4735,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   <span className="col-span-2 min-w-0 truncate">发送指令：</span>
                   <span className="min-w-0 truncate">· Shift+Enter 换行</span>
                   <span className="min-w-0 truncate">· Ctrl/⌘+V 粘贴文件/截图</span>
-                  <span className="min-w-0 truncate">· ↑键回溯</span>
+                  <span className="min-w-0 truncate">· ↑/↓键回溯</span>
                   <span className="min-w-0 truncate">· @引用文件/智能体</span>
                 </div>
               )}
@@ -4743,8 +4743,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 onCompositionStart={() => { composingRef.current = true }}
                 onCompositionEnd={() => { composingRef.current = false }}
                 onKeyDown={e => {
-                  if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                    handleInputArrowUp(e)
+                  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                    handleInputArrowKey(e, e.key === 'ArrowUp' ? 'up' : 'down')
                     return
                   }
                   if (e.key !== 'Enter') return

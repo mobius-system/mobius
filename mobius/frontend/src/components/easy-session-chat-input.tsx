@@ -387,7 +387,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             <span className="flex min-w-0 items-center gap-2 truncate">
               <span className="flex-shrink-0">· Shift+Enter 换行</span>
               <span className="flex-shrink-0">· Ctrl/⌘+V 粘贴文件/截图</span>
-              <span className="flex-shrink-0">· ↑键回溯</span>
+              <span className="flex-shrink-0">· ↑/↓键回溯</span>
               <span className="flex-shrink-0">· @引用文件/智能体</span>
             </span>
           </div>

@@ -93,18 +93,10 @@ export function buildChannelOfferPrompt(selfSession: any, targetSession: any): s
  */
 export function buildIncomingMessagePrompt(sourceSession: any, targetSession: any, content: string): string {
   return [
-    '----------',
-    '收到跨智能体通讯！',
-    '',
+    '收到跨智能体通讯！你可使用 `multiagent_send <self_id> <target_id> "要传达的内容"` 进行回复，也可以不回复，自由选择。回复的时间窗口为48小时。',
     sessionInfoBlock('来源', sourceSession),
-    `- 消息：${content}`,
-    '',
-    '你可以使用 multiagent_send 进行回复，也可以不回复，自由选择。如果需要回复，请使用：',
-    '',
-    '`multiagent_send <self_id> <target_id> "要传达的内容"`',
-    '',
-    '其中，target_id 为来源智能体的id，self_id是本会话的id。回复的时间窗口为48小时。',
-    '----------',
+    '---',
+    `${content}`,
   ].join('\n').replace('<self_id>', String(targetSession?.session_id || '')).replace('<target_id>', String(sourceSession?.session_id || ''));
 }
 

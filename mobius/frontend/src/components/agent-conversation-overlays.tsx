@@ -525,25 +525,36 @@ function SessionOverlay({ session, state, compact, setState, onClose, onOpenSess
             }}
             onDrop={onDrop}
             onKeyDown={async (event) => {
-              if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+              if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                const up = event.key === 'ArrowUp'
                 const recall = inputRecallRef.current
+                // 每次召回导航后续命 2 秒冷却; 到时结束召回序列.
+                const keepAlive = () => {
+                  if (recall.timer) clearTimeout(recall.timer)
+                  recall.timer = setTimeout(() => { recall.active = false; recall.index = -1; recall.timer = null }, 2000)
+                }
+                // index = -1 表示回到空草稿 (最新一条再按 ↓).
                 const put = (index: number) => {
                   const item = recall.entries[index]
-                  const text = typeof item?.input_text === 'string' && item.input_text.trim() ? item.input_text : (item?.content || '')
-                  if (!text) return false
+                  const text = index < 0 ? '' : (typeof item?.input_text === 'string' && item.input_text.trim() ? item.input_text : (item?.content || ''))
+                  if (index >= 0 && !text) return false
                   recall.index = index
                   recall.active = true
                   setState((prev) => ({ ...prev, draft: text }))
                   requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); try { el.setSelectionRange(text.length, text.length) } catch {} } })
-                  if (recall.timer) clearTimeout(recall.timer)
-                  recall.timer = setTimeout(() => { recall.active = false; recall.index = -1; recall.timer = null }, 2000)
+                  keepAlive()
                   return true
                 }
                 if (recall.active) {
+                  // ↑ 逐条回退到更早输入, ↓ 逐条回到更新输入; 到两端停在原地但同样续命冷却.
                   event.preventDefault()
-                  put(Math.min(recall.index + 1, recall.entries.length - 1))
+                  const next = recall.index + (up ? 1 : -1)
+                  if (up ? next < recall.entries.length : next >= -1) put(next)
+                  else keepAlive()
                   return
                 }
+                // 召回序列未激活: ↓ 维持普通作用; 仅当输入框为空时 ↑ 从头触发.
+                if (!up) return
                 if (event.currentTarget.value.trim()) return
                 event.preventDefault()
                 const cached = readSessionInputCache(session.id)
@@ -569,7 +580,7 @@ function SessionOverlay({ session, state, compact, setState, onClose, onOpenSess
                 void send()
               }
             }}
-            placeholder="发送指令… @引用 · ↑回溯"
+            placeholder="发送指令… @引用 · ↑↓回溯"
             className={`agent-conversation-overlay__input w-full resize-none bg-transparent px-1 outline-none placeholder:text-[var(--text-muted)] ${compact ? 'min-h-[24px] py-0 leading-3' : 'min-h-[42px] py-1 leading-5'}`}
             style={{ color: 'var(--text-primary)', borderRadius: 6, boxShadow: dragOver ? `0 0 0 2px ${session.color}66` : undefined }}
           />
