@@ -816,7 +816,7 @@ export function Footer({ loading, submitText, onClose, onSubmit, disabled, previ
 export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose: () => void; onDone: (entity: any, detailUrl?: string) => void; defaultProjectId?: string }) {
   const { theme, user, projects: storeProjects } = useStore()
   const dark = theme !== 'light'
-  const userParam = user?.id
+  const userParam = user?.username
   const DRAFT_KEY = 'gc:new-issue'
   const d = draftLoad<any>(DRAFT_KEY) || {}
   const [projectId, setProjectId] = useState(defaultProjectId || d.projectId || '')
@@ -986,7 +986,7 @@ export function CreateIssueForm({ onClose, onDone, defaultProjectId }: { onClose
 export function CreateResearchForm({ onClose, onDone, defaultProjectId }: { onClose: () => void; onDone: (entity: any, detailUrl?: string) => void; defaultProjectId?: string }) {
   const { theme, user } = useStore()
   const dark = theme !== 'light'
-  const userParam = user?.id
+  const userParam = user?.username
   const isDesktop = typeof window !== 'undefined' && !!(window as any).mobiusDesktop?.isDesktop
   const DRAFT_KEY = 'gc:new-research-agent'
   const d = draftLoad<any>(DRAFT_KEY) || {}

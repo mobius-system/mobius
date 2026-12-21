@@ -37,8 +37,9 @@ function run(sql, ...args) {
 
 function insertFixtures(repoRoot) {
   run(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir)
-     VALUES (?, ?, 'hash', 'admin', ?)`,
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+     VALUES (?, ?, ?, 'hash', 'admin', ?)`,
+    'u-test',
     'u-test',
     'Test User',
     path.join(tempRoot, 'workspace', 'u-test'),

@@ -4,6 +4,7 @@
 //
 //
 const path = require('path');
+const { randomUUID } = require('crypto');
 try {
   require(path.resolve(__dirname, '..', 'node_modules', 'tsx', 'dist', 'cjs', 'index.cjs'));
 } catch (e) {
@@ -38,9 +39,14 @@ function main() {
   const { db } = require(path.resolve(__dirname, '..', 'db'));
   const workspaceRoot = process.env.WORKSPACE_ROOT || '/data/workspace';
 
+  // MOBIUS_BOOTSTRAP_USERS 里的 id 是 username (登录名 / 目录名); 主键 uuid 在这里生成.
+  // 幂等按 username 大小写不敏感判定 (与登录一致), 不按 uuid.
+  // Entries in MOBIUS_BOOTSTRAP_USERS are usernames; the uuid primary key is minted here and
+  // idempotency is decided by username, case-insensitively, exactly like login.
+  const findByUsername = db.prepare('SELECT id FROM users WHERE lower(username) = lower(?)');
   const insertUser = db.prepare(`
-    INSERT OR IGNORE INTO users (id, display_name, password_hash, role, work_dir)
-    VALUES (@id, @display_name, @password_hash, @role, @work_dir)
+    INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+    VALUES (@id, @username, @display_name, @password_hash, @role, @work_dir)
   `);
   const insertPref = db.prepare(`
     INSERT OR IGNORE INTO user_preferences (user_id, response_style, language, tone, personal_prompt)
@@ -50,20 +56,19 @@ function main() {
   let seeded = 0, skipped = 0;
   const txn = db.transaction(() => {
     for (const u of users) {
+      if (findByUsername.get(u.id)) { skipped += 1; continue; }
       const hash = bcrypt.hashSync(u.password, 10);
-      const r = insertUser.run({
-        id: u.id,
+      const id = randomUUID();
+      insertUser.run({
+        id,
+        username: u.id,
         display_name: u.display_name,
         password_hash: hash,
         role: u.role,
         work_dir: path.posix.join(workspaceRoot, u.id),
       });
-      if (r.changes > 0) {
-        insertPref.run({ user_id: u.id });
-        seeded += 1;
-      } else {
-        skipped += 1;
-      }
+      insertPref.run({ user_id: id });
+      seeded += 1;
     }
   });
   txn();

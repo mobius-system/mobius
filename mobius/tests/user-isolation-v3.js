@@ -33,8 +33,9 @@ function user(id, groupId = 'g1', role = 'user') {
 
 function insertUser(id, groupId = 'g1', role = 'user') {
   run(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES (?, ?, 'hash', ?, ?, ?)`,
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES (?, ?, ?, 'hash', ?, ?, ?)`,
+    id,
     id,
     id,
     role,

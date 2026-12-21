@@ -265,8 +265,10 @@ function creatorColor(creatorId: string) {
   return PROJECT_COLORS[hashValue(`creator:${creatorId}`) % PROJECT_COLORS.length]
 }
 
+// URL 段 / 分组键都用 username (created_by 现在是 uuid); 旧响应没有 username 时退回 created_by.
+// URL segment and grouping key use the username; created_by is now a uuid and only a fallback.
 function projectCreatorId(project: any) {
-  return String(project?.created_by || 'unknown')
+  return String(project?.created_by_username || project?.created_by || 'unknown')
 }
 
 function projectCreatorName(project: any) {

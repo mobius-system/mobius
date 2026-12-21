@@ -320,7 +320,7 @@ export function SearchModal({
         })
       targetUrl = extra ? `${base}${base.includes('?') ? '&' : '?'}${extra}` : base
     } else {
-      const base = `/u/${user?.id}/p/${r.project_id}`
+      const base = `/u/${user?.username}/p/${r.project_id}`
       const mid = r.scope_type === 'research' ? `/r/${r.research_id}` : `/i/${r.issue_id}`
       targetUrl = `${base}${mid}?session=${r.session_id}${extra ? `&${extra}` : ''}`
     }

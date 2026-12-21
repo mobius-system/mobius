@@ -24,7 +24,8 @@ function run(sql, ...params) {
 
 function insertUser(id, role = 'user') {
   run(
-    'INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, ?, ?, ?)',
+    id,
     id,
     id,
     'hash',

@@ -5,7 +5,10 @@ import { api, useStore } from '../store'
 import { computeUserPickerPlacement, type UserPickerPlacement } from './user-picker-position'
 
 type UserOption = {
+  /** uuid */
   id: string
+  /** 登录名, 括号里显示的就是它 */
+  username?: string
   display_name: string
   role?: string
 }
@@ -29,7 +32,7 @@ const EXACT_NO_MATCH_HINT = '没有找到（需要输入完整的账号或姓名
 function labelFor(user: UserOption | undefined) {
   if (!user) return ''
   return user.display_name && user.display_name !== user.id
-    ? `${user.display_name} (${user.id})`
+    ? `${user.display_name} (${user.username || user.id})`
     : user.id
 }
 

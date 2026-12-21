@@ -38,9 +38,9 @@ function expectThrows(label, fn, messageContains) {
 
 function insertUser(id, name, role) {
   db.prepare(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES (?, ?, 'hash', ?, ?, 'default')`
-  ).run(id, name, role || 'user', path.join(tempRoot, 'workspace', id))
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES (?, ?, ?, 'hash', ?, ?, 'default')`
+  ).run(id, id, name, role || 'user', path.join(tempRoot, 'workspace', id))
 }
 
 insertUser('owner', '负责人')
@@ -97,7 +97,7 @@ expectEqual('alice removed', ProjectMemberships.roleFor('p1', 'alice'), null)
 // 拓展项目由 registry 落库 (不走 insert 事务), 所有者 owner 行同样必须立刻写入,
 // 否则团队面板在下次重启的历史回填之前一直显示"暂无项目成员".
 // created_by 就是所有者, 且必须是真实用户: system 只是 URL 命名空间占位, 永不作所有者.
-insertUser('system', '系统(拓展)', 'admin')
+// system 行由 db.ts 启动时 ensureReservedSystemUser 种下 (固定 uuid + username 'system'), 这里不再手插.
 Projects.upsertExtension({ id: 'ext_demo', name: '演示拓展', description: '', bindPath: tempRoot, extensionName: 'demo' })
 expectEqual('extension falls back to earliest non-system admin', ProjectMemberships.roleFor('ext_demo', 'admin'), 'owner')
 expectEqual('extension has 1 member', ProjectMemberships.list('ext_demo').length, 1)

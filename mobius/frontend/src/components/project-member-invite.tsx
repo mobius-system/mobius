@@ -48,7 +48,7 @@ export function ProjectMemberInvite({ value, onChange, currentUserId, disabled, 
       const list: any[] = Array.isArray(data) ? data : (data?.users || [])
       setNameMap((prev) => {
         const next = { ...prev }
-        for (const u of list) if (u?.id) next[u.id] = u.display_name || u.id
+        for (const u of list) if (u?.id) next[u.id] = u.display_name || u.username
         return next
       })
     } catch { /* 忽略, 列表回落显示 user_id */ }

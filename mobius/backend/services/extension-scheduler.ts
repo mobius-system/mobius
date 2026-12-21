@@ -140,8 +140,8 @@ async function runSchedule(file: string, atMs: number): Promise<void> {
     const payload = schedule.payload && typeof schedule.payload === 'object' ? schedule.payload : {};
     const result = await invokeHandler({
       entry,
-      username: user.id,
-      display_name: user.display_name || user.id,
+      username: user.username,
+      display_name: user.display_name || user.username,
       ext_main_payload: {
         ...payload,
         scheduled: true,

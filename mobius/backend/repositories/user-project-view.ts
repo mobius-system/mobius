@@ -13,6 +13,8 @@ interface SetPrefsArgs {
 interface MutedProjectRow {
   muted_at: string;
   created_by_name?: string;
+  /** 所有者 username, 前端拼 /u/<username>/ URL 用 — owner username for /u/<username>/ URLs */
+  created_by_username?: string;
   starred?: number;
   hidden?: number;
   issue_count?: number;
@@ -99,7 +101,7 @@ const UserProjectView = {
     const uid = String(userId || '').trim();
     if (!uid) return [];
     return db.prepare(`
-      SELECT p.*, u.display_name AS created_by_name, m.muted_at,
+      SELECT p.*, u.display_name AS created_by_name, u.username AS created_by_username, m.muted_at,
         CASE WHEN pus.user_id IS NULL THEN 0 ELSE 1 END AS starred,
         CASE WHEN puh.user_id IS NULL THEN 0 ELSE 1 END AS hidden,
         (SELECT COUNT(*) FROM issues WHERE project_id = p.id) AS issue_count,

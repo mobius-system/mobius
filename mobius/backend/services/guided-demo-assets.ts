@@ -607,7 +607,7 @@ function importProjectSkillIfMissing({ user, project, skillName, sourcePath }: a
 }
 
 function syncProjectKnowledge(project: any, user: any): any {
-  const result = Memories.syncProjectKnowledge(project.id, { fallbackUserId: user.id });
+  const result = Memories.syncProjectKnowledge(project.id, { fallbackUserId: user.username });
   if (!result.ok) return result;
   return { ok: true, memory: result.memory || null };
 }

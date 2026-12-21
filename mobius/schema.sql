@@ -27,7 +27,12 @@ INSERT OR IGNORE INTO user_groups (id, name, description)
 VALUES ('default', '默认组', '未指定群组的员工默认归属');
 
 CREATE TABLE IF NOT EXISTS users (
+  -- id 是 uuid 主键, 只做身份 (外键 / JWT / 审计); 登录名 / URL 段 / 磁盘路径一律用 username.
+  -- username 大小写不敏感唯一 (与登录 COLLATE NOCASE 一致), 不允许重复.
+  -- id is the uuid primary key used only as identity (FKs / JWT / audit); login, URL segments
+  -- and on-disk paths always use username, which is unique case-insensitively.
   id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin','user')),
@@ -39,6 +44,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE SET NULL
 );
+-- (username 的 UNIQUE COLLATE NOCASE 自带隐式唯一索引, 不另建; 也不能在这里建, 存量库要先过 db.ts migrateUsersUuid)
+-- 保留账号 system 的种子不在这里: 存量库的 users 要先经 db.ts migrateUsersUuid 加上 username 列,
+-- 由 db.ts 在迁移之后 ensureReservedSystemUser 统一写入 (新库 / 存量库同一条路径).
 
 CREATE TABLE IF NOT EXISTS user_group_memberships (
   user_id TEXT NOT NULL,

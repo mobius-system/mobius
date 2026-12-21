@@ -82,6 +82,7 @@ function projectMatchInfo(project: any, query: string): { fields: string[]; scor
     ['id', project.id],
     ['extension_name', project.extension_name],
     ['created_by_name', project.created_by_name],
+    ['created_by_username', project.created_by_username],
     ['bind_path', project.bind_path ? path.basename(String(project.bind_path)) : ''],
   ]);
   if (!fields.length) return { fields, score: 9 };

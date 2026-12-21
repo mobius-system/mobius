@@ -184,13 +184,13 @@ const router = express.Router();
 
 router.get('/', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
-  res.json(Skills.listForUser(user.id).map((sk: SkillRow) => shapeSkill(sk, user, true)));
+  res.json(Skills.listForUser(user.username).map((sk: SkillRow) => shapeSkill(sk, user, true)));
 });
 
 // 新项目尚无项目上下文，只提供当前用户与内置 Skill。
 router.get('/creation-options', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
-  res.json([...visibleSkillList(user, Skills.listForUser(user.id)), ...Skills.listBuiltin()]
+  res.json([...visibleSkillList(user, Skills.listForUser(user.username)), ...Skills.listBuiltin()]
     .map((sk: SkillRow) => shapeSkill(sk, user, true)));
 });
 
@@ -230,7 +230,7 @@ router.post('/copy', auth, (req: express.Request, res: express.Response) => {
     res.status(404).json({ error: '源 Skill 不可见' });
     return;
   }
-  const result = Skills.copyToScope({ sourceId, targetUserId: user.id });
+  const result = Skills.copyToScope({ sourceId, targetUserId: user.username });
   if (!result.ok) {
     res.status(400).json({ error: result.error });
     return;
@@ -298,7 +298,7 @@ router.post('/', auth, async (req: express.Request, res: express.Response) => {
     res.status(400).json({ error: 'skill 名称不能为空' });
     return;
   }
-  const result = await Skills.install({ userId: user.id, skillName: name });
+  const result = await Skills.install({ userId: user.username, skillName: name });
   if (!result.ok) {
     res.status(400).json({ error: result.error, stdout: result.stdout });
     return;
@@ -324,7 +324,7 @@ router.post('/import-local', auth, (req: express.Request, res: express.Response)
     res.status(400).json({ error: '导入路径不存在或无法解析' });
     return;
   }
-  const result = Skills.importLocal({ userId: user.id, sourcePath: normalizedSourcePath });
+  const result = Skills.importLocal({ userId: user.username, sourcePath: normalizedSourcePath });
   if (!result.ok) {
     res.status(400).json({ error: result.error });
     return;
@@ -388,7 +388,7 @@ function importMarkdownSkillFile({ req, res, content, filename, projectId, proje
     return;
   }
 
-  const existing = skillListForTarget({ userId: user.id, projectId }).find((skill: SkillRow) => {
+  const existing = skillListForTarget({ userId: user.username, projectId }).find((skill: SkillRow) => {
     const id = typeof skill.id === 'string' ? skill.id : '';
     return skill.name === requestedName || id.endsWith(`:${dirName}`);
   });
@@ -403,7 +403,7 @@ function importMarkdownSkillFile({ req, res, content, filename, projectId, proje
     return;
   }
 
-  const rootResult = skillUploadRoot({ userId: user.id, project });
+  const rootResult = skillUploadRoot({ userId: user.username, project });
   if (!rootResult.ok) {
     res.status(400).json({ error: rootResult.error });
     return;
@@ -425,7 +425,7 @@ function importMarkdownSkillFile({ req, res, content, filename, projectId, proje
   }
 
   const result = Skills.importLocal({
-    userId: user.id,
+    userId: user.username,
     projectId,
     sourcePath: sourceDir,
   });
@@ -450,7 +450,7 @@ function importArchiveSkillFile({ req, res, file, projectId, project }: {
   project?: any;
 }): void {
   const user = (req as any).user;
-  const rootResult = skillUploadRoot({ userId: user.id, project });
+  const rootResult = skillUploadRoot({ userId: user.username, project });
   if (!rootResult.ok) {
     res.status(400).json({ error: rootResult.error });
     return;
@@ -474,7 +474,7 @@ function importArchiveSkillFile({ req, res, file, projectId, project }: {
       filename: file.originalname,
     });
     const result = Skills.importLocal({
-      userId: user.id,
+      userId: user.username,
       projectId,
       sourcePath,
     });
@@ -593,7 +593,7 @@ router.post('/:id/move', auth, (req: express.Request, res: express.Response) => 
     return;
   }
   const result = Skills.move({
-    id: sk.id, requesterUserId: user.id, isAdmin: user.role === 'admin',
+    id: sk.id, requesterUserId: user.username, isAdmin: user.role === 'admin',
     targetScope: 'project', targetProjectId: projectId,
   });
   if (!result.ok) {
@@ -721,7 +721,7 @@ projectScoped.post('/', auth, async (req: express.Request, res: express.Response
     return;
   }
   const result = await Skills.install({
-    userId: user.id, projectId: req.params.projectId, skillName: name,
+    userId: user.username, projectId: req.params.projectId, skillName: name,
   });
   if (!result.ok) {
     res.status(400).json({ error: result.error, stdout: result.stdout });
@@ -755,7 +755,7 @@ projectScoped.post('/import-local', auth, (req: express.Request, res: express.Re
     return;
   }
   const result = Skills.importLocal({
-    userId: user.id, projectId: req.params.projectId, sourcePath: normalizedSourcePath,
+    userId: user.username, projectId: req.params.projectId, sourcePath: normalizedSourcePath,
   });
   if (!result.ok) {
     res.status(400).json({ error: result.error });
@@ -788,7 +788,7 @@ projectScoped.post('/copy', auth, (req: express.Request, res: express.Response) 
     return;
   }
   const result = Skills.copyToScope({
-    sourceId, targetUserId: user.id, targetProjectId: req.params.projectId,
+    sourceId, targetUserId: user.username, targetProjectId: req.params.projectId,
   });
   if (!result.ok) {
     res.status(400).json({ error: result.error });
@@ -876,7 +876,7 @@ projectScoped.post('/:id/move', auth, (req: express.Request, res: express.Respon
     targetProjectId = null;
   }
   const result = Skills.move({
-    id: sk.id, requesterUserId: user.id, isAdmin,
+    id: sk.id, requesterUserId: user.username, isAdmin,
     targetScope, targetProjectId,
   });
   if (!result.ok) {
@@ -912,9 +912,9 @@ projectScoped.post('/:id/cancel-upgrade', auth, (req: express.Request, res: expr
   const contributorId = String(sk.created_by || (parts[1] || ''));
   const userOriginal = dirName ? Skills.findById(`user:${contributorId}:${dirName}`) : null;
 
-  if (!userOriginal && contributorId === user.id) {
+  if (!userOriginal && contributorId === user.username) {
     const result = Skills.move({
-      id: sk.id, requesterUserId: user.id, isAdmin: user.role === 'admin',
+      id: sk.id, requesterUserId: user.username, isAdmin: user.role === 'admin',
       targetScope: 'user', targetProjectId: null,
     });
     if (!result.ok) {

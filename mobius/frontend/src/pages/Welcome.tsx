@@ -214,7 +214,7 @@ export default function Welcome() {
     try {
       const result = await md.confirmProjectPath(String(project.id), requestedPath)
       if (!result?.ok) throw new Error(result?.error || '路径绑定失败')
-      navigate(`/u/${project.created_by || user.id}/p/${project.id}`)
+      navigate(`/u/${project.created_by_username || project.created_by || user.username}/p/${project.id}`)
     } catch (e) {
       setReuseErr((e as Error)?.message || '路径绑定失败')
       setReuseBusyProjectId('')
@@ -266,7 +266,7 @@ export default function Welcome() {
     )
   }
   if (step === 'projectList') {
-    return <WelcomeProjectList dark={dark} onBack={() => setStep('menu')} onPick={p => navigate(`/u/${p.created_by || user.id}/p/${p.id}`)} />
+    return <WelcomeProjectList dark={dark} onBack={() => setStep('menu')} onPick={p => navigate(`/u/${p.created_by_username || p.created_by || user.username}/p/${p.id}`)} />
   }
   if (step === 'pathProjectList') {
     return (
@@ -314,7 +314,7 @@ export default function Welcome() {
     if (boot.appVersion) machineLines.push(`Mobius Desktop v${boot.appVersion}`)
   }
   const mobiusUrl = boot?.serverOrigin || (typeof window !== 'undefined' ? window.location.origin : '')
-  const connectLine = mobiusUrl ? `${mobiusUrl} · ${user.display_name || user.id}` : (user.display_name || user.id)
+  const connectLine = mobiusUrl ? `${mobiusUrl} · ${user.display_name || user.username}` : (user.display_name || user.username)
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden select-none px-4 py-10"
@@ -558,7 +558,7 @@ function WelcomeProject({ flow, dark, isDesktop, desktopPath, initialLocalPath, 
         const list: any[] = Array.isArray(r) ? r : (r?.projects || [])
         const same = list.find(p => p?.created_by === user?.id && String(p?.name || '').toLowerCase() === name.trim().toLowerCase())
         if (same) {
-          window.location.assign(`/u/${same.created_by || user?.id}/p/${same.id}`)
+          window.location.assign(`/u/${same.created_by_username || same.created_by || user?.username}/p/${same.id}`)
           return
         }
       }
@@ -841,7 +841,7 @@ function WelcomeSession({ flow, dark, isDesktop, ctx, onBack }: {
       if (remaining > 0) await new Promise(r => window.setTimeout(r, remaining))
       window.clearInterval(timer); setProgress(100)
       const sid = s?.session_id
-      navigate(`/u/${user?.id}/p/${projectId}/i/${issueId}${sid ? `?session=${sid}` : ''}`)
+      navigate(`/u/${user?.username}/p/${projectId}/i/${issueId}${sid ? `?session=${sid}` : ''}`)
     } catch (e) {
       window.clearInterval(timer); setSubmitting(false); setErr((e as Error)?.message || '创建失败')
     }

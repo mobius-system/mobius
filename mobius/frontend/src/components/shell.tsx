@@ -697,7 +697,7 @@ function RecentSessionsPanel({
                     itemLabel={isResearch ? '智能体' : '会话'}
                   >
                     {group.sessions.map(session => {
-                      const to = recentSessionPath(userId, session)
+                      const to = recentSessionPath(userParam || userId, session)
                       const active = session.session_id === activeSessionId
                       const status = recentSessionStatus(session)
                       return (
@@ -893,7 +893,7 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
     return () => document.removeEventListener('click', close)
   }, [showNewMenu])
 
-  const userParam = params.user || user?.id
+  const userParam = params.user || user?.username
   const projectParam = params.project
   const issueParam = params.issue
   const researchParam = params.research

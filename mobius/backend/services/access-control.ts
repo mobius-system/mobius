@@ -402,7 +402,10 @@ function canReadContextItem(user: any, kind: string, item: any): boolean {
   const parsed = parsedContextId(kind, item.id);
   if (!parsed) return false;
   const creatorId = parsed.userId || item.created_by || item.owner_id;
-  if (creatorId === user.id) return true;
+  // parsed.userId 是 username; created_by / owner_id (若来自 DB 行) 才是 uuid.
+  // parsed.userId is a username; created_by / owner_id from a DB row are uuids.
+  const isOwner = parsed.userId ? parsed.userId === user.username : creatorId === user.id;
+  if (isOwner) return true;
   if (parsed.scope === 'project') {
     const project = projectById(parsed.projectId || item.owner_id);
     if (!project) return false;
@@ -418,7 +421,9 @@ function canManageContextItem(user: any, kind: string, item: any): boolean {
   if (!item || !user?.id) return false;
   const parsed = parsedContextId(kind, item.id);
   if (!parsed) return false;
-  if (parsed.userId === user.id) return true;
+  // skill/memory id 里编的是 username (user:<username>:<dir>), 不是 uuid; 项目所有者比较仍用 uuid.
+  // Skill/memory ids embed the username, not the uuid; project ownership still compares uuids.
+  if (parsed.userId === user.username) return true;
   if (parsed.scope === 'project') {
     const project = projectById(parsed.projectId || item.owner_id);
     return project?.created_by === user.id;

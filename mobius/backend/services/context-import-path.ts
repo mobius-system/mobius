@@ -33,7 +33,7 @@ export function canImportLocalPath(user: any, sourcePath: unknown, projectId?: s
   // agent 侧的 TMPDIR 已指向这里, 所以"agent 产物 → 导入 skill/memory"照常可用。
   // Only the subject's own per-user temp root (was all of os.tmpdir()), matching
   // file-access; agents get TMPDIR pointed here, so their artifacts still import.
-  if (inside(tempRootFor(user.id), target)) return true;
+  if (inside(tempRootFor(user.username), target)) return true; // 临时目录按 username, 可读且稳定
 
   return Projects.listAll().some((project: any) => {
     if (projectId && String(project.id) !== String(projectId)) return false;

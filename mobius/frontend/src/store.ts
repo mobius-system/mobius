@@ -159,7 +159,10 @@ export const AIMUX_VERSION = RAW_BRANDING.aimuxVersion
 export const TUI_INSTALLER_VERSION = RAW_BRANDING.tuiInstallerVersion
 
 interface User {
+  /** uuid, 身份 (接口路径 / 成员表) — uuid identity */
   id: string
+  /** 登录名, 同时是 URL 段 /u/<username>/ 的来源 — login name and URL segment */
+  username: string
   display_name: string
   role: string
   work_dir?: string

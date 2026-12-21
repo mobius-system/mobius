@@ -13,8 +13,10 @@ const AGENT_TMUX_SOCKET = String(process.env.MOBIUS_AGENT_TMUX_SOCKET || 'mobius
 // 管理员可以显式指定别处 (例如自己的家目录)。
 // 容器默认把持久化工作区放在 /data/workspace; 现有部署通过 .env 显式覆盖旧路径以免迁移。
 const WORKSPACE_ROOT = process.env.WORKSPACE_ROOT || '/data/workspace';
-function workDirFor(userId) {
-  return path.join(WORKSPACE_ROOT, String(userId));
+// 工作目录按 username 派生 (不是 uuid): 目录名要人可读且跨部署稳定, 与历史目录一致.
+// The work dir derives from the username, never the uuid, so the on-disk name stays readable and stable.
+function workDirFor(username) {
+  return path.join(WORKSPACE_ROOT, String(username));
 }
 
 const MOBIUS_DATA_PATH = process.env.MOBIUS_DATA_PATH || '/data';
@@ -204,7 +206,10 @@ module.exports = {
   EXTENSION_ROOT: path.join(TEST_ROOT, 'mobius', 'extension'),
   EXTENSION_DATA_ROOT: path.join(CORE_DATA_PATH, 'extension'),
   // upsert 拓展项目时挂的"系统"用户; 由 extension-registry 在启动时 INSERT OR IGNORE.
+  // 'system' 是保留 username (登录名 / URL 段 / 路径); 它的 users.id 是下面固定 uuid.
   EXTENSION_SYSTEM_USER_ID: 'system',
+  // 保留账号 system 的固定 uuid 主键: 各部署一致, 不随机器变.
+  EXTENSION_SYSTEM_USER_UUID: require('../scripts/lib/user-uuid-migration.cjs').SYSTEM_USER_UUID,
   // /api/ext 调用限制
   EXTENSION_HANDLER_TIMEOUT_MS: 30_000,
   EXTENSION_HANDLER_MAX_RESULT_BYTES: 5 * 1024 * 1024,

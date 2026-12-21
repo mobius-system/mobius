@@ -235,7 +235,7 @@ function AssistantTaskDoneToast() {
     const isResearch = e.scopeType === 'research'
     const containerId = isResearch ? e.researchId : e.issueId
     const openUrl = e.projectId && containerId
-      ? `/u/${user?.id || ''}/p/${e.projectId}/${isResearch ? 'r' : 'i'}/${containerId}?session=${encodeURIComponent(e.sessionId)}`
+      ? `/u/${user?.username || ''}/p/${e.projectId}/${isResearch ? 'r' : 'i'}/${containerId}?session=${encodeURIComponent(e.sessionId)}`
       : null
     try {
       const n = new Notification(
@@ -361,7 +361,7 @@ function AssistantTaskDoneToast() {
           })
         : null)
     : entry.projectId && containerId
-      ? `/u/${user.id}/p/${entry.projectId}/${isResearch ? 'r' : 'i'}/${containerId}?session=${encodeURIComponent(entry.sessionId)}`
+      ? `/u/${user.username}/p/${entry.projectId}/${isResearch ? 'r' : 'i'}/${containerId}?session=${encodeURIComponent(entry.sessionId)}`
       : null
 
   return (
@@ -382,7 +382,7 @@ function AssistantTaskDoneToast() {
 function RootRedirect() {
   const { user } = useStore()
   if (!user) return null
-  return <Navigate to={`/u/${user.id}`} replace />
+  return <Navigate to={`/u/${user.username}`} replace />
 }
 
 // 简易模式接管用户主页、Issue 会话页和 Research 会话页（Research 必须一并接管，
@@ -434,7 +434,7 @@ function AuthenticatedApp() {
   if (!user) return null
   // 兼容旧链接：根路径或未匹配路由 → 默认进我的项目页
   if (location.pathname === '/' || location.pathname === '') {
-    return <Navigate to={`/u/${user.id}`} replace />
+    return <Navigate to={`/u/${user.username}`} replace />
   }
   const modeTarget = layoutModeTargetPath(location.pathname)
   if (modeTarget && !layoutMode) {

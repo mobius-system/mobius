@@ -214,13 +214,13 @@ export const UserSection = defineSection({
   build: {
     zh: (c, t) => !c.user ? null : md`
       ${t.zh}
-      - 姓名: ${c.user.display_name || c.user.id}
+      - 姓名: ${c.user.display_name || c.user.username}
       - 角色: ${c.user.role === 'admin' ? '管理员' : c.user.role === 'developer' ? '开发者' : '成员'}
       - 倾向语言: 中文
     `,
     en: (c, t) => !c.user ? null : md`
       ${t.en}
-      - Name: ${c.user.display_name || c.user.id}
+      - Name: ${c.user.display_name || c.user.username}
       - Role: ${c.user.role === 'admin' ? 'Admin' : c.user.role === 'developer' ? 'Developer' : 'Member'}
       - Language Preference: English
     `,

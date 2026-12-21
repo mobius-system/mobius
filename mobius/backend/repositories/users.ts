@@ -5,6 +5,7 @@ import { db } from '../../db';
 import { isWithin } from '../services/file-access';
 import {
   EXTENSION_SYSTEM_USER_ID,
+  EXTENSION_SYSTEM_USER_UUID,
   WORKSPACE_ROOT,
   workDirFor,
 } from '../config';
@@ -44,11 +45,15 @@ const ACTIVE_USER_SQL = "(deleted_at IS NULL OR deleted_at = '')";
 const DEFAULT_GROUP_ID = 'default';
 const DEFAULT_GROUP_NAME = '默认组';
 
+// id 由仓储生成 uuid; username 是登录名 / 路径 / URL, 大小写不敏感唯一.
+// The repository mints the uuid; username is the login name / path / URL, unique case-insensitively.
 const insertUser = db.prepare(`
-  INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-  VALUES (@id, @display_name, @password_hash, @role, @work_dir, @group_id)
+  INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+  VALUES (@id, @username, @display_name, @password_hash, @role, @work_dir, @group_id)
 `) as BetterSqlite3.Statement;
 
+// 恢复按 username 定位 (软删行的 id 不变, 只换凭据与属性).
+// Restore locates the soft-deleted row by username; its uuid stays, credentials and attributes change.
 const restoreUser = db.prepare(`
   UPDATE users
   SET display_name = @display_name,
@@ -58,7 +63,7 @@ const restoreUser = db.prepare(`
       group_id = @group_id,
       deleted_at = NULL,
       token_version = token_version + 1
-  WHERE id = @id
+  WHERE lower(username) = lower(@username)
 `) as BetterSqlite3.Statement;
 
 const ensureDefaultGroupStmt = db.prepare(`
@@ -313,7 +318,10 @@ const insertDefaultPreferences = db.prepare(`
 `) as BetterSqlite3.Statement;
 
 interface CreateUserParams {
-  id: string;
+  // 调用方给 username (登录名); id (uuid) 由这里生成. 传了 id 也只用于恢复时的审计, 不作为主键来源.
+  // Callers pass username; the uuid id is minted here and returned.
+  username: string;
+  id?: string;
   display_name: string;
   password_hash: string;
   role: 'admin' | 'user';
@@ -322,25 +330,31 @@ interface CreateUserParams {
   [key: string]: any;
 }
 
-const createOrRestoreUser = db.transaction((params: CreateUserParams): { ok: boolean; status: 'exists' | 'restored' | 'created' } => {
+const createOrRestoreUser = db.transaction((params: CreateUserParams): { ok: boolean; status: 'exists' | 'restored' | 'created'; id: string; username: string } => {
   ensureDefaultGroup();
+  const username = String(params.username ?? '').trim();
+  if (!username) throw repoError('员工 ID 不能为空');
   const userParams = {
     ...params,
+    username,
     group_id: params.group_id || DEFAULT_GROUP_ID,
   };
   if (!findGroupById(userParams.group_id)) userParams.group_id = DEFAULT_GROUP_ID;
-  const existing = db.prepare('SELECT id, deleted_at FROM users WHERE id = ?').get(params.id) as { id: string; deleted_at: string | null } | undefined;
+  // 已有 / 软删 / 新建, 都按 username 大小写不敏感判定, 与登录一致.
+  // exists / soft-deleted / new is decided by username case-insensitively, matching login.
+  const existing = db.prepare('SELECT id, deleted_at FROM users WHERE lower(username) = lower(?)').get(username) as { id: string; deleted_at: string | null } | undefined;
   if (existing && !existing.deleted_at) {
-    return { ok: false, status: 'exists' };
+    return { ok: false, status: 'exists', id: existing.id, username };
   }
   if (existing) {
     restoreUser.run(userParams);
-    insertDefaultPreferences.run({ user_id: userParams.id });
-    return { ok: true, status: 'restored' };
+    insertDefaultPreferences.run({ user_id: existing.id });
+    return { ok: true, status: 'restored', id: existing.id, username };
   }
-  insertUser.run(userParams);
-  insertDefaultPreferences.run({ user_id: userParams.id });
-  return { ok: true, status: 'created' };
+  const id = randomUUID();
+  insertUser.run({ ...userParams, id });
+  insertDefaultPreferences.run({ user_id: id });
+  return { ok: true, status: 'created', id, username };
 });
 
 function isDirectory(p: string | null | undefined): boolean {
@@ -369,14 +383,16 @@ function normalizePath(p: string | null | undefined): string {
   }
 }
 
-function generatedWorkDirsFor(userId: string): string[] {
-  return [workDirFor(userId)].map(normalizePath).filter(Boolean);
+// 工作目录只从 username 派生, 不从 uuid: 目录名要人可读且与历史目录一致.
+// Work dirs derive from the username, never the uuid, so the on-disk name stays readable and stable.
+function generatedWorkDirsFor(username: string): string[] {
+  return [workDirFor(username)].map(normalizePath).filter(Boolean);
 }
 
-function isGeneratedWorkDir(userId: string, currentWorkDir: string | null | undefined): boolean {
+function isGeneratedWorkDir(username: string, currentWorkDir: string | null | undefined): boolean {
   if (!currentWorkDir) return true;
   const current = normalizePath(currentWorkDir);
-  return !!current && generatedWorkDirsFor(userId).includes(current);
+  return !!current && generatedWorkDirsFor(username).includes(current);
 }
 
 function usableDirectory(p: string): string | null {
@@ -498,11 +514,14 @@ export function previewDefaultWorkDir(userId: string): { work_dir: string; sourc
   return { work_dir: '', source: 'none' };
 }
 
-function ensureUsableWorkDir<T extends { id: string; work_dir?: string | null } | null | undefined>(user: T): T {
+function ensureUsableWorkDir<T extends { id: string; username?: string | null; work_dir?: string | null } | null | undefined>(user: T): T {
   if (!user || !user.id) return user;
-  const currentWorkDir = user.work_dir || workDirFor(user.id);
+  // 目录按 username 派生; 没带 username 的调用方 (极少) 退回按 id 查一次.
+  // The dir derives from username; a caller that omitted it triggers one lookup.
+  const username = user.username || (db.prepare('SELECT username FROM users WHERE id = ?').get(user.id) as { username?: string } | undefined)?.username || '';
+  const currentWorkDir = user.work_dir || workDirFor(username);
   const current = normalizePath(currentWorkDir);
-  const generated = isGeneratedWorkDir(user.id, currentWorkDir);
+  const generated = isGeneratedWorkDir(username, currentWorkDir);
 
   if (!generated) {
     const usable = usableDirectory(current);
@@ -511,7 +530,7 @@ function ensureUsableWorkDir<T extends { id: string; work_dir?: string | null } 
 
   // 唯一的自动分配位置就是工作区根下的 <id>; 记录里留下的别处路径走上面 !generated 分支,
   // 只做"能建/可用就保留", 不会被这里改掉.
-  const candidates = [current, normalizePath(workDirFor(user.id))].filter(Boolean);
+  const candidates = [current, normalizePath(workDirFor(username))].filter(Boolean);
   for (const candidate of candidates) {
     const usable = usableDirectory(candidate);
     if (!usable) continue;
@@ -535,14 +554,19 @@ const Users = {
   // (见 pages/Login.tsx), 而历史/手动创建的账号 id 可能含大写字母 (如 EvolveWithAI),
   // 用大小写敏感的 findById 会让这类账号永远返回 401 "User not found". 这里用
   // COLLATE NOCASE 兜底, 返回真实 (大小写原样) 的 user.id, 后续 JWT/鉴权仍走精确匹配.
-  findByLoginId: (id: string): UserRow | undefined => ensureUsableWorkDir(db.prepare(`
+  // 登录专用: 按 username 查, 大小写不敏感 (前端登录页会把输入 toLowerCase(), 而账号
+  // username 可能含大写, 如 Xiang). 返回真实大小写原样的行, JWT 用其 uuid id.
+  // Login lookup by username, case-insensitive; the row keeps the exact-case username and uuid id.
+  findByLoginId: (username: string): UserRow | undefined => ensureUsableWorkDir(db.prepare(`
     SELECT u.*, g.name AS group_name, g.description AS group_description
     FROM users u
     LEFT JOIN user_groups g ON g.id = u.group_id
-    WHERE u.id = ? COLLATE NOCASE AND ${ACTIVE_USER_SQL}
-  `).get(id) as UserRow | undefined),
+    WHERE lower(u.username) = lower(?) AND ${ACTIVE_USER_SQL}
+  `).get(String(username)) as UserRow | undefined),
+  // 每请求鉴权用: 带 username, 前端拼 URL 和显示都要它.
+  // Per-request auth lookup: carries username for URL building and display.
   findAuthById: (id: string) => ensureUsableWorkDir(db.prepare(`
-    SELECT u.id, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name
+    SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name
     FROM users u
     LEFT JOIN user_groups g ON g.id = u.group_id
     WHERE u.id = ? AND ${ACTIVE_USER_SQL}
@@ -552,7 +576,7 @@ const Users = {
     ensureDefaultGroup();
     const where = includeDeleted ? '' : `WHERE ${ACTIVE_USER_SQL}`;
     const rows = db.prepare(`
-      SELECT u.id, u.display_name, u.role, u.work_dir, u.group_id,
+      SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id,
              COALESCE(g.name, ?) AS group_name,
              COALESCE(g.description, '') AS group_description,
              u.created_at, u.deleted_at
@@ -680,8 +704,8 @@ const Users = {
   updateRole: (id: string, role: string) => db.prepare(`UPDATE users SET role = ? WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(role, id),
   updateDisplayName: (id: string, displayName: string) => db.prepare(`UPDATE users SET display_name = ? WHERE id = ? AND ${ACTIVE_USER_SQL}`).run(displayName, id),
   // 保留账号只做命名空间占位, 不参与"还剩几个管理员"的判断, 否则会把最后一个真人管理员放走.
-  activeAdminCount: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_ID) as { c: number }).c,
-  countAll: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_ID) as { c: number }).c,
+  activeAdminCount: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_UUID) as { c: number }).c,
+  countAll: (): number => (db.prepare(`SELECT COUNT(*) as c FROM users WHERE id <> ? AND ${ACTIVE_USER_SQL}`).get(EXTENSION_SYSTEM_USER_UUID) as { c: number }).c,
   // 每次拓展注册表重载时调用: 把保留账号还原成"不可登录的占位行".
   // 被改出密码 / 被降级 / 被软删都算篡改; 还原时递增 token_version, 吊销它可能已签发的令牌.
   repairReservedAccount: (id: string): boolean => {

@@ -95,7 +95,7 @@ type AdminTmuxContext = {
   model: string
   use_proxy: number | boolean
   scope_type: 'issue' | 'research'
-  user: { id: string; display_name: string } | null
+  user: { id: string; username?: string; display_name: string } | null
   project: { id: string; name: string; bind_path?: string | null } | null
   subject: { type: 'issue' | 'research'; id: string | null; title: string; role?: string | null } | null
   issue_id?: string | null
@@ -291,7 +291,10 @@ type AdminUserStats = {
 }
 
 type AdminUserRow = {
+  /** uuid */
   id: string
+  /** 登录名, 列表里显示的就是它 */
+  username: string
   display_name: string
   role: 'admin' | 'user' | string
   work_dir?: string
@@ -623,7 +626,7 @@ function AdminUsersPanel() {
       const sessionCount = toCount(stats.session_count ?? stats.task_count)
       return {
         id: u.id,
-        name: u.display_name || u.id,
+        name: u.display_name || u.username,
         role: u.role,
         sessionCount,
         activeCount: toCount(stats.active_count),
@@ -752,7 +755,7 @@ function AdminUsersPanel() {
   }
 
   const deleteEmployee = async (row: AdminUserRow) => {
-    const ok = window.confirm(`删除员工账号 ${row.display_name || row.id} (${row.id})？删除后该账号不能登录，历史数据仍保留。`)
+    const ok = window.confirm(`删除员工账号 ${row.display_name || row.username} (${row.username})？删除后该账号不能登录，历史数据仍保留。`)
     if (!ok) return
     setError('')
     setNotice('')
@@ -793,7 +796,7 @@ function AdminUsersPanel() {
       }
       if (editForm.password) body.password = editForm.password
       await api(`/api/admin/users/${encodeURIComponent(editingUser.id)}`, { method: 'PATCH', body: JSON.stringify(body) })
-      const label = editingUser.display_name || editingUser.id
+      const label = editingUser.display_name || editingUser.username
       setEditingUser(null)
       await refresh(true)
       setNotice(`已更新员工 ${label}`)
@@ -1189,8 +1192,8 @@ function AdminUsersPanel() {
                 return (
                   <tr key={u.id} className="rounded-md" style={{ background: 'var(--input-bg)' }}>
                     <td className="max-w-[180px] rounded-l-md px-2 py-2">
-                      <div className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{u.display_name || u.id}</div>
-                      <div className="truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{u.id}</div>
+                      <div className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>{u.display_name || u.username}</div>
+                      <div className="truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{u.username}</div>
                     </td>
                     <td className="px-2 py-2">
                       <span className={`inline-flex rounded-md border px-2 py-0.5 text-[length:var(--fs-sm)] ${u.role === 'admin' ? 'border-amber-500/25 bg-amber-500/10 text-amber-400' : 'border-cyan-500/25 bg-cyan-500/10 text-cyan-400'}`}>
@@ -1243,7 +1246,7 @@ function AdminUsersPanel() {
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => { if (!savingEdit) setEditingUser(null) }} />
           <div className="relative w-[460px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
-            <h3 className="mb-4 text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>编辑员工 · {editingUser.display_name || editingUser.id}</h3>
+            <h3 className="mb-4 text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>编辑员工 · {editingUser.display_name || editingUser.username}</h3>
             <div className="space-y-3">
               <div>
                 <label className="mb-1 block text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>显示名称</label>
@@ -1345,7 +1348,7 @@ function BackendSection({
                 const subject = ctx?.subject
                 const sessionHref =
                   ctx?.user?.id && ctx.project?.id && subject?.id && ctx.session_id
-                    ? `/u/${ctx.user.id}/p/${ctx.project.id}/${subject.type === 'research' ? 'r' : 'i'}/${subject.id}?session=${ctx.session_id}`
+                    ? `/u/${ctx.user.username || ctx.user.id}/p/${ctx.project.id}/${subject.type === 'research' ? 'r' : 'i'}/${subject.id}?session=${ctx.session_id}`
                     : null
                 const closeKey = `${win.backend_key}:${win.session_id}`
                 const closing = closingKey === closeKey
@@ -8582,7 +8585,7 @@ function AdminProjectPermissionsPanel() {
           <>
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0"><h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedProject.name || selectedProject.id}</h3><div className="mt-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{selectedProject.bind_path || '未绑定路径'} · 创建者 {selectedProject.created_by_name || selectedProject.created_by || '未知'}</div>
-                {membersLoaded && currentUser && !selfInProject && <button type="button" onClick={() => void joinSelf()} disabled={busy} title="把自己加为项目开发者" className="mt-1 text-[length:var(--fs-xs)] hover:underline disabled:opacity-50" style={{ color: 'var(--accent-primary)' }}>把{currentUser.display_name || currentUser.id}自己加入该项目</button>}
+                {membersLoaded && currentUser && !selfInProject && <button type="button" onClick={() => void joinSelf()} disabled={busy} title="把自己加为项目开发者" className="mt-1 text-[length:var(--fs-xs)] hover:underline disabled:opacity-50" style={{ color: 'var(--accent-primary)' }}>把{currentUser.display_name || currentUser.username}自己加入该项目</button>}
               </div>
             </div>
             {(error || notice) && <div className={`mb-3 rounded-md border px-3 py-2 text-[length:var(--fs-sm)] ${error ? 'border-red-500/25 bg-red-500/10 text-red-400' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{error || notice}</div>}

@@ -1944,7 +1944,7 @@ function rowsForProjects(table: 'issues' | 'researches', projectIds: string[]): 
     const chunk = projectIds.slice(offset, offset + 100);
     const placeholders = chunk.map(() => '?').join(',');
     rows.push(...db.prepare(`
-      SELECT ${alias}.*, u.display_name AS created_by_name
+      SELECT ${alias}.*, u.display_name AS created_by_name, u.username AS created_by_username
       FROM ${table} ${alias}
       LEFT JOIN users u ON ${alias}.created_by = u.id
       WHERE ${alias}.project_id IN (${placeholders})

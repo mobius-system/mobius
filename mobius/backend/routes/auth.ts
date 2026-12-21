@@ -70,7 +70,7 @@ router.post('/login', (req: express.Request, res: express.Response) => {
   const ipGate = checkUserLoginIpAllowed(user.id, req);
   if (!ipGate.allowed) {
     console.warn(
-      `[auth] rejected login for "${user.id}" from ${ipGate.clientIp || 'unknown'}`
+      `[auth] rejected login for "${user.username}" (${user.id}) from ${ipGate.clientIp || 'unknown'}`
       + ` (peer ${ipGate.remoteAddress || 'unknown'}): IP not in user whitelist`,
     );
     res.status(403).json({
@@ -80,12 +80,14 @@ router.post('/login', (req: express.Request, res: express.Response) => {
     return;
   }
 
+  // JWT: id 是 uuid (鉴权 / 外键), username 是登录名 (前端拼 /u/<username>/ URL). work_dir 路径不变.
+  // JWT carries the uuid id for auth and the username for URL building; work_dir paths are unchanged.
   const token = jwt.sign(
-    { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0) },
+    { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0) },
     JWT_SECRET,
     { expiresIn: '7d' },
   );
-  res.json({ token, user: { id: user.id, display_name: user.display_name, role: user.role, work_dir: user.work_dir } });
+  res.json({ token, user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir } });
 });
 
 router.get('/me', auth, (req: express.Request, res: express.Response) => {
@@ -136,10 +138,11 @@ router.post('/change-password', auth, (req: express.Request, res: express.Respon
   // 改密 → token_version+1, 该账号此前签发的所有 JWT (含终端/IDE/CLI) 立即失效.
   Users.updatePassword(user.id, bcrypt.hashSync(new_password, 10));
   // 给当前这次操作补发一枚新令牌, 免得用户改完自己的密码立刻被踢出登录.
-  const fresh = Users.findByLoginId(user.id) as any;
+  // user.id 现在是 uuid, 按 id 取回新 token_version.
+  const fresh = Users.findById(user.id) as any;
   const token = fresh
     ? jwt.sign(
-        { id: fresh.id, display_name: fresh.display_name, role: fresh.role, work_dir: fresh.work_dir, tv: Number(fresh.token_version ?? 0) },
+        { id: fresh.id, username: fresh.username, display_name: fresh.display_name, role: fresh.role, work_dir: fresh.work_dir, tv: Number(fresh.token_version ?? 0) },
         JWT_SECRET,
         { expiresIn: '7d' },
       )

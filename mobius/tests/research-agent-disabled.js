@@ -24,8 +24,8 @@ const { JWT_SECRET } = require('../backend/config');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const run = (sql, ...params) => db.prepare(sql).run(...params);
-run("INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES ('owner', 'Owner', 'x', 'admin', ?)", root);
-run("INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES ('other', 'Other', 'x', 'user', ?)", root);
+run("INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES ('owner', 'owner', 'Owner', 'x', 'admin', ?)", root);
+run("INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES ('other', 'other', 'Other', 'x', 'user', ?)", root);
 run("INSERT INTO projects (id, name, created_by, bind_path, research_enabled, visibility) VALUES ('p1', 'p1', 'owner', ?, 1, 'private')", root);
 run("INSERT INTO researches (id, project_id, title, created_by, status, visibility) VALUES ('r1', 'p1', 'r1', 'owner', 'active', 'private')");
 for (const id of ['a', 'b', 'c']) {

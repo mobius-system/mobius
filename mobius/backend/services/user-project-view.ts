@@ -13,6 +13,7 @@ function projectMatchesSearch(project: any, query: any): boolean {
     project.description,
     project.extension_name,
     project.created_by_name,
+    project.created_by_username,
   ].some((value) => String(value || '').toLowerCase().includes(q));
 }
 

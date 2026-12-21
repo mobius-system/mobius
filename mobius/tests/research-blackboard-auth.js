@@ -26,10 +26,10 @@ function run(sql, ...args) { return db.prepare(sql).run(...args); }
 
 const projectRoot = path.join(tempRoot, 'project');
 fs.mkdirSync(projectRoot, { recursive: true });
-run(`INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES ('owner', 'owner', 'hash', 'user', ?, 'default')`, path.join(tempRoot, 'workspace', 'owner'));
-run(`INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES ('outsider', 'outsider', 'hash', 'user', ?, 'default')`, path.join(tempRoot, 'workspace', 'outsider'));
+run(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES ('owner', 'owner', 'owner', 'hash', 'user', ?, 'default')`, path.join(tempRoot, 'workspace', 'owner'));
+run(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES ('outsider', 'outsider', 'outsider', 'hash', 'user', ?, 'default')`, path.join(tempRoot, 'workspace', 'outsider'));
 run(`INSERT INTO projects (id, name, created_by, bind_path, research_enabled, visibility)
      VALUES ('p1', 'p1', 'owner', ?, 1, 'private')`, projectRoot);
 run(`INSERT INTO researches (id, project_id, title, description, created_by, status, visibility)

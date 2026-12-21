@@ -25,9 +25,9 @@ process.on('exit', cleanup)
 
 function insertUser(id, role = 'user', password = 'correct-password') {
   db.prepare(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES (?, ?, ?, ?, ?, 'default')`,
-  ).run(id, id, bcrypt.hashSync(password, 10), role, path.join(tempRoot, 'workspace', id))
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES (?, ?, ?, ?, ?, ?, 'default')`,
+  ).run(id, id, id, bcrypt.hashSync(password, 10), role, path.join(tempRoot, 'workspace', id))
 }
 
 insertUser('creator')

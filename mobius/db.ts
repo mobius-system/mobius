@@ -10,6 +10,8 @@ import fs from 'fs';
 import {
   APP_DIR,
   DB_PATH,
+  EXTENSION_SYSTEM_USER_ID,
+  EXTENSION_SYSTEM_USER_UUID,
   DEFAULT_FORGOTTEN_FLAG_ISSUE_INTERVAL_MINUTES,
   DEFAULT_FORGOTTEN_FLAG_RESEARCH_INTERVAL_MINUTES,
   DEFAULT_FORGOTTEN_FLAG_ISSUE_BACKOFF,
@@ -79,6 +81,33 @@ function migrateUsersTokenVersion() {
 }
 migrateUsersTokenVersion();
 
+// ===== users 主键: 用户名 → uuid, 新增 username 列 =====
+// id 只做身份 (外键 / JWT / 审计); 登录名 / URL 段 / 磁盘路径一律用 username.
+// 一次性重建 users 表并把所有关系引用改写成 uuid; 逻辑在 scripts/lib/user-uuid-migration.cjs,
+// 与 scripts/migrate-user-uuid.js (手动 dry-run / 备份) 共用. 失败即抛错阻止启动: 半迁移状态不能带病运行.
+// users.id becomes a uuid used only as identity; login, URL segments and paths use username.
+// One-off rebuild plus rewrite of every relational reference; shared with the manual script.
+// A failure aborts boot on purpose: a half-migrated users table must not serve traffic.
+function migrateUsersUuid() {
+  const { migrate } = require('./scripts/lib/user-uuid-migration.cjs') as typeof import('./scripts/lib/user-uuid-migration.cjs');
+  const result = migrate(db, {
+    systemUuid: EXTENSION_SYSTEM_USER_UUID,
+    log: (line: string) => console.log(`[mobius/db] ${line}`),
+  });
+  if (result.migrated) {
+    console.log(`[mobius/db] migrate: users.id → uuid, users.username 已加 (${result.users} 用户, 所有旧 JWT 已作废, 全员需重登)`);
+  }
+}
+migrateUsersUuid();
+
+// 保留账号 system 的种子 (固定 uuid + username 'system'). 新库 / 存量库都在迁移之后走这里.
+// Seed the reserved "system" account (fixed uuid, username "system") after the migration on every database.
+function ensureReservedSystemUser() {
+  db.prepare(`
+    INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+    VALUES (?, ?, ?, '', 'admin', ?, 'default')
+  `).run(EXTENSION_SYSTEM_USER_UUID, EXTENSION_SYSTEM_USER_ID, '系统(拓展)', '/__extension_system__');
+}
 // ===== 用户群组轻量迁移 =====
 // 第一版群组只作为员工组织分类, 不参与权限判定。存量用户统一挂到"默认组"。
 function migrateUserGroups() {
@@ -110,6 +139,10 @@ function migrateUserGroups() {
   }
 }
 migrateUserGroups();
+
+// 群组就位后再种 system 账号 (它挂 'default' 组).
+// Seed the reserved system account only after the default group exists.
+ensureReservedSystemUser();
 
 // ===== 员工多群组 + 项目组成员关系 =====
 // 保留 users.group_id 作为主群组兼容投影；真实多群组关系写入关联表。

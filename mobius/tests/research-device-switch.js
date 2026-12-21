@@ -11,7 +11,7 @@ process.env.CORE_DATA_PATH = root
 process.env.MOBIUS_SELF_TEST_ON_BOOT = '0'
 const { db } = require('../db')
 const { Sessions } = require('../backend/repositories/sessions')
-db.prepare("INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES ('owner', 'Owner', 'x', 'admin', ?)").run(root)
+db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES ('owner', 'owner', 'Owner', 'x', 'admin', ?)").run(root)
 db.prepare("INSERT INTO projects (id, name, created_by, research_enabled) VALUES ('p', 'P', 'owner', 1)").run()
 db.prepare("INSERT INTO researches (id, project_id, title, created_by) VALUES ('r', 'p', 'R', 'owner')").run()
 Sessions.insert({session_id:'research-agent', project_id:'p', scope_type:'research', research_id:'r', research_role:'research_assistant', user_id:'owner', name:'Device test', session_key:'test:device', pc_client_metadata:null})

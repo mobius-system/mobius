@@ -67,6 +67,7 @@ const SANDBOX_CSP = 'sandbox allow-scripts allow-forms allow-popups allow-modals
 
 interface ScopedUser {
   id: string;
+  username: string;
   display_name: string;
   role: string;
   [k: string]: unknown;
@@ -260,7 +261,7 @@ router.post('/upload', auth, (req, res, next) => {
     if (freeDiskBytes() < MIN_FREE_BYTES + file.size) throw shareError('服务器磁盘空间不足', 507);
 
     const relPath = filePath ? `${filePath}/${fileName}` : fileName;
-    const ownerDir = ownerDirFor(user.id);
+    const ownerDir = ownerDirFor(user.username); // 存储目录按 username, 路径不变
     const storageRel = filePath
       ? `${ownerDir}/${filePath.split('/').join('/')}/${fileName}`
       : `${ownerDir}/${fileName}`;
@@ -284,7 +285,7 @@ router.post('/upload', auth, (req, res, next) => {
     const row = StaticShareFiles.create({
       id: crypto.randomUUID(),
       ownerId: user.id,
-      ownerName: user.display_name || user.id,
+      ownerName: user.display_name || user.username,
       filePath,
       fileName,
       relPath,

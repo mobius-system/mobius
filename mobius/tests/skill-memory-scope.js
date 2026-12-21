@@ -40,9 +40,9 @@ function expectTrue(label, value, detail) {
 
 function insertUser(id, role, displayName) {
   db.prepare(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir)
-     VALUES (?, ?, 'hash', ?, ?)`,
-  ).run(id, displayName || id, role, path.join(tempRoot, 'workspace', id))
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+     VALUES (?, ?, ?, 'hash', ?, ?)`,
+  ).run(id, id, displayName || id, role, path.join(tempRoot, 'workspace', id))
 }
 
 function insertProject(id, name, ownerId) {

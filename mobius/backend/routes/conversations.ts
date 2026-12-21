@@ -72,7 +72,7 @@ router.post('/', auth, (req: express.Request, res: express.Response) => {
     const created = Conversations.create({
       name: String(body.name || ''),
       ownerId: user.id,
-      ownerName: user.display_name || user.id,
+      ownerName: user.display_name || user.username,
       members,
     });
     res.status(201).json({ id: created.id, name: created.name });
@@ -89,7 +89,7 @@ router.post('/direct', auth, (req: express.Request, res: express.Response) => {
   if (!otherId) { res.status(400).json({ error: 'member_id 不能为空' }); return; }
   if (otherId === user.id) { res.status(400).json({ error: '不能和自己私聊' }); return; }
   try {
-    const conv = Conversations.findOrCreateDirect(user.id, otherId, user.display_name || user.id);
+    const conv = Conversations.findOrCreateDirect(user.id, otherId, user.display_name || user.username);
     res.json({ id: conv.id, name: conv.name });
   } catch (e) {
     const err = e as RepoError;
@@ -420,7 +420,7 @@ router.post('/:id/messages', auth, (req: express.Request, res: express.Response)
     conversationId: id,
     senderId: user.id,
     senderType: 'user',
-    senderName: user.display_name || user.id,
+    senderName: user.display_name || user.username,
     content,
     mentionTargets: mentions,
   });
@@ -431,7 +431,7 @@ router.post('/:id/messages', auth, (req: express.Request, res: express.Response)
   // agent 成员(小莫/分身)无设备令牌, 跳过. 发送者自己不推. fire-and-forget, 失败不影响发消息.
   try {
     const convName = (Conversations.findById(id) as { name?: string } | undefined)?.name || '群聊';
-    const senderName = user.display_name || user.id;
+    const senderName = user.display_name || user.username;
     for (const m of Conversations.listMembers(id)) {
       if (m.member_type !== 'user') continue;
       if (String(m.member_id) === String(user.id)) continue;
@@ -452,7 +452,7 @@ router.post('/:id/messages', auth, (req: express.Request, res: express.Response)
       conversationId: id,
       conversationName: (Conversations.findById(id) as { name?: string } | undefined)?.name || '群聊',
       senderId: user.id,
-      senderName: user.display_name || user.id,
+      senderName: user.display_name || user.username,
       rawContent: content,
       mentions,
     });

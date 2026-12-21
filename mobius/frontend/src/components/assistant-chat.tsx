@@ -1840,11 +1840,11 @@ export function AssistantChat() {
   const inputValueRef = useRef('')
   const sendContentRef = useRef<((content: string, restoreOnError?: boolean, options?: SendContentOptions) => Promise<void>) | null>(null)
   const [streamSessionId, setStreamSessionId] = useState('')
-  const inputDraftKey = user?.id ? `assistant-input:${user.id}` : ''
+  const inputDraftKey = user?.username ? `assistant-input:${user.username}` : ''
   const isPanelFullscreen = panelSize === 'fullscreen'
   const panelSizeClass = `assistant-panel--${panelSize}`
-  const voicePreferenceKey = user?.id ? `assistant-tts-voice:${user.id}` : 'assistant-tts-voice'
-  const voicePlaybackPreferenceKey = user?.id ? `assistant-tts-playback-enabled:${user.id}` : 'assistant-tts-playback-enabled'
+  const voicePreferenceKey = user?.username ? `assistant-tts-voice:${user.username}` : 'assistant-tts-voice'
+  const voicePlaybackPreferenceKey = user?.username ? `assistant-tts-playback-enabled:${user.username}` : 'assistant-tts-playback-enabled'
   const voicePlaybackModePreferenceKey = assistantVoicePlaybackModeStorageKey(user?.id)
   const autoVoiceCursorStorageKey = assistantAutoVoiceCursorStorageKey(user?.id)
   const sharedVoiceLockStorageKey = assistantSharedVoiceLockStorageKey(user?.id)
@@ -2847,7 +2847,7 @@ export function AssistantChat() {
   const currentSessionName = currentSnapshot?.session?.name || currentSessionId
   const currentSessionRole = assistantSnapshotRole(currentSnapshot)
   const currentSessionUrl = useMemo(
-    () => sessionPageUrl(user?.id, currentSnapshot),
+    () => sessionPageUrl(user?.username, currentSnapshot),
     [currentSnapshot, user?.id],
   )
   const currentStreamConnected = !!currentSessionId && streamSessionId === currentSessionId

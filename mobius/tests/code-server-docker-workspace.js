@@ -31,9 +31,9 @@ process.on('exit', cleanup);
 
 function insertUser(id, role, workDir) {
   db.prepare(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-     VALUES (?, ?, 'hash', ?, ?, 'g1')`,
-  ).run(id, id, role, workDir);
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+     VALUES (?, ?, ?, 'hash', ?, ?, 'g1')`,
+  ).run(id, id, id, role, workDir);
 }
 
 const workRoot = path.join(tempRoot, 'workspace');

@@ -6,14 +6,19 @@
  * stopped an administrator (or a forged JWT) from giving it a real password and using it as a
  * second, less noticeable admin identity. The rule "reserved accounts cannot authenticate" is
  * kept here so every auth surface (HTTP middleware, web terminal, code-server, bridge) agrees.
+ *
+ * users.id is a uuid and users.username is the login name; callers pass either (JWT id, login
+ * input, URL segment), so both spellings are recognised here.
  */
-import { EXTENSION_SYSTEM_USER_ID } from '../config';
+import { EXTENSION_SYSTEM_USER_ID, EXTENSION_SYSTEM_USER_UUID } from '../config';
 
 export const RESERVED_AUTH_USER_IDS: readonly string[] = [String(EXTENSION_SYSTEM_USER_ID)];
 
-const RESERVED_LOWER = new Set(RESERVED_AUTH_USER_IDS.map((id) => id.toLowerCase()));
+const RESERVED_LOWER = new Set(
+  [EXTENSION_SYSTEM_USER_ID, EXTENSION_SYSTEM_USER_UUID].map((id) => String(id).toLowerCase()),
+);
 
-/** True for reserved ids (case-insensitive, because login lookup uses COLLATE NOCASE). */
+/* True for the reserved username or its fixed uuid (case-insensitive, because login lookup is NOCASE). */
 export function isReservedAccount(id: unknown): boolean {
   return RESERVED_LOWER.has(String(id ?? '').trim().toLowerCase());
 }

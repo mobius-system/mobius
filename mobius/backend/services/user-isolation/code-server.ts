@@ -89,8 +89,10 @@ export async function ensureDocker(
   while (used.has(port) || portBusyInContainer(name, port)) port++;
   if (port >= PORT_BASE + 128) throw new Error('user-isolation/cs: 容器端口耗尽');
 
-  const dataDir = path.join(CS_DATA_DIR, user.id, projectId);
-  const extDir = path.join(CS_EXT_DIR, user.id, projectId);
+  // 磁盘目录按 username (路径不变); 容器名 / registry / pool key 仍按 uuid.
+  // On-disk dirs use the username; container name, registry and pool key stay on the uuid.
+  const dataDir = path.join(CS_DATA_DIR, user.username, projectId);
+  const extDir = path.join(CS_EXT_DIR, user.username, projectId);
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(extDir, { recursive: true });
 
@@ -99,8 +101,8 @@ export async function ensureDocker(
   if (!fs.existsSync(settingsPath)) {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     fs.writeFileSync(settingsPath, JSON.stringify({
-      'git.user.name': user.display_name || user.id,
-      'git.user.email': user.email || `${user.id}@imac.local`,
+      'git.user.name': user.display_name || user.username,
+      'git.user.email': user.email || `${user.username}@imac.local`,
       'workbench.colorTheme': 'Default Dark+',
       'editor.fontSize': 13,
       'telemetry.telemetryLevel': 'off',

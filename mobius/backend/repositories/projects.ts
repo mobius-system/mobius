@@ -15,7 +15,7 @@ import {
   FORGOTTEN_FLAG_BACKOFF_MAX,
   FORGOTTEN_FLAG_PATIENCE_MIN,
   FORGOTTEN_FLAG_PATIENCE_MAX,
-  EXTENSION_SYSTEM_USER_ID,
+  EXTENSION_SYSTEM_USER_UUID,
 } from '../config';
 import type { AimuxRemoteInventoryEntry, ProjectRow, ProjectRawRow } from '../types/rows';
 import { ProjectMemberships } from './project-memberships';
@@ -127,6 +127,7 @@ type ProjectRawRowWithExtras = ProjectRawRow & {
   research_count?: number;
   last_session_activity_at?: string | null;
   created_by_name?: string;
+  created_by_username?: string;
 };
 
 // git_repos 字段在库里是 JSON 字符串，对外暴露成数组
@@ -228,13 +229,15 @@ interface UpsertExtensionArgs {
 // 拓展项目由文件系统扫描落库, 磁盘上直接丢进来的目录没有"点创建的人".
 // created_by 就是项目所有者, 且必须是真实用户 (system 只是 URL 命名空间占位, 永不作所有者),
 // 因此兜底取系统里最早出现的非 system 管理员; 一个都没有时返回 null 由调用方报错.
+// system 的 users.id 是固定 uuid (不是 'system' 这个 username), 过滤必须用 uuid.
+// The reserved account's users.id is a fixed uuid, not the 'system' username; filter on the uuid.
 function resolveExtensionOwner(): string | null {
   const row = db.prepare(`
     SELECT id FROM users
     WHERE role = 'admin' AND id <> ? AND deleted_at IS NULL
     ORDER BY created_at ASC, id ASC
     LIMIT 1
-  `).get(EXTENSION_SYSTEM_USER_ID) as { id: string } | undefined;
+  `).get(EXTENSION_SYSTEM_USER_UUID) as { id: string } | undefined;
   return row ? row.id : null;
 }
 
@@ -271,7 +274,7 @@ const Projects = {
   listAll: (userId: string | null = null): Array<ProjectRow | null | undefined> => {
     if (userId) {
       return (db.prepare(`
-        SELECT p.*, u.display_name as created_by_name,
+        SELECT p.*, u.display_name as created_by_name, u.username as created_by_username, u.username as created_by_username,
           CASE WHEN pus.user_id IS NULL THEN 0 ELSE 1 END AS starred,
           CASE WHEN puh.user_id IS NULL THEN 0 ELSE 1 END AS hidden,
           (SELECT COUNT(*) FROM issues WHERE project_id = p.id) as issue_count,
@@ -285,7 +288,7 @@ const Projects = {
       `).all(userId, userId) as ProjectRawRowWithExtras[]).map(hydrate);
     }
     return (db.prepare(`
-      SELECT p.*, u.display_name as created_by_name,
+      SELECT p.*, u.display_name as created_by_name, u.username as created_by_username,
       0 AS starred, 0 AS hidden,
       (SELECT COUNT(*) FROM issues WHERE project_id = p.id) as issue_count,
       (SELECT COUNT(*) FROM researches WHERE project_id = p.id) as research_count,

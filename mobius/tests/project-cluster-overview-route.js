@@ -35,8 +35,8 @@ async function listen(app) {
 }
 
 db.prepare(`
-  INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-  VALUES ('admin', 'Admin', 'hash', 'admin', ?, 'default')
+  INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+  VALUES ('admin', 'admin', 'Admin', 'hash', 'admin', ?, 'default')
 `).run(path.join(tempRoot, 'workspace', 'admin'))
 
 Projects.insert({ id: 'p-active', name: 'Active project', createdBy: 'admin', researchEnabled: true })

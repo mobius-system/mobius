@@ -42,7 +42,10 @@ export interface ProjectMembershipRawRow {
 }
 
 export interface UserRawRow {
+  /** uuid, 只做身份 (外键 / JWT / 审计) — uuid identity only (FKs / JWT / audit) */
   id: string;
+  /** 登录名 / URL 段 / 磁盘路径用; 大小写不敏感唯一 — login name, URL segment and path; unique NOCASE */
+  username: string;
   display_name: string;
   password_hash: string;
   role: 'admin' | 'user';

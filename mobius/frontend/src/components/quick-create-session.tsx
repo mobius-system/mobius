@@ -171,7 +171,7 @@ function SessionCreateSuccess({ name, canView, onView, onCreateAnother, onClose,
 export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectId, defaultIssueId, initialPrompt = '', successMode = 'dialog', projectKind, continueFromSessionId, initialName, initialDescription, initialIssueTitle, initialDevice }: { onClose: () => void; onDone: (entity: any, detailUrl?: string) => void; onNavigate?: (path: string) => void; defaultProjectId?: string; defaultIssueId?: string; initialPrompt?: string; successMode?: 'dialog' | 'external'; projectKind?: string; continueFromSessionId?: string; initialName?: string; initialDescription?: string; initialIssueTitle?: string; initialDevice?: { aimuxId?: string | null; guiAuthorized?: boolean; requiresAimux?: boolean } }) {
   const { theme, user } = useStore()
   const dark = theme !== 'light'
-  const userParam = user?.id
+  const userParam = user?.username
   const isContinue = !!continueFromSessionId
   const DRAFT_KEY = isContinue ? `continue-session:new:${continueFromSessionId}` : 'gc:new-session'
   const d = draftLoad<any>(DRAFT_KEY) || {}

@@ -99,6 +99,9 @@ function activeSessionUsageForModel(sessionModel: string) {
 // activeSessionUsageForModel 仍用于在删除响应里附 affected_session_count, 供前端做提示.
 
 
+// 校验的是 username (登录名 / 工作目录名 / URL 段), 不是 uuid 主键; 规则与历史 id 完全一致, 保证路径不变.
+// Validates the username (login name / work dir / URL segment), not the uuid primary key; the rule is
+// identical to the historical id so on-disk paths stay the same.
 function normalizeEmployeeId(value: unknown): string {
   const id = String(value || '').trim();
   if (!id) throw errorWithStatus('员工 ID 不能为空');
@@ -164,7 +167,7 @@ function normalizeEmployeePayload(input: EmployeeInput | null | undefined): any 
     create_if_missing: (src.create_group_if_missing ?? src.createIfMissing ?? true) as boolean,
   });
   return {
-    id,
+    username: id,
     display_name: normalizeDisplayName(src.display_name ?? src.name, id),
     password,
     role: normalizeEmployeeRole(src.role),
@@ -188,12 +191,12 @@ function tryCreateWorkDir(workDir: string): string | null {
 function createEmployeeAccount(input: EmployeeInput | null | undefined): any {
   const payload = normalizeEmployeePayload(input);
   // 保留账号 (system) 不是员工: 既不能新建, 也不能借"软删恢复"把密码塞进去.
-  if (isReservedAccount(payload.id)) throw errorWithStatus('系统保留账号不允许创建或恢复', 400);
+  if (isReservedAccount(payload.username)) throw errorWithStatus('系统保留账号不允许创建或恢复', 400);
   // 先把工作目录审一遍再建号: 普通用户必须落在工作区根下; 指向已有内容的目录 /
   // 别人的工作目录一律拒绝.
-  assertWorkDirAssignable(payload.id, payload.work_dir, payload.role);
+  assertWorkDirAssignable(payload.username, payload.work_dir, payload.role);
   const result = Users.createOrRestore({
-    id: payload.id,
+    username: payload.username,
     display_name: payload.display_name,
     password_hash: bcrypt.hashSync(payload.password, 10),
     role: payload.role,
@@ -204,7 +207,8 @@ function createEmployeeAccount(input: EmployeeInput | null | undefined): any {
     throw errorWithStatus('员工账号已存在', 409);
   }
   const userWithWorkDir = Users.ensureUsableWorkDir({
-    id: payload.id,
+    id: result.id,
+    username: payload.username,
     display_name: payload.display_name,
     role: payload.role,
     work_dir: payload.work_dir,
@@ -218,7 +222,8 @@ function createEmployeeAccount(input: EmployeeInput | null | undefined): any {
     ? `${workDirLabel} ${payload.work_dir} 不可用, 已改用 ${actualWorkDir}`
     : tryCreateWorkDir(actualWorkDir);
   return {
-    id: payload.id,
+    id: result.id,
+    username: payload.username,
     display_name: payload.display_name,
     role: payload.role,
     work_dir: actualWorkDir,
@@ -243,7 +248,7 @@ function loadSessionContexts(sessionIds: Array<string>): Map<string, any> {
            s.agent_status AS db_agent_status, s.model,
            s.scope_type, s.issue_id, s.research_id, s.research_role,
            s.agent_session_id, s.created_at, s.last_active,
-           u.id AS user_id, u.display_name AS user_display_name,
+           u.id AS user_id, u.username AS user_username, u.display_name AS user_display_name,
            p.id AS project_id, p.name AS project_name, p.bind_path,
            i.title AS issue_title,
            r.title AS research_title
@@ -310,7 +315,7 @@ function shapeContext(row: any): any {
     model: row.model,
     use_proxy: useProxyForSession({ session_id: row.session_id, model: row.model }),
     scope_type: row.scope_type,
-    user: row.user_id ? { id: row.user_id, display_name: row.user_display_name || row.user_id } : null,
+    user: row.user_id ? { id: row.user_id, username: row.user_username || row.user_id, display_name: row.user_display_name || row.user_username || row.user_id } : null,
     project: row.project_id ? { id: row.project_id, name: row.project_name || row.project_id, bind_path: row.bind_path || null } : null,
     subject: subjectFor(row),
     issue_id: row.issue_id || null,
@@ -582,6 +587,7 @@ router.get('/user-groups/:id/project-visibility', adminAuth, (req: express.Reque
         visibility: p.visibility,
         created_by: p.created_by,
         created_by_name: p.created_by_name,
+        created_by_username: p.created_by_username,
       }))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN'));
     res.json({ mode, visible_project_ids, candidates });
@@ -636,8 +642,9 @@ router.get('/users', adminAuth, (req: express.Request, res: express.Response) =>
 // shows the path the backend would actually use instead of a guessed one.
 router.get('/users/default-work-dir', adminAuth, (req: express.Request, res: express.Response) => {
   try {
-    const id = normalizeEmployeeId(req.query.id ?? req.query.user_id);
-    res.json({ ok: true, id, ...previewDefaultWorkDir(id) });
+    const username = normalizeEmployeeId(req.query.id ?? req.query.user_id ?? req.query.username);
+    // 兼容旧字段名: 前端预览用 id 显示将要分配的目录; 它其实是 username.
+    res.json({ ok: true, id: username, username, ...previewDefaultWorkDir(username) });
   } catch (e) {
     const err = e as RepoError;
     res.status(err.status || 400).json({ error: err.message || String(e) });
@@ -792,7 +799,7 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
     }
     AdminAuditLog.record({ adminId: me.id, action: 'update-user', resourceType: 'user', resourceId: id });
     const fresh = Users.findById(id);
-    res.json({ ok: true, user: { id: fresh?.id, display_name: fresh?.display_name, role: fresh?.role, work_dir: fresh?.work_dir } });
+    res.json({ ok: true, user: { id: fresh?.id, username: fresh?.username, display_name: fresh?.display_name, role: fresh?.role, work_dir: fresh?.work_dir } });
   } catch (e) {
     const err = e as RepoError;
     res.status(err.status || 400).json({ error: err.message || String(e) });

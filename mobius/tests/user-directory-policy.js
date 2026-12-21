@@ -28,14 +28,14 @@ function ids(rows) { return rows.map((r) => r.id).sort() }
 const admin = { id: 'admin', role: 'admin' }
 const plain = { id: 'leilei', role: 'user' }
 
-db.prepare(`INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES (?, ?, 'h', ?, ?)`)
-  .run('admin', '管理员', 'admin', path.join(tempRoot, 'ws', 'admin'))
-db.prepare(`INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES (?, ?, 'h', ?, ?)`)
-  .run('leilei', '雷蕾', 'user', path.join(tempRoot, 'ws', 'leilei'))
-db.prepare(`INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES (?, ?, 'h', ?, ?)`)
-  .run('shili', '示例用户', 'user', path.join(tempRoot, 'ws', 'shili'))
-db.prepare(`INSERT INTO users (id, display_name, password_hash, role, work_dir, deleted_at) VALUES (?, ?, 'h', ?, ?, ?)`)
-  .run('gone', '已删除的人', 'user', path.join(tempRoot, 'ws', 'gone'), '2026-01-01T00:00:00.000Z')
+db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, 'h', ?, ?)`)
+  .run('admin', 'admin', '管理员', 'admin', path.join(tempRoot, 'ws', 'admin'))
+db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, 'h', ?, ?)`)
+  .run('leilei', 'leilei', '雷蕾', 'user', path.join(tempRoot, 'ws', 'leilei'))
+db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, 'h', ?, ?)`)
+  .run('shili', 'shili', '示例用户', 'user', path.join(tempRoot, 'ws', 'shili'))
+db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir, deleted_at) VALUES (?, ?, ?, 'h', ?, ?, ?)`)
+  .run('gone', 'gone', '已删除的人', 'user', path.join(tempRoot, 'ws', 'gone'), '2026-01-01T00:00:00.000Z')
 
 // ---- 管理员: 包含匹配 + 空查询首屏 + 带角色 ----
 assert.deepStrictEqual(ids(searchDirectory(admin, 'shi')), ['shili'], '管理员按 id 片段命中')
@@ -76,7 +76,8 @@ assert.deepStrictEqual(resolveDirectoryIds(plain, []), [], '空 id 列表返回�
 pass('空 id 列表返回空')
 
 function expectLeilei() {
-  return { id: 'leilei', display_name: '雷蕾' }
+  // users.id 是 uuid, username 是登录名; 这里夹具两者同值, 响应多带 username 字段.
+  return { id: 'leilei', username: 'leilei', display_name: '雷蕾' }
 }
 
 console.log('user directory policy tests passed')

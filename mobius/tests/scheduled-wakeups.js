@@ -17,16 +17,16 @@ const { router, parseCreatePayload } = require('../backend/routes/scheduled-wake
 const { JWT_SECRET } = require('../backend/config');
 
 db.prepare(`
-  INSERT INTO users (id, display_name, password_hash, role, work_dir)
-  VALUES ('u1', 'User 1', 'x', 'user', ?)
+  INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+  VALUES ('u1', 'u1', 'User 1', 'x', 'user', ?)
 `).run(tempRoot);
 db.prepare(`
   INSERT INTO sessions_v2 (session_id, user_id, name, session_key)
   VALUES ('session-1', 'u1', 'Scheduled Session', 'test:session-1')
 `).run();
 db.prepare(`
-  INSERT INTO users (id, display_name, password_hash, role, work_dir)
-  VALUES ('u2', 'User 2', 'x', 'user', ?)
+  INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+  VALUES ('u2', 'u2', 'User 2', 'x', 'user', ?)
 `).run(tempRoot);
 db.prepare(`
   INSERT INTO sessions_v2 (session_id, user_id, name, session_key)

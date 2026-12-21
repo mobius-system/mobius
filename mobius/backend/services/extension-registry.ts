@@ -25,6 +25,7 @@ import {
   EXTENSION_ROOT,
   EXTENSION_DATA_ROOT,
   EXTENSION_SYSTEM_USER_ID,
+  EXTENSION_SYSTEM_USER_UUID,
 } from '../config';
 
 const EXT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -47,15 +48,17 @@ function ensureSystemUser(): void {
   // system 只是拓展项目 URL 的命名空间占位 (/u/system/p/<id>), 不再是任何项目的所有者;
   // FK 仍要求 users 里有这行. INSERT OR IGNORE, 已存在则不动.
   // work_dir 给个不可能的占位, 避免误用.
+  // id 是固定 uuid, 'system' 是 username (URL 段 / 登录名); 两者都保留, 永不可登录.
+  // The id is a fixed uuid and 'system' is the username (URL segment / login name); both are reserved.
   db.prepare(`
-    INSERT OR IGNORE INTO users (id, display_name, password_hash, role, work_dir)
-    VALUES (?, ?, '', 'admin', ?)
-  `).run(EXTENSION_SYSTEM_USER_ID, '系统(拓展)', '/__extension_system__');
+    INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, work_dir)
+    VALUES (?, ?, ?, '', 'admin', ?)
+  `).run(EXTENSION_SYSTEM_USER_UUID, EXTENSION_SYSTEM_USER_ID, '系统(拓展)', '/__extension_system__');
   // 自愈: 这行一旦被改出密码 / 被降级 / 被软删, 立刻还原成不可登录的占位账号,
   // 并吊销它可能已签发的令牌. 每次注册表重载 (启动 + 管理员手动 reload) 都会跑一遍,
   // 所以"给 system 设个密码当后门"最多活到下一次重载.
   try {
-    if (Users.repairReservedAccount(EXTENSION_SYSTEM_USER_ID)) {
+    if (Users.repairReservedAccount(EXTENSION_SYSTEM_USER_UUID)) {
       console.warn(`[extension-registry] ⚠️ reserved account "${EXTENSION_SYSTEM_USER_ID}" was tampered; restored to non-loginable placeholder`);
       AdminAuditLog.record({
         adminId: 'system-selfheal',

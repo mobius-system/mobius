@@ -35,8 +35,8 @@ function run(sql, ...args) {
 run("INSERT OR IGNORE INTO user_groups (id, name) VALUES ('g1', '研发组')")
 run("INSERT OR IGNORE INTO user_groups (id, name) VALUES ('g2', '设计组')")
 run(
-  `INSERT INTO users (id, display_name, password_hash, role, work_dir, group_id)
-   VALUES ('employee', '员工', 'hash', 'user', ?, 'g1')`,
+  `INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id)
+   VALUES ('employee', 'employee', '员工', 'hash', 'user', ?, 'g1')`,
   path.join(tempRoot, 'workspace', 'employee'),
 )
 

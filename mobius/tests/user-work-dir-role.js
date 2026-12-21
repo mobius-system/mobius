@@ -38,9 +38,9 @@ const outside = path.join(tempRoot, 'outside')
 
 function addUser(id, role, workDir) {
   db.prepare(
-    `INSERT INTO users (id, display_name, password_hash, role, work_dir)
-     VALUES (?, ?, 'hash', ?, ?)`,
-  ).run(id, id, role, workDir)
+    `INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+     VALUES (?, ?, ?, 'hash', ?, ?)`,
+  ).run(id, id, id, role, workDir)
 }
 
 // ---- 规则本体: 普通用户必须在工作区根下, 管理员不受限 ----

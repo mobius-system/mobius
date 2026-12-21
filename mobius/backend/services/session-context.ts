@@ -434,7 +434,7 @@ function gatherIssueSources(user: any, issue: any, sessionExclusions: any): any 
   }
 
   return {
-    user: user ? { id: user.id, display_name: user.display_name, role: user.role } : null,
+    user: user ? { id: user.id, username: user.username, display_name: user.display_name, role: user.role } : null,
     project: project ? { id: project.id, name: project.name, description: project.description || '', bind_path: project.bind_path || '' } : null,
     issue: issue ? {
       id: issue.id, title: issue.title, description: issue.description || '', status: issue.status,
@@ -496,7 +496,7 @@ function gatherResearchSources(user: any, research: any, sessionExclusions: any)
   }
 
   return {
-    user: user ? { id: user.id, display_name: user.display_name, role: user.role } : null,
+    user: user ? { id: user.id, username: user.username, display_name: user.display_name, role: user.role } : null,
     project: project ? { id: project.id, name: project.name, description: project.description || '', bind_path: project.bind_path || '' } : null,
     research: research ? {
       id: research.id,

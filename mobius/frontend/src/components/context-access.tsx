@@ -40,7 +40,7 @@ export function ContextAccessModal({ baseUrl, item, kindLabel, onClose, onSaved 
       const list: any[] = Array.isArray(data) ? data : (data?.users || [])
       setNameMap((prev) => {
         const next = { ...prev }
-        for (const u of list) if (u?.id) next[u.id] = u.display_name || u.id
+        for (const u of list) if (u?.id) next[u.id] = u.display_name || u.username
         return next
       })
     } catch { /* 忽略, 表格回落显示 user_id */ }

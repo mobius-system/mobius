@@ -44,7 +44,7 @@ async function main(){
  await new Promise(r=>broker.listen(0,'127.0.0.1',r));
  process.env.AIMUX_BRIDGE_RUNTIME=path.join(temp,'runtime.json');
  fs.writeFileSync(process.env.AIMUX_BRIDGE_RUNTIME,JSON.stringify({url:`http://127.0.0.1:${broker.address().port}`,token:'fixture'}));
- for(const [id,role] of [['admin','admin'],['reader','user']]) db.prepare('INSERT INTO users (id,display_name,password_hash,role,work_dir,group_id) VALUES (?,?,?,?,?,?)').run(id,id,'hash',role,temp,'default');
+ for(const [id,role] of [['admin','admin'],['reader','user']]) db.prepare('INSERT INTO users (id,username,display_name,password_hash,role,work_dir,group_id) VALUES (?,?,?,?,?,?,?)').run(id,id,id,'hash',role,temp,'default');
  Projects.insert({id:'p',name:'P',createdBy:'reader',researchEnabled:true});
  db.prepare("INSERT INTO project_memberships (project_id,user_id,role) VALUES ('p','admin','developer')").run();
  db.prepare('UPDATE projects SET aimux_remote_inventory=? WHERE id=?').run(JSON.stringify([{name:'old-device',status:'connected',remote_path:''},{name:'old-device',status:'connected'}]),'p');

@@ -163,7 +163,7 @@ function createMemoryFromMarkdownUpload({
   const parsed = parseUploadedMemoryMarkdown(content, filename);
   if (!parsed.ok) return res.status(parsed.status || 400).json({ error: parsed.error });
   const result = Memories.create({
-    userId: user.id,
+    userId: user.username,
     projectId,
     name: (req.body as any)?.name || parsed.name,
     description: (req.body as any)?.description || parsed.description,
@@ -222,7 +222,7 @@ const router = express.Router();
 
 router.get('/', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user as AccessUser;
-  res.json(Memories.listForUser(user.id).map((m: any) => shapeMemory(m, user, true)));
+  res.json(Memories.listForUser(user.username).map((m: any) => shapeMemory(m, user, true)));
 });
 
 // ---- 跨用户/项目复制目录 (全员可读) --------------------------------------
@@ -250,7 +250,7 @@ router.post('/copy', auth, (req: express.Request, res: express.Response) => {
   if (!sourceId) return res.status(400).json({ error: '缺少 source_id' });
   const source = Memories.findById(sourceId);
   if (!source || !canReadContextItem(user, 'memory', source)) return res.status(404).json({ error: '源 Memory 不可见' });
-  const result = Memories.copyToScope({ sourceId, targetUserId: user.id } as any);
+  const result = Memories.copyToScope({ sourceId, targetUserId: user.username } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json(shapeMemory(result.memory, user));
 });
@@ -264,7 +264,7 @@ router.post('/import-local', auth, (req: express.Request, res: express.Response)
   if (!canImportLocalPath(user, sourcePath)) return res.status(403).json({ error: '普通用户只能从自己的工作区、可写项目或上传临时目录导入 memory' });
   const normalizedSourcePath = normalizeImportSourcePath(sourcePath);
   if (!normalizedSourcePath) return res.status(400).json({ error: '导入路径不存在或无法解析' });
-  const result = Memories.importLocal({ userId: user.id, sourcePath: normalizedSourcePath } as any);
+  const result = Memories.importLocal({ userId: user.username, sourcePath: normalizedSourcePath } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json({ memories: (result.memories || []).map((m: any) => shapeMemory(m, user, true)), skipped: result.skipped || [] });
 });
@@ -314,7 +314,7 @@ router.get('/:id', auth, (req: express.Request, res: express.Response) => {
 router.post('/', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user as AccessUser;
   const { name, description, body } = (req.body || {}) as { name?: string; description?: string; body?: string };
-  const result = Memories.create({ userId: user.id, name, description, body } as any);
+  const result = Memories.create({ userId: user.username, name, description, body } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json(shapeMemory(result.memory, user));
 });
@@ -347,7 +347,7 @@ router.post('/:id/move', auth, (req: express.Request, res: express.Response) => 
   const targetProject = Projects.findById(projectId);
   if (!targetProject || !canContributeProjectContext(user, targetProject)) return res.status(404).json({ error: '目标项目不存在或不可写' });
   const result = Memories.move({
-    id: m.id, requesterUserId: user.id, isAdmin: user.role === 'admin',
+    id: m.id, requesterUserId: user.username, isAdmin: user.role === 'admin',
     targetScope: 'project', targetProjectId: projectId,
   } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
@@ -413,7 +413,7 @@ projectScoped.post('/aimux-remote-inventory', auth, async (req: express.Request,
     if (!markdown.trim()) throw new Error('远程算力清单内容不能为空');
     Projects.updateAimuxRemoteInventory(String(req.params.projectId), entries);
     const result = Memories.replaceProjectAimuxRemoteInventory({
-      userId: user.id,
+      userId: user.username,
       projectId: String(req.params.projectId),
       description: `由 ${entries.length} 台 aimux remote 生成`,
       body: markdown,
@@ -436,7 +436,7 @@ projectScoped.post('/project-knowledge/refresh', auth, (req: express.Request, re
   const user = (req as any).user as AccessUser;
   const acc = ensureProjectAccess(req, res); if (!acc) return;
   if (!canContributeProjectContext(user, acc.project)) return res.status(403).json({ error: '无权刷新此项目的 Memory' });
-  const result = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.id } as any);
+  const result = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.username } as any);
   if (!result.ok) return res.status(400).json({ error: result.error || '刷新项目知识沉淀失败' });
   res.json({
     ok: true,
@@ -533,7 +533,7 @@ projectScoped.post('/project-knowledge/upload', auth, (req: express.Request, res
         return res.status(500).json({ error: `写入项目知识文件失败: ${(e as Error).message}` });
       }
 
-      const result = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.id } as any);
+      const result = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.username } as any);
       if (!result.ok) return res.status(400).json({ error: result.error || '同步项目知识沉淀失败' });
       return res.json({
         ok: true,
@@ -589,7 +589,7 @@ projectScoped.post('/project-knowledge/restore', auth, (req: express.Request, re
   } catch (e) {
     return res.status(500).json({ error: `回滚写入失败: ${(e as Error).message}` });
   }
-  const sync = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.id } as any);
+  const sync = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.username } as any);
   if (!sync.ok) return res.status(400).json({ error: sync.error || '同步 Memory 失败' });
   res.json({ ok: true, restored: true, filename });
 });
@@ -648,7 +648,7 @@ projectScoped.get('/:id', auth, (req: express.Request, res: express.Response) =>
   const user = (req as any).user as AccessUser;
   const acc = ensureProjectAccess(req, res); if (!acc) return;
   if (canContributeProjectContext(user, acc.project)) {
-    const syncResult = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.id } as any);
+    const syncResult = Memories.syncProjectKnowledge(String(req.params.projectId), { fallbackUserId: user.username } as any);
     if (syncResult && !syncResult.ok) {
       console.warn(`[memories] project knowledge sync failed for ${String(req.params.projectId)}: ${syncResult.error}`);
     }
@@ -665,7 +665,7 @@ projectScoped.post('/', auth, (req: express.Request, res: express.Response) => {
   if (!canContributeProjectContext(user, acc.project)) return res.status(403).json({ error: '无权向此项目添加 Memory' });
   const { name, description, body } = (req.body || {}) as { name?: string; description?: string; body?: string };
   const result = Memories.create({
-    userId: user.id, projectId: String(req.params.projectId), name, description, body,
+    userId: user.username, projectId: String(req.params.projectId), name, description, body,
   } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json(shapeMemory(result.memory, user));
@@ -693,7 +693,7 @@ projectScoped.post('/copy', auth, (req: express.Request, res: express.Response) 
   const source = Memories.findById(sourceId);
   if (!source || !canReadContextItem(user, 'memory', source)) return res.status(404).json({ error: '源 Memory 不可见' });
   const result = Memories.copyToScope({
-    sourceId, targetUserId: user.id, targetProjectId: String(req.params.projectId),
+    sourceId, targetUserId: user.username, targetProjectId: String(req.params.projectId),
   } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json(shapeMemory(result.memory, user));
@@ -710,7 +710,7 @@ projectScoped.post('/import-local', auth, (req: express.Request, res: express.Re
   const normalizedSourcePath = normalizeImportSourcePath(sourcePath);
   if (!normalizedSourcePath) return res.status(400).json({ error: '导入路径不存在或无法解析' });
   const result = Memories.importLocal({
-    userId: user.id, projectId: String(req.params.projectId), sourcePath: normalizedSourcePath,
+    userId: user.username, projectId: String(req.params.projectId), sourcePath: normalizedSourcePath,
   } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
   res.json({ memories: (result.memories || []).map((m: any) => shapeMemory(m, user, true)), skipped: result.skipped || [] });
@@ -761,7 +761,7 @@ projectScoped.post('/:id/move', auth, (req: express.Request, res: express.Respon
     targetProjectId = null;
   }
   const result = Memories.move({
-    id: m.id, requesterUserId: user.id, isAdmin,
+    id: m.id, requesterUserId: user.username, isAdmin,
     targetScope, targetProjectId,
   } as any);
   if (!result.ok) return res.status(400).json({ error: result.error });
@@ -785,9 +785,9 @@ projectScoped.post('/:id/cancel-upgrade', auth, (req: express.Request, res: expr
   const contributorId = String(m.created_by || (parts[1] || ''));
   const userOriginal = slug ? Memories.findById(`user:${contributorId}:${slug}`) : null;
 
-  if (!userOriginal && contributorId === user.id) {
+  if (!userOriginal && contributorId === user.username) {
     const result = Memories.move({
-      id: m.id, requesterUserId: user.id, isAdmin: user.role === 'admin',
+      id: m.id, requesterUserId: user.username, isAdmin: user.role === 'admin',
       targetScope: 'user', targetProjectId: null,
     } as any);
     if (!result.ok) return res.status(400).json({ error: result.error });

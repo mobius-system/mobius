@@ -67,16 +67,16 @@ function extractToken(req: any): string | null {
   return null;
 }
 
-function verifyUser(token: string | null): { id: string; role?: string } | null {
+function verifyUser(token: string | null): { id: string; username?: string; role?: string } | null {
   if (!token) return null;
   try {
     const u = jwt.verify(token, JWT_SECRET) as any;
     if (!u || !u.id || isReservedAccount(u.id)) return null;
     // 不能只信票面上的 id/role: 账号可能已被软删, 或改过密码导致票面 tv 过期.
-    const dbUser = Users.findAuthById(String(u.id)) as { id: string; role?: string; token_version?: number } | undefined;
+    const dbUser = Users.findAuthById(String(u.id)) as { id: string; username?: string; role?: string; token_version?: number } | undefined;
     if (!dbUser) return null;
     if (Number(u.tv ?? 0) !== Number(dbUser.token_version ?? 0)) return null;
-    return { id: dbUser.id, role: dbUser.role };
+    return { id: dbUser.id, username: dbUser.username, role: dbUser.role };
   } catch {
     return null;
   }
@@ -189,7 +189,7 @@ export function handleUpgrade(req: any, socket: any, head: Buffer): void {
       return;
     }
 
-    console.log(`[web-terminal] open user=${user.id} sid=${sid} mode=${mode} cwd=${cwd} pid=${term.pid}`);
+    console.log(`[web-terminal] open user=${user.username} (${user.id}) sid=${sid} mode=${mode} cwd=${cwd} pid=${term.pid}`);
 
     // 心跳保活探测: 前端每 25s 发 {type:'ping'}, 后端立即回 pong; 75s 收不到任何前端消息即判僵尸连接主动关闭.
     // 任意前端消息(含 ping/input/resize)都会刷新 lastSeen.

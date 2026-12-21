@@ -22,7 +22,7 @@ process.on('exit', () => {
 function run(sql, ...params) { db.prepare(sql).run(...params) }
 
 function insertUser(id) {
-  run('INSERT INTO users (id, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, ?, ?)', id, id, 'hash', 'user', path.join(tempRoot, 'workspace', id))
+  run('INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, ?, ?, ?)', id, id, id, 'hash', 'user', path.join(tempRoot, 'workspace', id))
 }
 
 function insertSession({ id, userId = 'member', issueId = 'i-main', researchId = null, name, description }) {

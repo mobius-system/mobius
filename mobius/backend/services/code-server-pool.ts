@@ -318,8 +318,10 @@ async function ensure(user: any, projectId: string, bindPath: string): Promise<{
   lruEvict();
 
   const port = await pickFreePort();
-  const dataDir = path.join(DATA_ROOT, user.id, projectId);
-  const extDir = path.join(EXT_ROOT, user.id, projectId);
+  // 磁盘目录按 username (路径不变); pool key / 代理 URL / 隔离 registry 仍按 uuid.
+  // On-disk dirs use the username so paths never change; pool key, proxy URL and isolation stay on the uuid.
+  const dataDir = path.join(DATA_ROOT, user.username, projectId);
+  const extDir = path.join(EXT_ROOT, user.username, projectId);
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(extDir, { recursive: true });
 
@@ -328,8 +330,8 @@ async function ensure(user: any, projectId: string, bindPath: string): Promise<{
   if (!fs.existsSync(settingsPath)) {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     fs.writeFileSync(settingsPath, JSON.stringify({
-      'git.user.name': user.display_name || user.id,
-      'git.user.email': user.email || `${user.id}@imac.local`,
+      'git.user.name': user.display_name || user.username,
+      'git.user.email': user.email || `${user.username}@imac.local`,
       'workbench.colorTheme': 'Default Dark+',
       'editor.fontSize': 13,
       'telemetry.telemetryLevel': 'off',

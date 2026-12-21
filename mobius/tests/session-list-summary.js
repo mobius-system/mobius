@@ -15,9 +15,9 @@ const { Sessions } = require('../backend/repositories/sessions')
 
 function insertFixtures() {
   db.prepare(`
-    INSERT INTO users (id, display_name, password_hash, role, work_dir)
-    VALUES (?, ?, ?, ?, ?)
-  `).run('u-test', 'Test User', 'hash', 'admin', path.join(tempRoot, 'workspace', 'u-test'))
+    INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run('u-test', 'u-test', 'Test User', 'hash', 'admin', path.join(tempRoot, 'workspace', 'u-test'))
 
   db.prepare(`
     INSERT INTO projects (id, name, description, created_by)
