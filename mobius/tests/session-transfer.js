@@ -9,6 +9,15 @@ const path = require('path');
 // modules — STORE_PATH is captured at module load (never touch the real store).
 const historyStoreDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-history-store-'));
 process.env.MOBIUS_AGENT_HISTORY_STORE_PATH = path.join(historyStoreDir, 'agent-history-store.db');
+// 同理隔离主库: session-transfer 服务会 require db.ts, 而 db.ts 在加载时跑全部迁移.
+// Mobius 给 agent 注入的 env 里 DB_PATH 指向生产库 — 不覆盖就会把迁移跑到生产上 (2026-12-21 事故).
+// Isolate the main sqlite too: the service requires db.ts, which runs migrations at load, and the
+// agent env carries the production DB_PATH.
+const mainDbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-session-transfer-'));
+process.env.DB_PATH = path.join(mainDbDir, 'mobius.db');
+process.env.MOBIUS_DATA_PATH = mainDbDir;
+process.env.CORE_DATA_PATH = mainDbDir;
+process.env.MODEL_ACCESS_PATH = path.join(mainDbDir, 'model-access.json');
 
 const { HIDDEN_FOLDER_NAME } = require('../backend/config');
 const {
