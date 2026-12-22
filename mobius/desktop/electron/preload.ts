@@ -18,6 +18,7 @@ window.addEventListener("wheel", (event) => {
 const desktopApi = {
   login: (creds: { server: string; username: string; password: string }) =>
     ipcRenderer.invoke("auth:login", creds),
+  directoryLogin: () => ipcRenderer.invoke("auth:directory-login"),
   getLastServer: () => ipcRenderer.invoke("auth:get-last-server"),
   setTitleBarOverlay: (opts: { color?: string; symbolColor?: string; height?: number }) =>
     ipcRenderer.invoke("desktop:set-title-bar-overlay", opts),

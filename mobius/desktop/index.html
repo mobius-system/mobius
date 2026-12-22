@@ -20,6 +20,10 @@
         </header>
 
         <section class="login-panel">
+          <button id="directory-login" type="button">使用 MedBuddy 登录</button>
+          <div id="directory-status" class="progress" role="status" aria-live="polite" hidden></div>
+          <details>
+            <summary>手动连接</summary>
           <form id="login-form" novalidate>
             <label class="field">
               <span>服务 URL</span>
@@ -39,6 +43,7 @@
 
             <button id="submit" type="submit">进入</button>
           </form>
+          </details>
         </section>
 
         <footer class="login-meta">Mobius Desktop · 登录凭据仅保存在本机</footer>

@@ -2,10 +2,6 @@
 # 打包 TUI Plan B 用的 "python + aimux" 离线运行时 zip（linux-x64 / win-x64 / mac-x64）。
 #
 # 基础: python-build-standalone (CPython 3.12.7, tag 20241002), 自带完整 ensurepip+pip。
-# aimux 及其依赖 (click/loguru/typer/rich) 全为纯 Python → linux 上一次 pip install 产出的
-# 代码三平台通吃。win/mac 通过 `pip install --target` 把纯 python 轮子跨装进各自 site-packages。
-# 跨装坑: click 在 Windows 依赖 colorama (marker platform_system==Windows), linux 上 pip 会漏,
-# 故 win 目标显式补 colorama。
 #
 # 产物: <DIST>/mobius-python-<arch>-v<BUNDLE_VER>.zip  (zip 内根目录为 python/)
 # TUI 端 URL 默认指向 mobius CDN, 可用 MOBIUS_TUI_PYTHON_BUNDLE_URL 覆盖。
@@ -13,8 +9,8 @@ set -euo pipefail
 
 TAG=20241002
 PYVER=3.12.7
-BUNDLE_VER=19
-AIMUX_VERSION=0.3.94
+BUNDLE_VER=20
+AIMUX_VERSION=0.3.100
 PYPI_INDEX=https://pypi.org/simple
 WORK="${WORK:-$HOME/python-bundles}"
 DIST="${DIST:-$WORK/dist}"
@@ -83,21 +79,19 @@ echo "  验证: $($LINUX_PY -c 'import aimux, click, loguru, typer, rich; print(
 
 echo "== 3) win-x64 / mac-x64: 跨装纯 python aimux 到各自 site-packages =="
 # win: click 需 colorama; mac: 不需要 colorama
-install_target() { # arch site_packages_dir [extra...]
-  local arch=$1 sp=$2; shift 2
+install_target() { # arch platform site_packages_dir [extra...]
+  local arch=$1 platform=$2 sp=$3; shift 3
   echo "  [$arch] pip install --target $sp aimux $*"
   rm -rf "$sp"/* 2>/dev/null || true   # 重复构建时清旧
   if [[ -n "$AIMUX_WHEEL" ]]; then
-    USE_PROXY=1 uv pip install --quiet --target "$sp" "$AIMUX_WHEEL" "$@" || \
-      uv pip install --target "$sp" "$AIMUX_WHEEL" "$@"
+    uv pip install --python "$LINUX_PY" --python-platform "$platform" --only-binary :all: --target "$sp" "$AIMUX_WHEEL" "$@"
   else
-    USE_PROXY=1 uv pip install --quiet --index-url "$PYPI_INDEX" --target "$sp" "aimux==$AIMUX_VERSION" "$@" || \
-      uv pip install --index-url "$PYPI_INDEX" --target "$sp" "aimux==$AIMUX_VERSION" "$@"
+    uv pip install --python "$LINUX_PY" --python-platform "$platform" --only-binary :all: --index-url "$PYPI_INDEX" --target "$sp" "aimux==$AIMUX_VERSION" "$@"
   fi
   echo "  [$arch] site-packages:"; ls "$sp" | head -20
 }
-install_target win-x64  "$WORK/win-x64/python/Lib/site-packages"            colorama win32-setctime
-install_target mac-x64  "$WORK/mac-x64/python/lib/python3.12/site-packages"
+install_target win-x64 x86_64-pc-windows-msvc "$WORK/win-x64/python/Lib/site-packages" colorama win32-setctime
+install_target mac-x64 x86_64-apple-darwin "$WORK/mac-x64/python/lib/python3.12/site-packages"
 
 echo "== 4) 瘦身 (删运行时用不到的 test/idle/tk/ensurepip wheel/缓存) 后打 zip =="
 for arch in linux-x64 win-x64 mac-x64; do prune "$WORK/$arch/python"; done

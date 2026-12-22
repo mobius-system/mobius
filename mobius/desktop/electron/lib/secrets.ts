@@ -9,6 +9,7 @@ export interface MobiusUser {
   name?: string;
   display_name?: string;
   role?: string;
+  username?: string;
 }
 
 export interface StoredCreds {
@@ -17,6 +18,7 @@ export interface StoredCreds {
   jwt: string;
   user: MobiusUser | null;
   identifier: string;
+  medBuddyOrigin?: string;
 }
 
 function file(): string {

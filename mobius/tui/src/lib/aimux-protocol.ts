@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 
-export const AIMUX_TARGET_VERSION = '0.3.94'
+export const AIMUX_TARGET_VERSION = '0.3.100'
 export type GuiMode = 'off' | 'no-elevate' | 'elevate'
 
 function versionParts(value: string | null | undefined): number[] | null {

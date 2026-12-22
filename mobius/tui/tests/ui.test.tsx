@@ -116,7 +116,7 @@ async function testLogin() {
     const { stdin, lastFrame, unmount } = render(<LoginScreen onSuccess={(r) => { captured = r }} />)
     await delay(60)
     const frame = lastFrame() ?? ''
-    ok(frame.includes('登录') && frame.includes('用户名'), 'login form renders with fields')
+    ok(frame.includes('登录') && frame.includes('选择服务器') && !frame.includes('用户名'), 'login defaults to browser server selection')
     // best-effort keystroke submit; assert only if the harness lands the keys.
     stdin.write('\t'); await delay(120)
     stdin.write('tester'); await delay(120)

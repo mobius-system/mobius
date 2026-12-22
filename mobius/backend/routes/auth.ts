@@ -39,7 +39,7 @@ router.post('/external/username-check', (req, res) => {
   if (typeof subject !== 'string' || !cloudSubjectPattern.test(subject) || typeof phone !== 'string' || !/^\+86\d{11}$/.test(phone) ||
       (username !== undefined && (typeof username !== 'string' || !cloudUsernamePattern.test(username)))) return res.sendStatus(400);
   const existing = Users.findAnyById(subject);
-  if (isReservedAccount(subject) || Users.isBanned(subject) || existing?.role === 'admin' || existing?.deleted_at) return res.sendStatus(403);
+  if (isReservedAccount(subject) || Users.isBanned(subject) || existing?.role === 'admin' || existing?.deleted_at) return res.status(403).json({ code: 'ACCOUNT_BANNED' });
   if (!requestCloudUserAccess(subject, phone)) return notAllowed(res);
   if (username !== undefined && !cloudUsernameAvailable(subject, username)) return res.status(409).json({ code: 'USERNAME_CONFLICT' });
   return res.json({ ok: true });
@@ -74,14 +74,16 @@ router.get('/external/callback', (req, res) => {
 router.post('/external/exchange', async (req, res, next) => {
   if (!medBuddyEnabled) return res.sendStatus(404);
   res.set('Cache-Control', 'no-store');
-  const { code, code_verifier: verifier, state } = req.body || {};
+  const { code, code_verifier: verifier, state, server_id: serverId } = req.body || {};
   if (typeof code !== 'string' || !codePattern.test(code) || typeof verifier !== 'string' || !verifierPattern.test(verifier) || typeof state !== 'string' || !statePattern.test(state)) return res.sendStatus(400);
+  if (serverId !== undefined && (typeof serverId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(serverId))) return res.sendStatus(400);
+  const clientId = serverId === undefined ? 'mobius' : `mobius-directory:${serverId}`;
   let identity: Record<string, unknown> | null;
   try {
     const upstream = await fetch(`${medBuddyUrl}/auth/v1/token`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
       headers: { authorization: `Bearer ${medBuddyPartnerKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ code, code_verifier: verifier, state, client_id: 'mobius' }),
+      body: JSON.stringify({ code, code_verifier: verifier, state, client_id: clientId }),
     });
     if (upstream.status === 400) return res.status(401).json({ error: '登录凭据已失效，请重新登录', code: 'EXTERNAL_CODE_INVALID' });
     if (!upstream.ok) throw new Error('Provider rejected the request');
@@ -89,14 +91,14 @@ router.post('/external/exchange', async (req, res, next) => {
   } catch {
     return res.status(503).json({ error: 'MedBuddy 登录暂不可用' });
   }
-  if (identity?.ok !== true || identity.client_id !== 'mobius' || identity.state !== state ||
+  if (identity?.ok !== true || identity.client_id !== clientId || identity.state !== state ||
+      (serverId !== undefined && identity.mobius_server_origin !== medBuddyOrigin) ||
       typeof identity.subject !== 'string' || !cloudSubjectPattern.test(identity.subject) ||
       typeof identity.phone !== 'string' || !/^\+86\d{11}$/.test(identity.phone)) return res.sendStatus(401);
   try {
     const existing = Users.findAnyById(identity.subject);
     if (existing?.role === 'admin' || isReservedAccount(identity.subject)) return res.sendStatus(403);
-    const metadata = await getLoginProvider().getUserReadWriteExternalMeta(identity.subject);
-    const username = metadata?.data.username;
+    const username = identity.mobius_username;
     if (typeof username !== 'string' || !cloudUsernamePattern.test(username)) {
       return res.status(409).json({ error: '请返回 MedBuddy 认证页设置用户名', code: 'USERNAME_REQUIRED' });
     }

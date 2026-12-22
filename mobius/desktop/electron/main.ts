@@ -5,7 +5,7 @@ import { app, BrowserWindow, Menu, ipcMain, shell, dialog, session, screen, type
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import * as net from "node:net";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as os from "node:os";
 import * as fs from "node:fs";
 import { loadCreds, saveCreds, clearCreds, loadServerUrl, saveServerUrl, loadServerFromOldCreds, type StoredCreds } from "./lib/secrets";
@@ -13,6 +13,8 @@ import { gatherHostInfo, type BootData } from "./lib/host-info";
 import { ensureAimux, upgradeAimux, getAimuxVersion, fetchAimuxTarget, aimuxExe, venvDir, hasBundledPython, type InstallProgress } from "./lib/python-runtime";
 import { aimuxWorkspaceHash, type GuiMode } from "../../tui/src/lib/aimux-protocol";
 import { windowsElevated } from "../../tui/src/lib/windows-admin";
+import { resolveDirectoryLogin, startExternalLogin } from "../../tui/src/external-login";
+import { exchangeExternalLogin } from "../../tui/src/api";
 import { AimuxSupervisor, aimuxLogPath, appendAimuxLog, type AimuxStatus, type BridgeProbe } from "./lib/aimux-supervisor";
 import { getProjectLocalPath, setProjectLocalPath, getProjectWorkMode, setProjectWorkMode, sanitizeName, findLocalProjectForPath, findSharedProjectForPath, bindSharedProjectPath } from "./lib/project-paths";
 import { ensureWindowsContextMenu, openPathArgument } from "./lib/windows-context-menu";
@@ -32,6 +34,7 @@ let serverUrl: string | null = null;
 let lastStatus: AimuxStatus = { state: "stopped" };
 let installing = false;
 let updatingAimux = false;
+let directoryLoginPending = false;
 
 let windowDragTimer: NodeJS.Timeout | null = null;
 // aimux 反向连接开关（持久化于 userData/desktop-settings.json，默认开）。
@@ -278,7 +281,7 @@ function buildSupervisor(): AimuxSupervisor | null {
     onLog: (line) => appendLog(line),
     probeBridgeConnection: () => probeAimuxBridgeConnection(connectionCreds.identifier),
     onTokenExpired: async () => {
-      if (creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
+      if (connectionCreds.medBuddyOrigin || creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
       const r = await doLogin(connectionServer, connectionCreds.username, connectionCreds.password);
       if ("error" in r || creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
       creds.jwt = r.jwt;
@@ -797,6 +800,42 @@ ipcMain.handle("auth:login", async (_e, c: { server: string; username: string; p
   return { ok: true as const };
 });
 ipcMain.handle("auth:get-last-server", () => serverUrl || "");
+ipcMain.handle("auth:directory-login", async (event) => {
+  const loginUrl = pathToFileURL(join(currentDir, "../renderer/index.html")).href;
+  const sender = event.sender;
+  if (sender !== mainWindow?.webContents || event.senderFrame !== sender.mainFrame || event.senderFrame.url !== loginUrl || directoryLoginPending || creds) {
+    return { ok: false, error: "无法开始登录" };
+  }
+  directoryLoginPending = true;
+  let flow: Awaited<ReturnType<typeof startExternalLogin>> | undefined;
+  let cancel = () => {};
+  try {
+    let receive!: (code: string | null) => void;
+    const callback = new Promise<string | null>(resolve => { receive = resolve; });
+    cancel = () => receive(null);
+    sender.once("destroyed", cancel);
+    flow = await startExternalLogin(null, false, receive, cancel);
+    await shell.openExternal(flow.url);
+    const code = await callback;
+    if (!code) throw new Error("浏览器登录已超时或取消，请重试");
+    const { server, serverId } = await resolveDirectoryLogin(code, flow.state, flow.verifier);
+    const result = await exchangeExternalLogin(server, code, flow.state, flow.verifier, serverId);
+    if (!result.user.username) throw new Error("登录响应缺少用户名，请在 MedBuddy 认证页重试");
+    if (sender.isDestroyed() || sender.getURL() !== loginUrl || creds) throw new Error("登录已取消");
+    creds = { username: result.user.username, password: "", jwt: result.token, user: result.user, identifier: defaultIdentifier(), medBuddyOrigin: server };
+    serverUrl = server;
+    saveCreds(creds);
+    saveServerUrl(server);
+    void bootDesktop();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "MedBuddy 登录失败" };
+  } finally {
+    flow?.close();
+    if (!sender.isDestroyed()) sender.removeListener("destroyed", cancel);
+    directoryLoginPending = false;
+  }
+});
 ipcMain.handle("auth:logout", () => {
   void runLogout();
   return { ok: true };
@@ -1316,7 +1355,19 @@ if (!gotLock) {
       if (savedUrl) saveServerUrl(savedUrl);
     }
     if (savedUrl) serverUrl = savedUrl;
-    if (saved && serverUrl) {
+    if (saved?.medBuddyOrigin) {
+      try {
+        const origin = new URL(saved.medBuddyOrigin);
+        if (origin.protocol !== "https:" || origin.origin !== saved.medBuddyOrigin) throw new Error("Invalid saved origin");
+        const result = await fetch(`${origin.origin}/api/auth/me`, { redirect: "error", signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${saved.jwt}` } });
+        if (result.ok) {
+          serverUrl = origin.origin;
+          creds = saved;
+          void bootDesktop();
+          return;
+        }
+      } catch { /* Return to the login screen. */ }
+    } else if (saved && serverUrl) {
       const r = await doLogin(serverUrl, saved.username, saved.password);
       if (!("error" in r)) {
         creds = { ...saved, jwt: r.jwt, user: r.user, identifier: r.identifier };

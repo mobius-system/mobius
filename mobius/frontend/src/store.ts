@@ -114,7 +114,7 @@ const DEFAULT_BRANDING: Branding = {
   systemNameEn: 'Mobius',
   hiddenFolderName: '.mobius',
   appDir: '',
-  aimuxVersion: '0.3.94',
+  aimuxVersion: '0.3.100',
   tuiInstallerVersion: '21',
 }
 

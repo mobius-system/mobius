@@ -8,10 +8,10 @@
  * passwordless).
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { Box, Text, useInput } from 'ink'
-import { TextInput } from './primitives.js'
+import { Box, Text } from 'ink'
+import { TextInput, useStableInput } from './primitives.js'
 import { exchangeExternalLogin, getAuthConfig, login, ApiError } from '../api.js'
-import { openLoginBrowser, startExternalLogin } from '../external-login.js'
+import { openLoginBrowser, resolveDirectoryLogin, startExternalLogin } from '../external-login.js'
 import { saveLogin, type LoginRecord } from '../config.js'
 
 const DEFAULT_SERVER = ''
@@ -27,6 +27,7 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
   const [password, setPassword] = useState('')
   const [pwdRequired, setPwdRequired] = useState<boolean | null>(null)
   const [focus, setFocus] = useState(0) // 0 server, 1 user, 2 password
+  const [direct, setDirect] = useState(!!initialServer)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [medBuddy, setMedBuddy] = useState(false)
@@ -49,44 +50,50 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
   useEffect(() => () => attempt?.close(), [attempt])
   useEffect(() => () => { activeAttempt.current++ }, [])
 
-  async function start(maybeManual = !!process.env.SSH_CONNECTION || !!process.env.SSH_TTY) {
+  async function start(maybeManual = !!process.env.SSH_CONNECTION || !!process.env.SSH_TTY, target: string | null = direct ? server.trim() : null) {
     const generation = ++activeAttempt.current
     setError(null); setCode(''); setAttempt(null); setBusy(true)
     let flow: Awaited<ReturnType<typeof startExternalLogin>>
     try {
-      flow = await startExternalLogin(server.trim(), maybeManual, received => {
-        if (generation === activeAttempt.current) void complete(received, flow)
+      flow = await startExternalLogin(target, maybeManual, received => {
+        if (generation === activeAttempt.current) void complete(received, flow, target)
       }, () => {
         if (generation === activeAttempt.current) { setAttempt(null); setError('登录请求已超时，请重试') }
       })
       if (generation !== activeAttempt.current) { flow.close(); return }
       setAttempt(flow)
       if (!flow.manual) openLoginBrowser(flow.url, () => {
-        if (generation === activeAttempt.current) void start(true)
+        if (generation === activeAttempt.current) void start(true, target)
       })
     } catch (err) {
       if (generation === activeAttempt.current) setError(err instanceof Error ? err.message : '无法发起 MedBuddy 登录')
     } finally { if (generation === activeAttempt.current) setBusy(false) }
   }
 
-  async function complete(received: string, flow: NonNullable<typeof attempt>) {
+  async function complete(received: string, flow: NonNullable<typeof attempt>, target = direct ? server.trim() : null) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(received)) { setError('请输入网页显示的登录码'); return }
     activeAttempt.current++
     flow.close(); setAttempt(null); setBusy(true); setError(null)
     try {
-      const result = await exchangeExternalLogin(server.trim(), received, flow.state, flow.verifier)
-      const rec: LoginRecord = { server: server.trim().replace(/\/+$/, ''), username: result.user.username || result.user.id, method: 'medbuddy', token: result.token, user: result.user }
+      const selected = target === null ? await resolveDirectoryLogin(received, flow.state, flow.verifier) : { server: target, serverId: undefined }
+      const result = await exchangeExternalLogin(selected.server, received, flow.state, flow.verifier, selected.serverId)
+      if (!result.user.username) throw new Error('登录响应缺少用户名，请返回 MedBuddy 认证页后重试')
+      const rec: LoginRecord = { server: selected.server.replace(/\/+$/, ''), username: result.user.username, method: 'medbuddy', token: result.token, user: result.user }
       await saveLogin(rec)
       onSuccess(rec)
     } catch (err) { setError(err instanceof Error ? err.message : 'MedBuddy 登录失败') }
     finally { setBusy(false) }
   }
 
-  useInput((input, key) => {
-    if (attempt && key.escape) { activeAttempt.current++; attempt.close(); setAttempt(null) }
+  useStableInput((input, key) => {
+    if (attempt && !attempt.manual && key.escape) { activeAttempt.current++; attempt.close(); setAttempt(null) }
     else if (attempt && !attempt.manual && input === 'm') void start(true)
+    else if (!attempt && !busy && !direct && key.return) void start()
+    else if (!attempt && !busy && !direct && (input === 'm' || key.tab)) setDirect(true)
+    else if (!attempt && !busy && direct && key.escape) { setDirect(false); setFocus(0); setError(null) }
     else if (!attempt && !busy && medBuddy && focus === 3 && key.return) void start()
     else if (!attempt && !busy && medBuddy && focus === 3 && key.tab) setFocus(0)
+    else return false
   })
 
   async function submit() {
@@ -118,7 +125,11 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
       <Text bold color="cyan">╭─ Mobius 登录 ─╮</Text>
       <Text color="gray">连接到 Mobius 服务并保存登录态到 ~/.mobius/login.json</Text>
       <Box marginTop={1} flexDirection="column">
-        {!attempt && fields.map((f, i) => (
+        {!attempt && !direct && <>
+          <Text color="cyan">使用 MedBuddy 登录 · 回车打开浏览器选择服务器</Text>
+          <Text color="gray">按 m 或 Tab 手动连接</Text>
+        </>}
+        {!attempt && direct && fields.map((f, i) => (
           <Box key={i} flexDirection="column" marginBottom={1}>
             <Text color={focus === i ? 'cyan' : 'gray'}>{f.label}{focus === i ? ' ←' : ''}</Text>
             <TextInput
@@ -135,18 +146,19 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
             />
           </Box>
         ))}
-        {!attempt && medBuddy && <Text color={focus === 3 ? 'cyan' : 'gray'}>使用 MedBuddy 登录{focus === 3 ? ' ← 回车打开' : ''}</Text>}
+        {!attempt && direct && medBuddy && <Text color={focus === 3 ? 'cyan' : 'gray'}>使用 MedBuddy 登录{focus === 3 ? ' ← 回车打开' : ''}</Text>}
         {attempt && <>
           <Text color="cyan">{attempt.url}</Text>
+          <Text>请在浏览器完成短信验证；如果尚未设置用户名，请在 MedBuddy 认证页设置。</Text>
           {attempt.manual ? <>
-            <Text>在浏览器完成短信验证后，把网页显示的登录码粘贴到这里并回车。Esc 取消。</Text>
-            <TextInput value={code} onChange={setCode} onEscape={() => { activeAttempt.current++; attempt.close(); setAttempt(null) }} onSubmit={() => void complete(code.trim(), attempt)} />
+            <Text>把网页显示的登录码粘贴到这里并回车。Esc 取消。</Text>
+            <TextInput value={code} mask onChange={setCode} onEscape={() => { activeAttempt.current++; attempt.close(); setAttempt(null) }} onSubmit={() => void complete(code.trim(), attempt)} />
           </> : <Text>等待浏览器登录… 按 m 切换手动粘贴，Esc 取消。</Text>}
         </>}
       </Box>
       {error ? <Text color="red">⚠ {error}</Text> : null}
       {busy ? <Text color="yellow">登录中…</Text> : (
-        <Text color="gray">回车提交 · Tab 切换字段 · {pwdRequired === false ? '免密模式' : (pwdRequired === true ? '需要密码' : '')}</Text>
+        !attempt && direct && <Text color="gray">回车提交 · Tab 切换字段 · Esc 返回浏览器登录</Text>
       )}
     </Box>
   )

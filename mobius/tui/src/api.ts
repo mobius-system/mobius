@@ -58,10 +58,10 @@ export async function getAuthConfig(server: string): Promise<AuthConfig> {
   return { password_required: data?.password_required ?? true, external_login_provider: data?.external_login_provider }
 }
 
-export async function exchangeExternalLogin(server: string, code: string, state: string, verifier: string): Promise<LoginResponse> {
+export async function exchangeExternalLogin(server: string, code: string, state: string, verifier: string, serverId?: string): Promise<LoginResponse> {
   const res = await fetch(`${trimSlash(server)}/api/auth/external/exchange`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code, state, code_verifier: verifier }),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, state, code_verifier: verifier, server_id: serverId }),
   })
   const data = await res.json().catch(() => null) as (Partial<LoginResponse> & { error?: string }) | null
   if (!res.ok || !data?.token || !data.user) throw new ApiError(data?.error || `登录失败 (${res.status})`, res.status, data)

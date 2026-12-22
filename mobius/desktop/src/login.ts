@@ -8,6 +8,7 @@ const progEl = document.getElementById("progress") as HTMLDivElement;
 const submitEl = document.getElementById("submit") as HTMLButtonElement;
 
 interface DesktopApi {
+  directoryLogin: () => Promise<{ ok: boolean; error?: string }>;
   login: (c: { server: string; username: string; password: string }) => Promise<{ ok: boolean; error?: string }>;
   getLastServer: () => Promise<string>;
   setTitleBarOverlay?: (o: { color?: string; symbolColor?: string }) => Promise<unknown>;
@@ -15,6 +16,24 @@ interface DesktopApi {
   windowEndDrag?: () => Promise<unknown>;
 }
 const desktop = (window as unknown as { desktop: DesktopApi }).desktop;
+
+const directoryButton = document.querySelector<HTMLButtonElement>("#directory-login")!;
+const directoryStatus = document.querySelector<HTMLDivElement>("#directory-status")!;
+directoryButton.addEventListener("click", async () => {
+  directoryButton.disabled = true;
+  submitEl.disabled = true;
+  directoryStatus.hidden = false;
+  directoryStatus.textContent = "请在浏览器中选择服务器并完成登录…";
+  try {
+    const result = await desktop.directoryLogin();
+    if (!result.ok) throw new Error(result.error || "MedBuddy 登录失败");
+    directoryStatus.textContent = "登录成功，正在打开工作台…";
+  } catch (error) {
+    directoryStatus.textContent = error instanceof Error ? error.message : "MedBuddy 登录失败";
+    directoryButton.disabled = false;
+    submitEl.disabled = false;
+  }
+});
 
 const endWindowDrag = () => {
   desktop?.windowEndDrag?.().catch(() => {});
@@ -44,6 +63,8 @@ desktop?.setTitleBarOverlay?.({ color: "#0f1318", symbolColor: "#cbd5e1" }).catc
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (directoryButton.disabled) return;
+  directoryButton.disabled = true;
   errEl.hidden = true;
   progEl.hidden = false;
   progEl.textContent = "";
@@ -64,6 +85,7 @@ form.addEventListener("submit", async (e) => {
       if (t && s?.detail) t.textContent = s.detail;
     });
   } catch (err) {
+    directoryButton.disabled = false;
     errEl.hidden = false;
     errEl.textContent = (err as Error).message || "登录失败";
     progEl.hidden = true;
