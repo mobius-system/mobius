@@ -1035,7 +1035,8 @@ export function SkillMemoryPicker({
                   >
                     技能图谱
                   </button>
-                  {onOpenMarket && (
+                  {/* 市场只属于 Skill: Memory 面板不出现任何市场入口 */}
+                  {onOpenMarket && panel === 'skill' && (
                     <button type="button" onClick={() => { close(); onOpenMarket() }}
                       className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
                       style={{ borderColor: 'rgba(16,185,129,.3)' }}

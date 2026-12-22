@@ -584,7 +584,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded, inlineActions }: { kind: 
           : '作为用户级添加 (对你所有任务可用). 添加后在下方列表点「追加」即可注入当前会话, 对后续对话生效.'}
       </div>
     </div>
-    {marketOpen && (
+    {isSkill && marketOpen && (
       <Suspense fallback={null}>
         <SkillMarketModal onClose={() => { setMarketOpen(false); onAdded() }} />
       </Suspense>
@@ -1322,7 +1322,7 @@ export function SessionSkillMemoryEditor({
     if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
     return true
   }), [memories, normalizedQuery])
-  useEffect(() => { setContextQuery(''); setContextSearchOpen(false) }, [activePanel])
+  useEffect(() => { setContextQuery(''); setContextSearchOpen(false); setContextMarketOpen(false) }, [activePanel])
   // 搜索框: 弹窗形态常驻面板顶部; 内联侧栏放在列表容器 (p-2) 里、「添加」那一行下面,
   // 由「添加」行右侧的搜索按钮切换存在状态 —— 这样它与列表同宽, 也随列表一起滚动.
   const contextSearchRow = (
@@ -1463,6 +1463,8 @@ export function SessionSkillMemoryEditor({
               >
                 技能图谱
               </button>
+              {/* 市场只属于 Skill: Memory 面板不出现任何市场入口 */}
+              {skillActive && (
               <button
                 type="button"
                 onClick={() => setContextMarketOpen(true)}
@@ -1472,6 +1474,7 @@ export function SessionSkillMemoryEditor({
               >
                 技能市场
               </button>
+              )}
             </div>
           </div>
           {/* 模式条: 与欢迎页的"创建会话前选择"区分开 —— 这里改的是当前会话上下文 */}
@@ -1788,6 +1791,8 @@ export function SessionSkillMemoryEditor({
                           >
                             技能图谱
                           </button>
+                          {/* 市场只属于 Skill: Memory 没有任何市场机制, 面板里彻底不出现 */}
+                          {resourceKind === 'skill' && (
                           <button
                             type="button"
                             onClick={() => setContextMarketOpen(true)}
@@ -1797,6 +1802,19 @@ export function SessionSkillMemoryEditor({
                           >
                             市场
                           </button>
+                          )}
+                          {memActive && onOpenKnowledge && (
+                          <button
+                            type="button"
+                            aria-label="查看当前项目知识/任务知识"
+                            onClick={onOpenKnowledge}
+                            className="flex flex-shrink-0 items-center gap-1 rounded-lg border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-cyan-500/10"
+                            style={{ borderColor: 'var(--border-color-strong)', color: '#22d3ee' }}
+                          >
+                            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.9} />
+                            查看当前项目知识/任务知识
+                          </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1817,18 +1835,6 @@ export function SessionSkillMemoryEditor({
                   )}
                   {/* 搜索框属于列表容器, 就在「添加 / 技能图谱 / 市场 / 搜索」那一行下面 */}
                   {resourceKind && !modalStyle && contextSearchOpen && contextSearchRow}
-              {memActive && onOpenKnowledge && (
-                <button
-                  type="button"
-                  aria-label="查看当前项目知识/任务知识"
-                  onClick={onOpenKnowledge}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-cyan-500/10"
-                  style={{ borderColor: 'var(--border-color-strong)', color: '#22d3ee' }}
-                >
-                  <BookOpen className="h-3.5 w-3.5" strokeWidth={1.9} />
-                  查看当前项目知识/任务知识
-                </button>
-              )}
               {skillActive ? renderList(visibleSkills, '暂无 Skill', 'skill')
                 : memActive ? renderList(visibleMemories, '暂无 Memory', 'memory')
                   : portsActive ? (
@@ -1981,7 +1987,7 @@ export function SessionSkillMemoryEditor({
           />
         </Suspense>
       )}
-      {contextMarketOpen && (
+      {skillActive && contextMarketOpen && (
         <Suspense fallback={null}>
           <SkillMarketModal onClose={() => { setContextMarketOpen(false); void reload() }} />
         </Suspense>
