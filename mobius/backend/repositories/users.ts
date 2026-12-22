@@ -10,6 +10,7 @@ import {
   workDirFor,
 } from '../config';
 import { isReservedAccount } from '../services/reserved-accounts';
+import { checkExternalBan } from '../auth/ban-cache';
 import type { UserRow, UserGroupRawRow } from '../types/rows';
 import type * as BetterSqlite3 from 'better-sqlite3';
 
@@ -565,12 +566,24 @@ const Users = {
   `).get(String(username)) as UserRow | undefined),
   // 每请求鉴权用: 带 username, 前端拼 URL 和显示都要它.
   // Per-request auth lookup: carries username for URL building and display.
-  findAuthById: (id: string) => ensureUsableWorkDir(db.prepare(`
-    SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name
-    FROM users u
-    LEFT JOIN user_groups g ON g.id = u.group_id
-    WHERE u.id = ? AND ${ACTIVE_USER_SQL}
-  `).get(id) as any),
+  // 每请求鉴权的唯一入口 (12 个鉴权面都走它). 外部封禁在这里生效: 被封的行当作不存在,
+  // 所有调用方沿用它们现成的 401 逻辑, 一行不用改.
+  // The single per-request lookup every auth surface uses. External bans land here: a banned row
+  // reads as missing, so every caller rejects on its existing path without any change.
+  findAuthById: (id: string) => {
+    const row = db.prepare(`
+      SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name,
+             u.auth_subject, u.auth_email, u.externally_banned_at, u.externally_banned_reason
+      FROM users u
+      LEFT JOIN user_groups g ON g.id = u.group_id
+      WHERE u.id = ? AND u.externally_banned_at IS NULL AND ${ACTIVE_USER_SQL}
+    `).get(id) as any;
+    if (!row) return undefined;
+    // ✨ 外部封禁同步: 看缓存 (TTL 5 分钟), 过期则后台刷新; 命中封禁则 token_version+1 并返回不存在.
+    // ✨ External ban sync: consult the 5-min cache, refresh in background when stale; a hit bumps token_version and reads as missing.
+    if (checkExternalBan(row)) return undefined;
+    return ensureUsableWorkDir(row);
+  },
   findAnyById: (id: string) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any,
   listForAdmin: ({ includeDeleted = false }: { includeDeleted?: boolean } = {}) => {
     ensureDefaultGroup();

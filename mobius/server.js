@@ -430,6 +430,9 @@ function runBootSelfTest() {
   }, delay).unref();
 }
 
+// 登录层启动门禁: USE_CLOUD_USER_DATABASE_ENABLE=true 而 Supabase Auth 不可用时, 不监听、直接退出.
+// Login-layer boot gate: with an external provider enabled but unusable, do not listen; exit.
+require('./backend/auth').bootstrapAuth().then(() => {
 server.listen(PORT, () => {
   console.log(`[mobius] MOBIUS Mobius listening on http://0.0.0.0:${PORT}`);
   console.log(`[mobius] health: http://0.0.0.0:${PORT}/api/v2/health`);
@@ -498,6 +501,7 @@ server.listen(PORT, () => {
   }
   // 部署后自检(后台 fire-and-forget, 失败不影响 server)。
   runBootSelfTest();
+});
 });
 
 // 优雅退出

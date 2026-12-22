@@ -55,6 +55,11 @@ export interface UserRawRow {
   /** 会话版本号; 改密时递增, 旧 JWT 失效 */
   token_version?: number;
   created_at: string;
+  /** 外部登录层: 外部账号 id (= users.id, 管理员为空) / 外部登录名 / 外部封禁标记 */
+  auth_subject?: string | null;
+  auth_email?: string | null;
+  externally_banned_at?: string | null;
+  externally_banned_reason?: string | null;
 }
 
 /** 仓库 JOIN 后会增加 group_name / group_description；可空 */

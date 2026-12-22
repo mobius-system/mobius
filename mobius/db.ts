@@ -144,6 +144,25 @@ migrateUserGroups();
 // Seed the reserved system account only after the default group exists.
 ensureReservedSystemUser();
 
+// ===== users: 外部登录层用到的列 =====
+// auth_subject = 外部账号 id (与 users.id 相同; 管理员和 local 模式下为空);
+// auth_email = 该行绑定的外部登录名 (密码授权首选); externally_banned_at = 外部封禁生效时间 (同时 token_version+1).
+// Columns used by the login layer. auth_subject equals users.id (empty for admins and in local mode);
+// auth_email is the external login; externally_banned_at marks an applied external ban.
+function migrateUsersAuthSubject() {
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c: any) => c.name);
+  const add = (name: string, ddl: string) => {
+    if (!cols.includes(name)) { db.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`); console.log(`[mobius/db] migrate: users.${name} 已加`); }
+  };
+  add('auth_subject', 'TEXT');
+  add('auth_email', 'TEXT');
+  add('externally_banned_at', 'TEXT');
+  add('externally_banned_reason', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_subject ON users(auth_subject) WHERE auth_subject IS NOT NULL');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_email ON users(auth_email) WHERE auth_email IS NOT NULL');
+}
+migrateUsersAuthSubject();
+
 // ===== 员工多群组 + 项目组成员关系 =====
 // 保留 users.group_id 作为主群组兼容投影；真实多群组关系写入关联表。
 function migrateEmployeeAndProjectMemberships() {

@@ -167,6 +167,35 @@ module.exports = {
   })(),
   // 默认关闭密码校验; 设为 'true' 可重新启用密码登录
   ENABLE_PASSWORD_LOGIN: process.env.ENABLE_PASSWORD_LOGIN === 'true',
+  // ===== 登录层 (backend/auth) =====
+  // provider=local: 本地 bcrypt (现状). provider=supabase: 普通用户的密码交给 Supabase Auth 校验,
+  // 管理员永远本地鉴权; 本地表不变, Mobius 自签 JWT 不变, 外部 token 不出后端.
+  // 三道闸: boot_utils.py RUNTIME_SETTINGS + ecosystem.config.js envKeys + 这里.
+  // Login layer. 'local' keeps bcrypt on users.password_hash. 'supabase' has Supabase Auth verify
+  // ordinary users' passwords while admins always stay local; tables and the Mobius JWT never change.
+  AUTH: (() => {
+    const provider = process.env.USE_CLOUD_USER_DATABASE_ENABLE === 'true' ? 'supabase' : 'local';
+    const num = (name, fallback) => {
+      const n = Number.parseInt(process.env[name] || '', 10);
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    };
+    return {
+      provider,
+      supabaseUrl: String(process.env.USE_CLOUD_USER_DATABASE_SUPABASE_URL || '').replace(/\/+$/, ''),
+      // 后端专用 service_role: 密码授权 + 管理 API 读取. 永不下发前端.
+      // Backend-only service_role for the password grant and admin-API reads; never sent to browsers.
+      supabaseServiceKey: String(process.env.USE_CLOUD_USER_DATABASE_SUPABASE_SERVICE_KEY || '').trim(),
+      // 用户名 (非邮箱) 登录时按顺序拼成邮箱去试; 本地行记了 auth_email 的优先.
+      // Domains tried in order for a bare-username login; the row's recorded auth_email comes first.
+      supabaseUsernameDomains: String(process.env.USE_CLOUD_USER_DATABASE_USERNAME_DOMAINS || 'mobius.local')
+        .split(',').map((s) => s.trim()).filter(Boolean),
+      // 外部封禁缓存: 按用户 TTL, 过期后后台刷新; 刷新失败沿用旧值 (open) 或拒绝 (closed).
+      externalCacheTtlMs: num('AUTH_EXTERNAL_CACHE_TTL_MS', 5 * 60_000),
+      externalRefreshTimeoutMs: num('AUTH_EXTERNAL_REFRESH_TIMEOUT_MS', 2_000),
+      externalNegativeCacheMs: num('AUTH_EXTERNAL_NEGATIVE_CACHE_MS', 30_000),
+      externalOnError: process.env.AUTH_EXTERNAL_ON_ERROR === 'closed' ? 'closed' : 'open',
+    };
+  })(),
   // VSCode Web (code-server) 基础 URL, 例: http://localhost:8443. 留空则前端不展示"在 VSCode 打开"按钮.
   VSCODE_WEB_URL: process.env.VSCODE_WEB_URL || '',
   // SSH local-forward 入口: MOBIUS_SSH_URL 是用户 PC 可访问的 host:port, MOBIUS_SSH_PORT 是服务端监听端口。

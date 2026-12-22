@@ -24,6 +24,8 @@ export default function Login() {
   const [mounted, setMounted] = useState(false)
   const [showPw, setShowPw] = useState(false)
   const [passwordRequired, setPasswordRequired] = useState(false)
+  // 外部登录开启时显示"注册"按钮 (暂为 dummy). Shown when external login is on (dummy for now).
+  const [registerEnabled, setRegisterEnabled] = useState(false)
   const { setAuth, theme, backgroundFlowEnabled, branding } = useStore()
   const usernameRef = useRef<HTMLInputElement>(null)
 
@@ -31,8 +33,11 @@ export default function Login() {
     setMounted(true)
     setTimeout(() => usernameRef.current?.focus(), 400)
     api('/api/auth/config')
-      .then((r: { password_required?: boolean }) => setPasswordRequired(!!r.password_required))
-      .catch(() => setPasswordRequired(false))
+      .then((r: { password_required?: boolean; register_enabled?: boolean }) => {
+        setPasswordRequired(!!r.password_required)
+        setRegisterEnabled(!!r.register_enabled)
+      })
+      .catch(() => { setPasswordRequired(false); setRegisterEnabled(false) })
   }, [])
 
   // Apply theme to document
@@ -196,6 +201,16 @@ export default function Login() {
             </span>
           ) : '登录'}
         </button>
+
+        {/* 注册 — 仅在外部登录开启时显示; 目前是占位, 点击只提示. Registration — only with external
+            login enabled; a placeholder for now, clicking only shows a note. */}
+        {registerEnabled && (
+          <button type="button" onClick={() => setErr('注册功能即将开放：普通用户将由外部登录系统（Supabase）注册后直接登录')}
+            className="w-full h-[48px] rounded-full text-[length:var(--fs-lg)] font-medium mt-3 transition-colors"
+            style={{ border: '1px solid ' + (theme !== 'light' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)'), color: theme !== 'light' ? '#e5e7eb' : '#374151', background: 'transparent' }}>
+            注册
+          </button>
+        )}
 
         {/* 底部 */}
         {(branding.systemNameEn || branding.systemNameZh) && (

@@ -39,6 +39,7 @@ import {
 import { runningFlagPathOf, failedFlagPathOf, readFailedFlag } from '../utils/session-flags';
 import { isolationAllowsNormalUsers } from '../services/user-isolation';
 import { isReservedAccount } from '../services/reserved-accounts';
+import { canCreateLocalAccount } from '../auth';
 
 const router = express.Router();
 
@@ -653,6 +654,11 @@ router.get('/users/default-work-dir', adminAuth, (req: express.Request, res: exp
 
 router.post('/users', adminAuth, (req: express.Request, res: express.Response) => {
   try {
+    // 启用外部登录后, 普通用户在外部系统注册, 这里只能建管理员. 原因随响应一起给出.
+    // With external login on, ordinary users register on the external side; only admins may be
+    // created here. The reason travels with the response.
+    const gate = canCreateLocalAccount(String(req.body?.role || 'user') === 'admin' ? 'admin' : 'user');
+    if (!gate.allowed) return res.status(400).json({ error: gate.message, code: 'EXTERNAL_LOGIN_ONLY' });
     if (String(req.body?.role || 'user') !== 'admin' && !isolationAllowsNormalUsers()) {
       return res.status(503).json({ error: 'Landlock 沙盒不可用，当前禁止创建普通用户账号', code: 'AGENT_SANDBOX_UNAVAILABLE' });
     }
@@ -675,6 +681,8 @@ router.post('/users/bulk', adminAuth, (req: express.Request, res: express.Respon
   const employees = Array.isArray(body.employees) ? body.employees : [];
   if (!employees.length) { res.status(400).json({ error: '请提供 employees 数组' }); return; }
   if (employees.length > 200) { res.status(400).json({ error: '单次最多批量添加 200 个员工' }); return; }
+  const bulkGate = canCreateLocalAccount(employees.some((row: any) => String(row?.role || 'user') !== 'admin') ? 'user' : 'admin');
+  if (!bulkGate.allowed) { res.status(400).json({ error: bulkGate.message, code: 'EXTERNAL_LOGIN_ONLY' }); return; }
   if (!isolationAllowsNormalUsers() && employees.some((row: any) => String(row?.role || 'user') !== 'admin')) {
     res.status(503).json({ error: 'Landlock 沙盒不可用，当前禁止创建普通用户账号', code: 'AGENT_SANDBOX_UNAVAILABLE' });
     return;
@@ -770,6 +778,11 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
     }
     if (hasField('role')) {
       const newRole = effectiveRole;
+      // 外部登录的账号不能成为管理员.
+      // An externally authenticated account can never be promoted to admin.
+      if (newRole === 'admin' && target.auth_subject) {
+        res.status(400).json({ error: '该账号通过外部登录（Supabase）鉴权，不能设为管理员。管理员只能在 Mobius 本地创建。', code: 'EXTERNAL_USER_CANNOT_BE_ADMIN' }); return;
+      }
       if (newRole === 'user' && target.role !== 'user' && !isolationAllowsNormalUsers()) {
         res.status(503).json({ error: 'Landlock 沙盒不可用，当前禁止设置普通用户账号', code: 'AGENT_SANDBOX_UNAVAILABLE' }); return;
       }
@@ -788,6 +801,9 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
     }
     if (nextWorkDir) Users.updateWorkDir(id, nextWorkDir);
     const pwd = body.password ?? body.newPassword;
+    if (typeof pwd === 'string' && pwd.length > 0 && target.auth_subject) {
+      res.status(400).json({ error: '该账号通过外部登录（Supabase）鉴权，密码在 Supabase 那边修改，Mobius 不保存。', code: 'PASSWORD_MANAGED_EXTERNALLY' }); return;
+    }
     if (typeof pwd === 'string' && pwd.length > 0) {
       if (pwd.length < 6) { res.status(400).json({ error: '密码至少 6 位' }); return; }
       Users.updatePassword(id, bcrypt.hashSync(pwd, 10));

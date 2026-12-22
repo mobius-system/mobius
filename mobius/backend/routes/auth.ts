@@ -8,11 +8,18 @@ import { assertUserIsolationAvailable } from '../services/user-isolation';
 import { searchDirectory, resolveDirectoryIds } from '../services/user-directory';
 import { isReservedAccount } from '../services/reserved-accounts';
 import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
+import { getLoginProvider, shouldAuthenticateLocally } from '../auth';
+import { UsernameConflictError } from '../auth/identity-store';
+import { AUTH } from '../config';
 
 const router = express.Router();
 
 router.get('/config', (_req: express.Request, res: express.Response) => {
-  res.json({ password_required: ENABLE_PASSWORD_LOGIN });
+  // external_login=true 时前端显示"注册"按钮 (普通用户在外部系统注册后自行登录).
+  // The browser shows a "注册" button when external_login is true (ordinary users register on the
+  // external side and then log in by themselves).
+  const externalLogin = AUTH.provider !== 'local';
+  res.json({ password_required: ENABLE_PASSWORD_LOGIN, external_login: externalLogin, register_enabled: externalLogin });
 });
 
 // 全站品牌显示配置 (顶部 Logo / 系统名称 / Tab 标题). 由 .env 注入, 任何客户端
@@ -33,7 +40,7 @@ router.get('/branding', (_req: express.Request, res: express.Response) => {
   });
 });
 
-router.post('/login', (req: express.Request, res: express.Response) => {
+router.post('/login', async (req: express.Request, res: express.Response) => {
   const { username, password } = (req.body || {}) as { username?: string; password?: string };
   if (!username) {
     res.status(400).json({ error: 'Missing credentials' });
@@ -44,26 +51,57 @@ router.post('/login', (req: express.Request, res: express.Response) => {
     return;
   }
 
-  // 用户名大小写不敏感: 前端会把用户名 toLowerCase(), 而账号 id 可能含大写 (如 EvolveWithAI).
-  // 用 findByLoginId (COLLATE NOCASE) 兜底, 否则这类账号永远登不上 (401 User not found).
-  const user = Users.findByLoginId(username);
-  if (!user) {
-    res.status(401).json({ error: 'User not found' });
-    return;
+  // 登录分两路: 管理员永远本地鉴权 (本地 bcrypt, 不读外部); 普通用户交给登录层 (local 或 supabase).
+  // Two paths: admins always authenticate locally (bcrypt, never external); ordinary users go
+  // through the login layer (local or supabase).
+  const localOnly = await shouldAuthenticateLocally(username);
+  let user: any;
+  if (localOnly) {
+    // 用户名大小写不敏感: 前端会把用户名 toLowerCase(), 而账号 username 可能含大写 (如 Xiang).
+    // Case-insensitive lookup; the row keeps the exact-case username and the uuid id for the JWT.
+    const row = Users.findByLoginId(username);
+    if (!row) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+    if (isReservedAccount(row.id)) {
+      console.warn(`[auth] rejected login for reserved account "${row.username}" (${row.id}) from ${req.ip || 'unknown'}`);
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+    if (ENABLE_PASSWORD_LOGIN && !bcrypt.compareSync(password || '', row.password_hash)) {
+      res.status(401).json({ error: 'Wrong password' });
+      return;
+    }
+    user = row;
+  } else {
+    let outcome;
+    try {
+      outcome = await getLoginProvider().authenticate(username, password || '');
+    } catch (e: any) {
+      if (e instanceof UsernameConflictError) {
+        console.warn(`[auth] login refused: ${e.message}`);
+        return res.status(409).json({ error: e.message, code: 'USERNAME_CONFLICT' });
+      }
+      console.error('[auth] login provider threw:', e?.message || e);
+      return res.status(503).json({ error: '登录服务暂不可用，请稍后重试', code: 'AUTH_PROVIDER_UNAVAILABLE' });
+    }
+    if (!outcome.ok) {
+      if (outcome.reason === 'banned') return res.status(403).json({ error: '账号已停用', code: 'ACCOUNT_BANNED' });
+      if (outcome.reason === 'unavailable') return res.status(503).json({ error: '登录服务暂不可用，请稍后重试', code: 'AUTH_PROVIDER_UNAVAILABLE' });
+      res.status(401).json({ error: 'Wrong password' });
+      return;
+    }
+    user = outcome.user;
   }
   // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
-  // 以前它"登录不上"仅仅是因为 password_hash 是空串; 管理员/伪造令牌一旦给它设了密码就能进.
   if (isReservedAccount(user.id)) {
-    console.warn(`[auth] rejected login for reserved account "${user.id}" from ${req.ip || 'unknown'}`);
+    console.warn(`[auth] rejected login for reserved account "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
     res.status(401).json({ error: 'User not found' });
     return;
   }
   try { assertUserIsolationAvailable(user); } catch (e) {
     return res.status((e as any).status || 503).json({ error: (e as Error).message, code: 'AGENT_SANDBOX_UNAVAILABLE' });
-  }
-  if (ENABLE_PASSWORD_LOGIN && !bcrypt.compareSync(password || '', user.password_hash)) {
-    res.status(401).json({ error: 'Wrong password' });
-    return;
   }
   // 该账号自己配置的登录 IP 白名单: 放在密码校验之后, 避免未认证请求借错误提示探测账号.
   // 未开启时不过问, 行为与以前完全一致.
@@ -120,6 +158,12 @@ router.post('/users-by-id', auth, (req: express.Request, res: express.Response) 
 
 router.post('/change-password', auth, (req: express.Request, res: express.Response) => {
   const user = (req as any).user;
+  // 外部登录的普通用户: 密码在外部系统, 这里改不了. 管理员 (本地鉴权) 照常.
+  // Externally authenticated users keep their password on the external side; admins change locally as before.
+  if (user?.auth_subject) {
+    res.status(400).json({ error: '已启用外部登录：请在 Supabase 修改密码，Mobius 不保存您的外部密码', code: 'PASSWORD_MANAGED_EXTERNALLY' });
+    return;
+  }
   const { old_password, new_password } = (req.body || {}) as { old_password?: string; new_password?: string };
   if (!old_password || !new_password) {
     res.status(400).json({ error: '请填写完整' });
