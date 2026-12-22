@@ -1161,13 +1161,15 @@ export function SessionSkillMemoryEditor({
         <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: nested ? 'var(--accent-suite)' : 'var(--text-muted)' }} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+            {/* 名称与徽标必须在同一行: 去掉 flex-wrap, 空间不足时只截断名称文本 */}
+            {/* Keep the name and every badge on one line: no wrap, truncate the name only */}
+            <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
+              <span className="min-w-0 truncate" style={{ color: 'var(--text-primary)' }} title={it.name}>{it.name}</span>
               {nested && folder && (
-                <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
+                <span className="shrink-0 whitespace-nowrap rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
               )}
               <span
-                className="text-[length:var(--fs-xs)] px-1 py-px rounded flex-shrink-0 border"
+                className="text-[length:var(--fs-xs)] px-1 py-px rounded flex-shrink-0 shrink-0 whitespace-nowrap border"
                 style={{ color: scopeStyle.color, background: scopeStyle.bg, borderColor: scopeStyle.border }}>
                 {scopeStyle.label}
               </span>
@@ -1180,7 +1182,7 @@ export function SessionSkillMemoryEditor({
               )}
               {sessionId && (
                 <span
-                  className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]"
+                  className="shrink-0 whitespace-nowrap rounded px-1 py-px text-[length:var(--fs-xs)]"
                   style={enabled
                     ? { color: '#22c55e', background: 'rgba(34,197,94,0.12)' }
                     : { color: 'var(--text-muted)', background: 'var(--bg-card-hover)' }}
