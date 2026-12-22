@@ -15,7 +15,7 @@ from typing import Iterable, Mapping, MutableMapping, Sequence
 
 
 VALID_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-SECRET_SETTING = re.compile(r"(SECRET|TOKEN|PASSWORD|PASS|API_KEY|AUTH|BOOTSTRAP_USERS)")
+SECRET_SETTING = re.compile(r"(SECRET|TOKEN|PASSWORD|PASS|API_KEY|SERVICE_KEY|PARTNER_KEY|AUTH|BOOTSTRAP_USERS)")
 
 TMUX_ENV_EXCLUDE = {
     "TMUX",
