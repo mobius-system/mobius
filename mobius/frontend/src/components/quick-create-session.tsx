@@ -5,6 +5,9 @@
 //   - 表单主体 = 快捷新建 (项目/任务下拉 + 描述 + 收纳的更多设置), 「创建」即自动启动.
 //   - 底部三键: 取消 / 预览 / 创建; 「预览」直入传统菜单的第 2 步 (Skill/Memory 勾选 + 完整注入文本),
 //     由 modals.tsx 的 NewSessionModal 以 initialStep=2 复用渲染, 「上一步」带回勾选返回本表单.
+//   - continue 模式 (continueFromSessionId, 由会话页「修改模型并继续」打开) 底部三键改为: 取消 / 全新会话 / 继承会话.
+//     「继承会话」= 带 continue_from_session_id, 后端生成转接文档继承旧会话; 「全新会话」= 不带, 走与顶栏
+//     新建快捷会话相同的后端链路 (普通新建 + 前端发首条消息自动启动), 不理会旧会话上下文.
 //   - 模型选择下方用小字展示传统菜单的提示 (管理员限额 / 活跃后台窗口 / tmux 状态).
 //
 // NewSessionModal 走 lazy 加载: 静态 import 会把整个 modals 模块 (连同 markdown 渲染栈)
@@ -368,7 +371,11 @@ export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectI
     return requiredSkillDirs.has((sk?.dirName || '').replace(/_/g, '-'))
   }, [requiredSkillDirs, availSkills])
 
-  const submit = async () => {
+  // fresh=true 仅用于 continue 模式的「全新会话」: 不带 continue_from_session_id, 走与顶栏新建快捷会话相同的后端链路
+  // (后端普通新建, 不生成转接文档、不继承旧会话上下文), 创建后由前端发首条消息自动启动. 「继承会话」(fresh=false) 行为如旧.
+  // fresh=true (continue modal's "全新会话" only) drops continue_from_session_id so the backend takes the plain
+  // quick-create path (no transfer bundle, no inherited context) and the first message below starts the session.
+  const submit = async (fresh = false) => {
     if (!projectId) { setErr('请选择目标项目'); return }
     if (!issueId) { setErr('请选择目标任务'); return }
     if (!name.trim() || name === SESSION_NAME_PLACEHOLDER) { setErr('请填写会话名称'); return }
@@ -380,33 +387,43 @@ export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectI
         const sk = availSkills.find(s => s.id === id)
         return !requiredSkillDirs.has((sk?.dirName || '').replace(/_/g, '-'))
       })
+      // 只有「继承会话」才带 continue_from_session_id; 顶栏新建与「全新会话」均为 undefined
+      // Only "继承会话" carries continue_from_session_id; quick create and "全新会话" leave it undefined
+      const continueFrom = isContinue && !fresh ? continueFromSessionId : undefined
+      // ✨ 创建会话: 带 continue_from_session_id 时后端生成转接文档并在服务端自动启动; 不带则普通新建, 由下方首条消息启动
+      // ✨ Create the session: with continue_from_session_id the backend writes a transfer bundle and auto-starts server-side; without it the first message below starts it
       const s = await api(`/api/issues/${issueId}/sessions`, { method: 'POST', body: JSON.stringify({
         name, description: finalDesc, model, language,
         mentions: sessionMentionPayload(selectedMentions),
         excluded_skill_ids: excludedSkillIds, excluded_memory_ids: Array.from(excludedMemories),
-        ...(continueFromSessionId ? { continue_from_session_id: continueFromSessionId } : {}),
+        ...(continueFrom ? { continue_from_session_id: continueFrom } : {}),
         // 用户手填过名称 → 标记 name_touched, 后端置 name_human_edited=1, AI 标题生成器不再覆盖此名.
         name_touched: nameUserTouchedRef.current,
         // PC 任务模式: 桌面端恒有 workMode; web 端仅在用户显式选了协作设备时才附 (effectiveWorkMode 随之非空).
-        // PC task mode: always on desktop, and on web once a collaboration device was explicitly picked
-        ...(!isContinue && effectiveWorkMode ? { pc_client_metadata: { work_mode: effectiveWorkMode, aimux_id: effectiveAimuxId || undefined, local_path: pcPath || undefined, is_tui: false, add_remote_aimux_mcp: true, ...(guiAuthorized ? { gui_authorized: true } : {}) } } : {}),
+        // 继承会话时省略, 后端从旧会话的 pc_client_metadata 派生.
+        // PC task mode: always on desktop, and on web once a collaboration device was explicitly picked;
+        // omitted for a continuation since the backend derives it from the source session
+        ...(!continueFrom && effectiveWorkMode ? { pc_client_metadata: { work_mode: effectiveWorkMode, aimux_id: effectiveAimuxId || undefined, local_path: pcPath || undefined, is_tui: false, add_remote_aimux_mcp: true, ...(guiAuthorized ? { gui_authorized: true } : {}) } } : {}),
       }) })
       if (s?.error) { setErr(s.error); return }
-      if (isContinue) {
+      if (continueFrom) {
         draftClear(DRAFT_KEY)
         const detailUrl = s?.session_id && userParam ? `/u/${userParam}/p/${projectId}/i/${issueId}?session=${s.session_id}` : undefined
         onDone(s, detailUrl)
         return
       }
       // 记录「恢复上次选择」快照 (项目/任务/语言/Skill·Memory), 下次新建可一键回填. 与工作草稿 (gc:new-session) 不同键, 提交清草稿不影响此快照.
-      saveLastSelection({
-        projectId, issueId,
-        projectName: selectedProject?.name, issueTitle: selectedIssue?.title,
-        language, excluded_skills: Array.from(excludedSkills), excluded_memories: Array.from(excludedMemories),
-        ts: Date.now(),
-      })
+      // continue 模式的「全新会话」不记: 其 Skill/Memory 默认"全不选", 记下会污染顶栏快捷菜单的恢复结果.
+      if (!isContinue) {
+        saveLastSelection({
+          projectId, issueId,
+          projectName: selectedProject?.name, issueTitle: selectedIssue?.title,
+          language, excluded_skills: Array.from(excludedSkills), excluded_memories: Array.from(excludedMemories),
+          ts: Date.now(),
+        })
+      }
       draftClear(DRAFT_KEY)
-      // 顶栏快捷菜单: 创建后立即发出启动请求 (把名称+描述作为首条消息), 不跳转会话页、不弹"是否开始执行"确认.
+      // 顶栏快捷菜单 (及 continue 模式的「全新会话」): 创建后立即发出启动请求 (把名称+描述作为首条消息), 不跳转会话页、不弹"是否开始执行"确认.
       // 与 ChatArea.startSession 同链路 (POST /api/sessions/:id/messages); fire-and-forget 后直接关闭菜单.
       const startContent = [name.trim(), finalDesc].filter(Boolean).join('\n\n')
       if (s?.session_id && startContent) {
@@ -420,7 +437,8 @@ export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectI
       const detailUrl = s?.session_id && userParam ? `/u/${userParam}/p/${projectId}/i/${issueId}?session=${s.session_id}` : undefined
       // 简易模式由页面层用 Toast 反馈并刷新工作列表，创建层立即关闭；标准模式保留
       // “查看 / 再创建一个 / 关闭”弹窗，避免改变既有快捷创建流程。
-      if (successMode === 'external') {
+      // continue 模式的「全新会话」同样交给页面层 (onDone 跳进新会话), 不弹成功弹窗.
+      if (isContinue || successMode === 'external') {
         onDone(s, detailUrl)
         return
       }
@@ -533,9 +551,15 @@ export function CreateSessionForm({ onClose, onDone, onNavigate, defaultProjectI
       {/* 预览期间隐藏表单而不卸载: 项目/任务/名称/描述等 state 原样保留, 返回时无缝接续 */}
       <div style={previewOpen ? { display: 'none' } : undefined}>
         <CreateModalShell title={isContinue ? '修改模型并继续' : '新建快捷会话'} onClose={onClose} dark={dark} width={600} headerExtra={isContinue ? null : headerExtra}
-          footer={<Footer loading={loading} submitText={isContinue ? '创建并继续' : '创建'} onClose={onClose} onSubmit={submit} disabled={!projectId || !issueId}
-            hint={isContinue || successMode !== 'external' ? '正在创建会话，请稍候…' : '正在创建会话，完成后将自动进入新会话…'}
-            preview={{ onClick: openPreview, disabled: !projectId || !issueId }} />}>
+          footer={
+            // continue 模式: 第三键由「预览」改为「全新会话」, 走不带 continue_from_session_id 的新建链路; 顶栏新建仍是「预览」直入传统第 2 步
+            // Continue mode swaps "预览" for "全新会话" on the plain create path; quick create keeps the step-2 preview
+            <Footer loading={loading} submitText={isContinue ? '继承会话' : '创建'} onClose={onClose} onSubmit={() => submit()} disabled={!projectId || !issueId}
+              hint={isContinue || successMode !== 'external' ? '正在创建会话，请稍候…' : '正在创建会话，完成后将自动进入新会话…'}
+              preview={isContinue
+                ? { onClick: () => submit(true), disabled: !projectId || !issueId, label: '全新会话' }
+                : { onClick: openPreview, disabled: !projectId || !issueId }} />
+          }>
           {/* 目标项目 / 目标任务 并排一行省高度; 窄屏 (手机) 仍退回上下两行
               Project + task sit on one row to save vertical space; they stack again on narrow screens */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3.5">

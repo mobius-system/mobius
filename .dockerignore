@@ -10,6 +10,7 @@ logs
 .mobius/blackboard
 .mobius-app-init
 mobius/uploads
+mobius/.build
 mobius/frontend/dist
 mobius/public/assets
 deploy/*

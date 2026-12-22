@@ -1403,7 +1403,7 @@ export function CreateModalShell({ title, onClose, children, footer, dark, width
   )
 }
 
-export function Footer({ loading, submitText, onClose, onSubmit, disabled, preview, hint }: { loading: boolean; submitText: string; onClose: () => void; onSubmit: () => void; disabled?: boolean; preview?: { onClick: () => void; disabled?: boolean }; hint?: string }) {
+export function Footer({ loading, submitText, onClose, onSubmit, disabled, preview, hint }: { loading: boolean; submitText: string; onClose: () => void; onSubmit: () => void; disabled?: boolean; preview?: { onClick: () => void; disabled?: boolean; label?: string }; hint?: string }) {
   return (
     <div className="space-y-2">
       {/* 提交中的进度提示: 创建请求可能耗时数秒, 用转圈 + 文案明确告知"正在进行", 避免像卡死.
@@ -1418,11 +1418,11 @@ export function Footer({ loading, submitText, onClose, onSubmit, disabled, previ
         <button onClick={onClose} disabled={loading}
           className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] border transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40 disabled:cursor-not-allowed"
           style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>取消</button>
-        {/* 预览: 取消与创建之间的第三键, 进入传统菜单第 2 步 (Skill/Memory 勾选 + 注入文本预览) */}
+        {/* 预览: 取消与创建之间的第三键, 进入传统菜单第 2 步 (Skill/Memory 勾选 + 注入文本预览); label 可覆盖文案 (continue 模式复用为「全新会话」) */}
         {preview && (
           <button onClick={preview.onClick} disabled={loading || preview.disabled}
             className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] border transition-colors hover:bg-blue-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{ borderColor: 'rgba(59,130,246,0.4)', color: 'var(--accent-primary)', background: 'rgba(59,130,246,0.08)' }}>预览</button>
+            style={{ borderColor: 'rgba(59,130,246,0.4)', color: 'var(--accent-primary)', background: 'rgba(59,130,246,0.08)' }}>{preview.label || '预览'}</button>
         )}
         <button onClick={onSubmit} disabled={loading || disabled} aria-busy={loading}
           className="flex-1 h-9 rounded-xl text-[length:var(--fs-lg)] btn-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5">

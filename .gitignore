@@ -51,7 +51,8 @@ mobius/public/fonts
 mobius/public/designer-eye/
 mobius/server_tmp_version.js
 mobius/.build/other-versions/
-mobius/.build/public.next
+mobius/.build/public.*
+mobius/.build/rollback.*
 
 
 # -----------------------------------------------------------------------------
