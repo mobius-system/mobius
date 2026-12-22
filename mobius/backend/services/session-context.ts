@@ -117,6 +117,8 @@ function compactSkillForSnapshot(sk: any): any {
     research_role: sk.research_role || '',
     dirName: sk.dirName || (parsed ? parsed.dirName : null),
     body: sk.body || '',
+    // 技能来源/投稿状态: 会话 Skill 面板要显示「来自市场 / 来自套件 / 未发布」.
+    market: sk.market || null,
   };
 }
 
@@ -141,6 +143,7 @@ function stripContextItemBodies(sources: any): any {
     research_role: sk.research_role || '',
     dirName: sk.dirName || null,
     contributor_id: sk.contributor_id || null,
+    meta: sk.meta || null,
   } : sk;
   const mapMemory = (memory: any) => memory && typeof memory === 'object' ? {
     id: memory.id,
@@ -318,6 +321,14 @@ function shapeSkillForContext(s: any): any {
     dirName: parsed ? parsed.dirName : null,
     // 项目级 skill 的贡献者 (升级/安装人) — 供前端标记「由我升级, 可取消」
     contributor_id: s.scope === 'project' ? (s.created_by || null) : null,
+    // 技能来源/投稿状态: 会话 Skill 面板显示「来自市场 / 来自套件 / 未发布」.
+    market: s.market || null,
+    // 实现细则元数据 (frontmatter allowed-tools/compatibility/license), 供欢迎页列表渲染徽标.
+    meta: {
+      allowed_tools: s.allowed_tools || '',
+      compatibility: s.compatibility || '',
+      license: s.license || '',
+    },
   };
 }
 
@@ -785,6 +796,36 @@ function buildLiveSessionSelectionSnapshot(user: any, session: any): any {
   return buildSelectionSnapshotFromSources({ skills, memories }, live, [], []);
 }
 
+// 强调 / 追加成功后的持久化: 面板列表的 enabled 来自会话的 selection snapshot,
+// 只在运行时注入而不落库的话, 关掉弹窗再打开又会回到「追加」(用户 2026-11-15 反馈).
+// 用实时目录重建展示快照, 再把成功注入的 id 标成 enabled —— 这样会话创建后才新增的
+// skill / memory 也能正确合并, 不依赖旧快照里是否已有该条目.
+function markSessionSelectionEnabled(user: any, session: any, kind: 'skill' | 'memory', ids: string[]): boolean {
+  const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || '')).filter(Boolean));
+  const sessionId = session?.session_id ? String(session.session_id) : '';
+  if (!sessionId || wanted.size === 0) return false;
+  const snapshot = buildLiveSessionSelectionSnapshot(user, session);
+  if (!snapshot) return false;
+  const listKey = kind === 'skill' ? 'skills' : 'memories';
+  const allKey = kind === 'skill' ? 'all_skills' : 'all_memories';
+  const selected = Array.isArray(snapshot[listKey]) ? snapshot[listKey] : [];
+  const selectedIds = new Set(selected.map((it: any) => it && it.id).filter(Boolean));
+  let changed = false;
+  for (const item of Array.isArray(snapshot[allKey]) ? snapshot[allKey] : []) {
+    if (!item || !wanted.has(String(item.id))) continue;
+    item.enabled = true;
+    if (!selectedIds.has(item.id)) {
+      selected.push({ ...item });
+      selectedIds.add(item.id);
+    }
+    changed = true;
+  }
+  if (!changed) return false;
+  snapshot[listKey] = selected;
+  Sessions.updateSelectionSnapshot(sessionId, JSON.stringify(snapshot));
+  return true;
+}
+
 // 按 id 现读单条 Skill / Memory 正文 (user / project / builtin / 本任务知识 都走同一条实时路径).
 function resolveSessionContextItem(user: any, session: any, kind: string, itemId: string): any {
   if (!itemId) return null;
@@ -982,6 +1023,7 @@ export {
   buildResearchSelectionDefaults,
   regenerateSessionSelectionSnapshot,
   buildLiveSessionSelectionSnapshot,
+  markSessionSelectionEnabled,
   resolveSessionContextItem,
   wrapUserMessage,
   gatherIssueSources,

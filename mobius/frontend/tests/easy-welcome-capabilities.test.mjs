@@ -61,7 +61,7 @@ assert.match(
   /placeholder=\{projectId \? '选择任务' : '先选项目'\}/,
   '没选项目时占位要写成「先选项目」',
 )
-// ③ skill & Memory: 不能是光图标, 得看得见是什么
+// ③ skill & Memory: 不能是光图标, 得看得见是什么; 且必须是两个独立入口
 assert.match(
   barSource,
   /<SkillMemoryPicker/,
@@ -71,6 +71,21 @@ assert.doesNotMatch(
   barSource,
   /iconOnlyTrigger/,
   'skill & memory 不能只留一个没字的光图标',
+)
+assert.match(
+  barSource,
+  /<SkillMemoryPicker[\s\S]{0,120}singleTrigger/,
+  '欢迎页保留「记忆和技能」单入口, 弹窗内用 Tab 切换 Skill / Memory',
+)
+assert.match(
+  barSource,
+  /onOpenMarket=\{onOpenMarket\}/,
+  '欢迎页 Skill 弹窗要能进入技能市场',
+)
+assert.match(
+  createSource,
+  /Skill 选择[\s\S]{0,200}Memory 选择/,
+  'SkillMemoryPicker 弹窗内仍要区分 Skill 与 Memory',
 )
 // ④ 运行中枢: 在模型左侧 (输入框右下), 与会话页同款图标, 与模型紧挨着 (gap-1.5)
 assert.match(

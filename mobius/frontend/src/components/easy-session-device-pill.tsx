@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, Cpu, Laptop, Loader2, Monitor, Server, Smartphone } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
+import { closeMobileSheet } from '../services/mobile-sheet'
 
 /**
  * 输入框里的「运行设备」切换 (issue 2026-10-28).
@@ -108,13 +109,13 @@ export function EasySessionDevicePill({
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') closeMobileSheet(() => setOpen(false)) }
     const onClickOutside = (event: MouseEvent) => {
       const target = event.target as Node | null
       if (!target) return
       if (buttonRef.current?.contains(target)) return
       if (popupRef.current?.contains(target)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClickOutside)
@@ -130,7 +131,7 @@ export function EasySessionDevicePill({
     setError('')
     try {
       await onChange(nextId)
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     } catch (e: any) {
       setError(e?.message || '切换运行设备失败')
     } finally {

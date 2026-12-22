@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -11,6 +11,7 @@ import {
   BarChart3,
   Building2,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -85,7 +86,10 @@ import { InlineWebTerminal } from './web-terminal-modal'
 import { PrimaryActionButton } from './primary-action-button'
 import { ToggleSwitch } from './toggle-switch'
 import { ToastCard } from './toast-card'
-import { SkillMarketLink } from './skill-market-link'
+const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+import { closeMobileSheet } from '../services/mobile-sheet'
+import { MARKET_TONE_STYLE, skillMarketBadge, uninstallSkillMarketSuite, groupSkillsBySuite, suiteMemberFolder } from '../services/skill-market'
+import { SkillSuiteDeleteDialog } from './skills'
 
 type AdminTmuxContext = {
   session_id: string
@@ -519,7 +523,7 @@ function AdminSandboxesPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-[var(--text-primary)]">{String(sb.user)}</span>
-              <span className={`rounded px-1.5 py-0.5 text-[10px] ${sb.alive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>{sb.alive ? '运行中' : '已停止'}</span>
+              <span className={`rounded px-1.5 py-0.5 text-[length:var(--fs-xs)] ${sb.alive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>{sb.alive ? '运行中' : '已停止'}</span>
               <span className="text-xs text-[var(--text-secondary)]">{String(sb.containerName)} · {String(sb.ip || '无IP')}</span>
             </div>
             <div className="flex items-center gap-2">
@@ -553,7 +557,7 @@ function AdminSandboxesPanel() {
             <span>code-server: {String(sb.services?.codeServer?.length ?? 0)}</span>
             <span>创建: {sb.createdAt ? new Date(Number(sb.createdAt)).toLocaleString() : '—'}</span>
           </div>
-          <div className="mt-2 flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+          <div className="mt-2 flex items-center gap-2 text-[length:var(--fs-sm)] text-[var(--text-secondary)]">
             <code className="truncate rounded bg-[var(--bg-hover)] px-1.5 py-0.5">docker exec -it {String(sb.containerName)} tmux -L mobius-agent attach -t imac_claude_code_agent_hub</code>
             <button type="button" onClick={() => copy(`docker exec -it ${String(sb.containerName)} tmux -L mobius-agent attach -t imac_claude_code_agent_hub`)}
               className="shrink-0 rounded border border-[var(--border-color)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)]">复制 attach 命令</button>
@@ -875,7 +879,7 @@ function AdminUsersPanel() {
                 const width = row.sessionCount > 0
                   ? `${Math.min(100, Math.max(2, (row.sessionCount / maxCount) * 100))}%`
                   : '0%'
-                const accent = row.role === 'admin' ? '#f59e0b' : '#38bdf8'
+                const accent = row.role === 'admin' ? 'var(--text-warning)' : 'var(--accent-primary)'
                 return (
                   <div key={row.id} className="grid grid-cols-[minmax(150px,220px)_1fr_88px] items-center gap-3">
                     <div className="min-w-0">
@@ -900,10 +904,10 @@ function AdminUsersPanel() {
                         }}
                       />
                       <div className="relative z-10 flex h-full items-center justify-between gap-2 px-2.5 text-[length:var(--fs-sm)]">
-                        <span className="truncate" style={{ color: row.sessionCount > 0 ? '#f8fafc' : 'var(--text-muted)' }}>
+                        <span className="truncate" style={{ color: row.sessionCount > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                           活跃 {row.activeCount} · 完成 {row.completedCount} · 归档 {row.archivedCount}
                         </span>
-                        <span className="flex-shrink-0 tabular-nums" style={{ color: row.sessionCount > 0 ? '#f8fafc' : 'var(--text-muted)' }}>
+                        <span className="flex-shrink-0 tabular-nums" style={{ color: row.sessionCount > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                           消息 {row.totalMessages}
                         </span>
                       </div>
@@ -991,11 +995,11 @@ function AdminUsersPanel() {
                       }}
                     >
                       <span
-                        className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border text-[length:var(--fs-2xs)]"
+                        className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border text-[length:var(--fs-xs)]"
                         style={{
                           borderColor: done ? 'rgba(16,185,129,0.5)' : active ? 'var(--accent-primary)' : 'var(--border-color-strong)',
                           background: done ? 'rgba(16,185,129,0.15)' : 'transparent',
-                          color: done ? '#34d399' : undefined,
+                          color: done ? 'var(--text-success)' : undefined,
                         }}
                       >
                         {done ? <Check className="h-2.5 w-2.5" /> : index + 1}
@@ -1480,7 +1484,7 @@ function BackendSection({
                       <div className="mt-1 max-w-[180px] truncate text-[length:var(--fs-sm)]" title={win.agent_session_id || ''} style={{ color: 'var(--text-muted)' }}>
                         agent {compactId(win.agent_session_id)}
                       </div>
-                      <div className="mt-1 text-[length:var(--fs-sm)]" style={{ color: win.tui_agent_alive ? '#34d399' : 'var(--text-muted)' }}>
+                      <div className="mt-1 text-[length:var(--fs-sm)]" style={{ color: win.tui_agent_alive ? 'var(--text-success)' : 'var(--text-muted)' }}>
                         {isHarness
                           ? (win.tui_agent_alive ? 'Runtime 进程存活' : win.tmux_open ? 'Runtime 进程未响应' : 'Runtime 未运行')
                           : (win.tui_agent_alive ? 'tui agent isAlive' : win.tmux_open ? 'tui agent not isAlive' : 'tmux not open')}
@@ -1928,7 +1932,7 @@ function ModelPromptLimitsCard() {
         style={{ borderColor: autoTitleEnabled ? 'rgba(16,185,129,0.36)' : 'var(--input-border)', background: autoTitleEnabled ? 'rgba(16,185,129,0.08)' : 'var(--input-bg)' }}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            <Sparkles className="h-3.5 w-3.5" style={{ color: autoTitleEnabled ? '#10b981' : 'var(--text-muted)' }} />
+            <Sparkles className="h-3.5 w-3.5" style={{ color: autoTitleEnabled ? 'var(--text-success)' : 'var(--text-muted)' }} />
             <span>自动生成会话标题</span>
           </div>
           <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
@@ -1941,13 +1945,13 @@ function ModelPromptLimitsCard() {
           loading={savingAutoTitle}
           onChange={toggleAutoGenerateSessionTitle}
           switchPosition="end"
-          activeColor="#10b981"
+          activeColor="var(--text-success)"
           className="flex min-w-[104px] items-center justify-between gap-3 rounded-md border px-2.5 py-1.5"
           style={{
             background: autoTitleEnabled ? 'rgba(16,185,129,0.10)' : 'var(--bg-card)',
             borderColor: autoTitleEnabled ? 'rgba(16,185,129,0.40)' : 'var(--input-border)',
           }}>
-          <span className="text-[length:var(--fs-md)]" style={{ color: autoTitleEnabled ? '#16a34a' : 'var(--text-muted)' }}>
+          <span className="text-[length:var(--fs-md)]" style={{ color: autoTitleEnabled ? 'var(--text-success)' : 'var(--text-muted)' }}>
             {autoTitleEnabled ? '已开启' : '已关闭'}
           </span>
         </ToggleSwitch>
@@ -2041,7 +2045,7 @@ function ModelPromptLimitsCard() {
                     {savingOrder ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDown className="h-3.5 w-3.5" />}
                   </button>
                   <span className="rounded border px-1.5 py-0.5 text-[length:var(--fs-xs)]"
-                    style={{ color: configured ? '#3b82f6' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
+                    style={{ color: configured ? 'var(--accent-primary)' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
                     {configured ? '已配置' : '默认'}
                   </span>
                   <button type="button" title="保存限制" onClick={() => save(row)} disabled={saving || loading}
@@ -2061,7 +2065,7 @@ function ModelPromptLimitsCard() {
                   const isTmux = field.key === 'tmuxWindows'
                   return (
                     <label key={field.key} className={isTmux ? 'col-span-2 md:col-span-1' : ''}>
-                      <div className="mb-0.5 flex items-center justify-between gap-1 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                      <div className="mb-0.5 flex items-center justify-between gap-1 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
                         <span>{field.label}</span>
                         <span>{field.hint}</span>
                       </div>
@@ -2090,7 +2094,7 @@ function ModelPromptLimitsCard() {
                       background: proxyMode !== 'direct' ? 'rgba(16,185,129,0.10)' : 'var(--bg-card)',
                       borderColor: proxyMode !== 'direct' ? 'rgba(16,185,129,0.36)' : 'var(--input-border)',
                     }}>
-                    <span className="shrink-0 text-[length:var(--fs-xs)]" style={{ color: proxyMode !== 'direct' ? '#16a34a' : 'var(--text-muted)' }}>
+                    <span className="shrink-0 text-[length:var(--fs-xs)]" style={{ color: proxyMode !== 'direct' ? 'var(--text-success)' : 'var(--text-muted)' }}>
                       代理模式
                     </span>
                     <select
@@ -2131,20 +2135,20 @@ function ModelPromptLimitsCard() {
                   loading={savingCompact}
                   onChange={next => toggleCompact(row, next)}
                   switchPosition="end"
-                  activeColor="#f59e0b"
+                  activeColor="var(--text-warning)"
                   className="flex min-w-0 items-center justify-between gap-2 rounded border px-2 py-1"
                   style={{
                     background: compactEnabled ? 'rgba(245,158,11,0.10)' : 'var(--bg-card)',
                     borderColor: compactEnabled ? 'rgba(245,158,11,0.40)' : 'var(--input-border)',
                   }}>
-                  <span className="truncate text-[length:var(--fs-xs)]" style={{ color: compactEnabled ? '#d97706' : 'var(--text-muted)' }}>
+                  <span className="truncate text-[length:var(--fs-xs)]" style={{ color: compactEnabled ? 'var(--text-warning)' : 'var(--text-muted)' }}>
                     {compactEnabled ? '上下文限制 · 已开启' : '手动上下文限制'}
                   </span>
                 </ToggleSwitch>
               </div>
               {compactEnabled && (
                 <div className="mb-2 flex items-center gap-2">
-                  <div className="min-w-0 flex-1 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="min-w-0 flex-1 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
                     <span>触发压缩的 Token 数</span>
                     <span className="ml-1 truncate font-mono opacity-75" title={isClaudeCode ? 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' : 'model_auto_compact_token_limit'}>
                       {isClaudeCode ? 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' : 'model_auto_compact_token_limit'}
@@ -2251,7 +2255,7 @@ function AdminAssistantCallbacksPanel() {
         loading={saving}
         onChange={toggle}
         switchPosition="end"
-        activeColor="#10b981"
+        activeColor="var(--text-success)"
         className="flex items-center justify-between gap-3 rounded-lg px-3 py-3"
         style={{
           background: enabled ? 'rgba(16,185,129,0.10)' : 'var(--input-bg)',
@@ -2603,7 +2607,7 @@ function DoubaoSubCard({
         {testResult && (
           <span
             className="text-[length:var(--fs-sm)]"
-            style={{ color: testResult.ok ? '#10b981' : '#f87171' }}
+            style={{ color: testResult.ok ? 'var(--text-success)' : 'var(--text-danger)' }}
           >
             {testResult.ok ? '✓ ' : '✗ '}{testResult.message}
           </span>
@@ -3010,7 +3014,7 @@ function AdminLightModelApiCard() {
         {testResult && (
           <span
             className="text-[length:var(--fs-sm)] break-all"
-            style={{ color: testResult.ok ? '#10b981' : '#f87171' }}
+            style={{ color: testResult.ok ? 'var(--text-success)' : 'var(--text-danger)' }}
           >
             {testResult.ok ? '✓ ' : '✗ '}{testResult.message}
           </span>
@@ -4047,7 +4051,7 @@ function SubscriptionProxyStep({ prepared, onPrepared }: { prepared: boolean; on
             loading={saving}
             onChange={next => { setProxyOn(next); setTouched(true) }}
             switchPosition="end"
-            activeColor="#10b981" />
+            activeColor="var(--text-success)" />
         </div>
         {proxyOn && (
           <>
@@ -4817,7 +4821,7 @@ function ModelAccessWizard({ onCreated }: { onCreated?: () => void }) {
                   style={{
                     borderColor: active ? 'rgba(59,130,246,0.7)' : done ? 'rgba(16,185,129,0.6)' : 'var(--border-color)',
                     background: active ? 'rgba(59,130,246,0.12)' : done ? 'rgba(16,185,129,0.10)' : 'transparent',
-                    color: active ? '#3b82f6' : done ? '#10b981' : 'var(--text-muted)',
+                    color: active ? 'var(--accent-primary)' : done ? 'var(--text-success)' : 'var(--text-muted)',
                   }}>
                   {done ? <Check className="h-3 w-3" /> : n}
                 </div>
@@ -5128,10 +5132,10 @@ function ClaudeCodeModelsSubPanel() {
                       {row.session_model}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-[length:var(--fs-xs)]">
-                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? '#16a34a' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
+                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? 'var(--text-success)' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
                         {row.enabled ? '启用' : '禁用'}
                       </span>
-                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.settings_exists ? '#16a34a' : '#ef4444', borderColor: 'var(--border-color)' }}>
+                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.settings_exists ? 'var(--text-success)' : 'var(--text-danger)', borderColor: 'var(--border-color)' }}>
                         {row.settings_exists ? 'settings 已写入' : 'settings 缺失'}
                       </span>
                     </div>
@@ -5374,17 +5378,17 @@ function CodexModelsSubPanel() {
                       {row.session_model} · {row.channel || row.key}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-[length:var(--fs-xs)]">
-                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? '#16a34a' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
+                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? 'var(--text-success)' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
                         {row.enabled ? '启用' : '禁用'}
                       </span>
                       <span className="rounded border px-1.5 py-0.5" style={{
-                        color: row.config_exists ? '#16a34a' : '#ef4444',
+                        color: row.config_exists ? 'var(--text-success)' : 'var(--text-danger)',
                         borderColor: 'var(--border-color)',
                       }}>
                         {row.config_exists ? 'config 已写入' : 'config 缺失'}
                       </span>
                       <span className="rounded border px-1.5 py-0.5" style={{
-                        color: row.secret_value_set ? '#16a34a' : '#ef4444',
+                        color: row.secret_value_set ? 'var(--text-success)' : 'var(--text-danger)',
                         borderColor: 'var(--border-color)',
                       }}>
                         {row.secret_env_key || '未设秘钥名'}{row.secret_value_set ? ' 已设置' : ' 缺失'}
@@ -5640,10 +5644,10 @@ function HarnessModelsSubPanel() {
                       {row.session_model} · {row.model}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-[length:var(--fs-xs)]">
-                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? '#16a34a' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
+                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.enabled ? 'var(--text-success)' : 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
                         {row.enabled ? '启用' : '禁用'}
                       </span>
-                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.secret_value_set ? '#16a34a' : '#ef4444', borderColor: 'var(--border-color)' }}>
+                      <span className="rounded border px-1.5 py-0.5" style={{ color: row.secret_value_set ? 'var(--text-success)' : 'var(--text-danger)', borderColor: 'var(--border-color)' }}>
                         {row.secret_value_set ? 'API Key 已设置' : 'API Key 缺失'}
                       </span>
                       <span className="rounded border px-1.5 py-0.5" style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>
@@ -5855,7 +5859,7 @@ function HiddenExtensionsCard() {
                 <button onClick={() => purge(row)} disabled={rowBusy}
                   title="彻底删除该用户在此拓展的数据 (不可恢复)"
                   className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[length:var(--fs-sm)] font-medium transition-colors disabled:opacity-50 border"
-                  style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.35)', color: '#f87171' }}>
+                  style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.35)', color: 'var(--text-danger)' }}>
                   {isPurging ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                   彻底删除
                 </button>
@@ -5883,6 +5887,8 @@ type MigrationInventoryItem = {
   visibility?: string | null
   can_manage?: boolean
   project_id?: string | null
+  /** 技能市场来源/投稿状态 */
+  market?: any
 }
 
 type MigrationProjectScope = {
@@ -6068,6 +6074,12 @@ function MigrationManageTab() {
   const [creating, setCreating] = useState<{ kind: 'memory' | 'skill'; scope: 'user' | 'project'; project_id?: string } | null>(null)
   const [batchAccessOpen, setBatchAccessOpen] = useState(false)
   const [batchMoveOpen, setBatchMoveOpen] = useState(false)
+  // 套件成员删除: 与「我的技能」列表一致, 让用户选择仅删此技能或卸载整个套件.
+  const [suiteDeleteItem, setSuiteDeleteItem] = useState<MigrationInventoryItem | null>(null)
+  const [suiteDeleteBusy, setSuiteDeleteBusy] = useState(false)
+  const [suiteDeleteError, setSuiteDeleteError] = useState('')
+  // 技能按套件分组, 与主技能列表保持一致.
+  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
 
   const refresh = async () => {
     setLoading(true)
@@ -6138,19 +6150,71 @@ function MigrationManageTab() {
     return all
   }, [inventory, selectedIds, ownProjects])
 
-  const handleDelete = async (kind: 'memory' | 'skill', id: string) => {
-    if (!window.confirm('确定删除该条目? 此操作不可撤销.')) return
+  const suitesOfItem = (item: MigrationInventoryItem) => {
+    const market = item.market
+    const list = Array.isArray(market?.suites) && market.suites.length > 0
+      ? market.suites
+      : (market?.suite ? [market.suite] : [])
+    return list.filter((suite: any) => suite && suite.slug)
+  }
+
+  const deleteUrlOf = (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+    if (kind === 'skill' && item.scope === 'project' && item.project_id) {
+      return `/api/projects/${encodeURIComponent(item.project_id)}/skills/${encodeURIComponent(item.id)}`
+    }
+    return `/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(item.id)}`
+  }
+
+  const deleteItem = async (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
     try {
-      await api(`/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      await api(deleteUrlOf(kind, item), { method: 'DELETE' })
       setNotice(`已删除 ${kind === 'memory' ? 'Memory' : 'Skill'}`)
       setSelectedIds((prev) => {
         const next = new Set(prev)
-        next.delete(id)
+        next.delete(item.id)
         return next
       })
       await refresh()
     } catch (e: any) {
       setError(e?.message || String(e))
+    }
+  }
+
+  const handleDelete = async (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+    if (kind === 'skill' && suitesOfItem(item).length > 0) {
+      setSuiteDeleteError('')
+      setSuiteDeleteItem(item)
+      return
+    }
+    if (!window.confirm('确定删除该条目? 此操作不可撤销.')) return
+    await deleteItem(kind, item)
+  }
+
+  const deleteSuiteSkillOnly = async () => {
+    if (!suiteDeleteItem) return
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      await deleteItem('skill', suiteDeleteItem)
+      setSuiteDeleteItem(null)
+    } finally {
+      setSuiteDeleteBusy(false)
+    }
+  }
+
+  const uninstallSuiteFromItem = async (suite: any) => {
+    setSuiteDeleteBusy(true)
+    setSuiteDeleteError('')
+    try {
+      const result = await uninstallSkillMarketSuite(String(suite.slug))
+      setNotice(`已卸载套件「${suite.name || suite.slug}」，删除 ${result?.removed ?? 0} 个技能`)
+      setSuiteDeleteItem(null)
+      setSelectedIds(new Set())
+      await refresh()
+    } catch (e: any) {
+      setSuiteDeleteError(e?.message || String(e))
+    } finally {
+      setSuiteDeleteBusy(false)
     }
   }
 
@@ -6170,12 +6234,16 @@ function MigrationManageTab() {
 
   const handleBatchDelete = async () => {
     if (selectedManageable.length === 0) return
-    if (!window.confirm(`将删除选中的 ${selectedManageable.length} 条, 此操作不可撤销, 是否继续?`)) return
+    const suiteMemberCount = selectedManageable.filter(({ kind, item }) => kind === 'skill' && suitesOfItem(item).length > 0).length
+    const suiteHint = suiteMemberCount > 0
+      ? `\n其中 ${suiteMemberCount} 个技能属于套件：只会删除这些技能并从套件成员中移除，不会删除整个套件。要整组删除请到「技能市场 → 套件」卸载。`
+      : ''
+    if (!window.confirm(`将删除选中的 ${selectedManageable.length} 条, 此操作不可撤销, 是否继续?${suiteHint}`)) return
     let ok = 0
     let fail = 0
-    await Promise.all(selectedManageable.map(async ({ kind, id }) => {
+    await Promise.all(selectedManageable.map(async ({ kind, item }) => {
       try {
-        await api(`/api/${kind === 'memory' ? 'memories' : 'skills'}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+        await api(deleteUrlOf(kind, item), { method: 'DELETE' })
         ok += 1
       } catch {
         fail += 1
@@ -6231,18 +6299,28 @@ function MigrationManageTab() {
     await refresh()
   }
 
-  const renderRow = (kind: 'memory' | 'skill', item: MigrationInventoryItem) => {
+  const toggleSuite = (slug: string) => {
+    setCollapsedSuites(previous => {
+      const next = new Set(previous)
+      if (next.has(slug)) next.delete(slug)
+      else next.add(slug)
+      return next
+    })
+  }
+
+  const renderRow = (kind: 'memory' | 'skill', item: MigrationInventoryItem, nested = false) => {
     const selected = selectedIds.has(item.id)
     const canManage = !!item.can_manage
     return (
       <div
         key={item.id}
-        className="flex items-start gap-2 rounded-md px-2 py-1.5"
+        className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${nested ? 'ml-4 pl-2' : ''}`}
         style={{
           background: selected ? 'rgba(59,130,246,0.10)' : 'transparent',
           border: `1px solid ${selected ? 'rgba(59,130,246,0.36)' : 'var(--border-color)'}`,
         }}
       >
+        {nested && <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: 'var(--accent-suite)' }} aria-hidden="true" />}
         <input
           type="checkbox"
           className="mt-1 h-3.5 w-3.5 flex-shrink-0"
@@ -6264,7 +6342,7 @@ function MigrationManageTab() {
                 className="rounded px-1 py-px text-[length:var(--fs-xs)] font-medium"
                 style={{
                   background: item.visibility === 'public' ? 'rgba(16,185,129,0.14)' : 'rgba(148,163,184,0.12)',
-                  color: item.visibility === 'public' ? '#34d399' : 'var(--text-muted)',
+                  color: item.visibility === 'public' ? 'var(--text-success)' : 'var(--text-muted)',
                 }}
               >
                 {item.visibility === 'inherit' ? '继承项目'
@@ -6278,6 +6356,28 @@ function MigrationManageTab() {
             <span className="truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>
               {item.name}
             </span>
+            {kind === 'skill' && (() => {
+              const badge = skillMarketBadge(item.market)
+              if (nested && badge?.tone === 'purple') {
+                const folder = suiteMemberFolder(item.market)
+                if (!folder) return null
+                return (
+                  <span className="rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={item.market?.suite?.path}>
+                    {folder}
+                  </span>
+                )
+              }
+              if (badge) {
+                return (
+                  <span
+                    className="rounded px-1 py-px text-[length:var(--fs-xs)]"
+                    style={MARKET_TONE_STYLE[badge.tone]}
+                    title={item.market?.submission_error || undefined}
+                  >{badge.label}</span>
+                )
+              }
+              return <span className="rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted}>未发布</span>
+            })()}
             {!canManage && (
               <span
                 className="rounded px-1 py-px text-[length:var(--fs-xs)]"
@@ -6320,7 +6420,7 @@ function MigrationManageTab() {
             <button
               type="button"
               title="删除"
-              onClick={() => handleDelete(kind, item.id)}
+              onClick={() => handleDelete(kind, item)}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-red-300 transition-colors hover:bg-red-500/10"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -6357,7 +6457,7 @@ function MigrationManageTab() {
                 className="rounded px-1.5 py-px text-[length:var(--fs-xs)]"
                 style={{
                   background: editable ? 'rgba(59,130,246,0.16)' : 'rgba(148,163,184,0.16)',
-                  color: editable ? '#60a5fa' : 'var(--text-muted)',
+                  color: editable ? 'var(--accent-primary)' : 'var(--text-muted)',
                 }}
               >
                 {editable ? '可编辑' : '只读'}
@@ -6384,7 +6484,62 @@ function MigrationManageTab() {
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            {items.map((group) => group.list.map((it) => renderRow(group.kind, it)))}
+            {items.map((scopeGroup, scopeIndex) => {
+              if (scopeGroup.kind === 'memory') {
+                return scopeGroup.list.map(it => renderRow(scopeGroup.kind, it))
+              }
+              const skillGroups = groupSkillsBySuite(scopeGroup.list)
+              return skillGroups.map(group => (
+                <div key={`${scopeIndex}:${group.key}`}>
+                  {group.suite ? (() => {
+                    const eligible = group.skills.filter(it => it.can_manage)
+                    const allSelected = eligible.length > 0 && eligible.every(it => selectedIds.has(it.id))
+                    const someSelected = eligible.some(it => selectedIds.has(it.id)) && !allSelected
+                    const toggleSuiteSelection = () => {
+                      const ids = eligible.map(it => it.id)
+                      if (ids.length === 0) return
+                      selectMany(ids, !allSelected)
+                    }
+                    return (
+                      <>
+                        <div className="mb-1 flex items-center gap-2 rounded-md border px-2 py-1.5" style={{ borderColor: 'var(--border-color)', background: 'color-mix(in srgb, var(--accent-suite) 6%, transparent)' }}>
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            ref={element => { if (element) element.indeterminate = someSelected }}
+                            onChange={toggleSuiteSelection}
+                            disabled={eligible.length === 0}
+                            className="flex-shrink-0 accent-blue-500"
+                            aria-label={`选择套件 ${group.suite.name || group.suite.slug} 的全部技能`}
+                            data-testid={`admin-suite-select-${group.suite.slug}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => toggleSuite(group.suite.slug)}
+                            data-testid={`admin-suite-group-${group.suite.slug}`}
+                            aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          >
+                            {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                            <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
+                            <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                            <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]" style={{ color: 'var(--accent-suite)', background: 'rgba(168,85,247,.16)' }}>套件</span>
+                            <span className="shrink-0 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{eligible.filter(it => selectedIds.has(it.id)).length}/{group.skills.length}</span>
+                          </button>
+                        </div>
+                        {!collapsedSuites.has(group.suite.slug) && (
+                          <div className="flex flex-col gap-1">
+                            {group.skills.map(it => renderRow('skill', it, true))}
+                          </div>
+                        )}
+                      </>
+                    )
+                  })() : (
+                    group.skills.map(it => renderRow('skill', it, false))
+                  )}
+                </div>
+              ))
+            })}
           </div>
         )}
       </div>
@@ -6627,6 +6782,18 @@ function MigrationManageTab() {
           onConfirm={(targetScope, projectId) => handleBatchMove(targetScope, projectId)}
         />
       )}
+
+      {suiteDeleteItem && (
+        <SkillSuiteDeleteDialog
+          skill={suiteDeleteItem}
+          suites={suitesOfItem(suiteDeleteItem)}
+          busy={suiteDeleteBusy}
+          error={suiteDeleteError}
+          onDeleteOnly={deleteSuiteSkillOnly}
+          onUninstallSuite={uninstallSuiteFromItem}
+          onClose={() => { if (!suiteDeleteBusy) setSuiteDeleteItem(null) }}
+        />
+      )}
     </div>
   )
 }
@@ -6652,6 +6819,7 @@ function MigrationItemEditModal({
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [marketOpen, setMarketOpen] = useState(false)
 
   useEffect(() => {
     if (!item || kind !== 'memory') return
@@ -6705,9 +6873,10 @@ function MigrationItemEditModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex max-h-[88vh] w-full max-w-2xl flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -6715,7 +6884,11 @@ function MigrationItemEditModal({
             {isCreate ? `新建 ${kind === 'memory' ? 'Memory' : 'Skill'}` : `编辑 ${kind === 'memory' ? 'Memory' : 'Skill'}`}
           </h4>
           <div className="flex items-center gap-2">
-            {isCreate && kind === 'skill' && <SkillMarketLink />}
+            {isCreate && kind === 'skill' && (
+              <button type="button" onClick={() => setMarketOpen(true)} className="inline-flex items-center gap-1 rounded border border-emerald-500/30 px-2.5 py-1 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10">
+                从技能市场导入
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -6787,6 +6960,12 @@ function MigrationItemEditModal({
         </div>
       </div>
     </div>
+    {marketOpen && (
+      <Suspense fallback={null}>
+        <SkillMarketModal onClose={() => { setMarketOpen(false); onSaved() }} />
+      </Suspense>
+    )}
+    </>
   )
 }
 
@@ -6835,9 +7014,9 @@ function MigrationItemAccessModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -6924,9 +7103,9 @@ function MigrationBatchAccessModal({
     { value: 'public', label: '公开', description: '所有登录用户可见' },
   ]
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -7017,9 +7196,9 @@ function MigrationMoveTargetModal({
     : (item?.name ?? kindLabel)
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => closeMobileSheet(onClose)}>
       <div
-        className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-2xl"
+        className="mobius-sheet-panel easy-modal-panel-in flex w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--modal-bg)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -7673,7 +7852,7 @@ function MigrationImportTab() {
               onClick={handleImport}
               disabled={importing || selectedIndexes.size === 0}
               className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[length:var(--fs-lg)] font-medium text-white transition-colors disabled:opacity-50"
-              style={{ background: '#16a34a' }}
+              style={{ background: 'var(--text-success)' }}
             >
               {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
               5. 导入到 {target.kind === 'user' ? '用户级' : `项目「${target.project_name}」`}
@@ -7821,7 +8000,7 @@ function AdminCustomLogoCard() {
       </div>
 
       {(notice || error) && (
-        <div className="border-t border-[var(--border-color)] px-4 py-2 text-[length:var(--fs-md)]" style={{ color: error ? '#f87171' : 'var(--text-secondary)' }}>
+        <div className="border-t border-[var(--border-color)] px-4 py-2 text-[length:var(--fs-md)]" style={{ color: error ? 'var(--text-danger)' : 'var(--text-secondary)' }}>
           {error || notice}
         </div>
       )}
@@ -7968,7 +8147,7 @@ function AdminBrandNameCard() {
       </div>
 
       {(notice || error) && (
-        <div className="border-t border-[var(--border-color)] px-4 py-2 text-[length:var(--fs-md)]" style={{ color: error ? '#f87171' : 'var(--text-secondary)' }}>
+        <div className="border-t border-[var(--border-color)] px-4 py-2 text-[length:var(--fs-md)]" style={{ color: error ? 'var(--text-danger)' : 'var(--text-secondary)' }}>
           {error || notice}
         </div>
       )}
@@ -8617,7 +8796,7 @@ function AdminProjectPermissionsPanel() {
               <button type="button" onClick={() => void addMember()} disabled={busy || !candidateId} className="h-8 rounded-md px-3 text-[length:var(--fs-sm)] btn-primary disabled:opacity-50">添加成员</button>
             </div>
             {candidates.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5">{candidates.filter((c) => !c.already_member).slice(0, 8).map((c) => <button key={c.id} type="button" onClick={() => setCandidateId(c.id)} className="rounded border px-2 py-1 text-[length:var(--fs-xs)]" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>{c.display_name} ({c.id})</button>)}</div>}
-            <div className="overflow-x-auto rounded-md border" style={{ borderColor: 'var(--input-border)' }}><table className="w-full border-collapse text-left text-[length:var(--fs-sm)]"><thead><tr style={{ background: 'var(--input-bg)' }}><th className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>成员</th><th className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>角色</th></tr></thead><tbody>{members.map((member) => <tr key={member.user_id} className="border-t" style={{ borderColor: 'var(--input-border)' }}><td className="px-3 py-2"><div style={{ color: 'var(--text-primary)' }}>{member.display_name || member.user_id}</div><div className="font-mono text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{member.user_id}</div></td><td className="px-3 py-2">{member.role === 'owner' ? <span style={{ color: '#60a5fa' }}>项目所有者</span> : <select value={member.role} disabled={busy} onChange={(e) => void updateRole(member.user_id, e.target.value)} className="h-7 rounded border px-1.5" style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}><option value="developer">项目开发者</option><option value="viewer">项目访客</option><option value="none">不显示</option></select>}</td></tr>)}</tbody></table>{!members.length && <div className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>暂无项目成员</div>}</div>
+            <div className="overflow-x-auto rounded-md border" style={{ borderColor: 'var(--input-border)' }}><table className="w-full border-collapse text-left text-[length:var(--fs-sm)]"><thead><tr style={{ background: 'var(--input-bg)' }}><th className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>成员</th><th className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>角色</th></tr></thead><tbody>{members.map((member) => <tr key={member.user_id} className="border-t" style={{ borderColor: 'var(--input-border)' }}><td className="px-3 py-2"><div style={{ color: 'var(--text-primary)' }}>{member.display_name || member.user_id}</div><div className="font-mono text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{member.user_id}</div></td><td className="px-3 py-2">{member.role === 'owner' ? <span style={{ color: 'var(--accent-primary)' }}>项目所有者</span> : <select value={member.role} disabled={busy} onChange={(e) => void updateRole(member.user_id, e.target.value)} className="h-7 rounded border px-1.5" style={{ background: 'var(--input-bg)', borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}><option value="developer">项目开发者</option><option value="viewer">项目访客</option><option value="none">不显示</option></select>}</td></tr>)}</tbody></table>{!members.length && <div className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>暂无项目成员</div>}</div>
           </>
         ) : <div className="py-10 text-center" style={{ color: 'var(--text-muted)' }}>请先选择项目</div>}
       </section>

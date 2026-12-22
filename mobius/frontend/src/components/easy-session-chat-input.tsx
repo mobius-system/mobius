@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUp, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
 import { SessionModelDropdown } from './quick-create-session'
 import { useSessionModelOptions, promptBackendKeyForOption, PROMPT_BACKEND_LABEL } from './session-model-picker'
 import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-menu'
 import { EasySessionDevicePill } from './easy-session-device-pill'
+import { SkillQuickPalette } from './skill-quick-palette'
 import { AttachmentChip, type Attachment, type AttachmentImagePreview } from './attachments'
 import type { VoiceInputState } from '../services/assistant-voice'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { useIsMobile } from './resizable-panel'
 
 /**
@@ -120,6 +122,8 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   onInjectSkill?: () => void
   /** 工具菜单: 注入 Memory 回调 */
   onInjectMemory?: () => void
+  /** 记忆和技能入口的计数 (enabled/total), 与弹窗面板同源 */
+  skillMemoryCounts?: { skills: [number, number]; memories: [number, number] } | null
   /** 工具菜单: 注入 Git 回调 */
   onInjectGit?: () => void
   /** 工具菜单: 文件改动回调 */
@@ -134,6 +138,8 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   onOpenCooperablePc?: () => void
   /** 工具菜单: 知识回调 */
   onOpenKnowledge?: () => void
+  /** 工具菜单: 技能图谱回调 */
+  onOpenSkillGraph?: () => void
   /** 工具菜单: 切换 JSONL 时间与序号 */
   onToggleJsonlMeta?: () => void
   /** 工具菜单: 当前 JSONL 时间与序号状态 */
@@ -164,8 +170,16 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
   // 排队反馈: 运行中发送后按钮短暂显示「已排队」(1.6s), 让用户立刻知道这条已入队
   const [queuedFlash, setQueuedFlash] = useState(false)
   const follow = props.mode === 'follow_session_mode' ? props : null
+  // 入口计数文案: 与打开后的面板计数同源; 无数据时退回不带数字的说明.
+  const smCounts = follow?.skillMemoryCounts
+  const skillMemoryEntryLabel = smCounts
+    ? `记忆和技能（Skill ${smCounts.skills[0]}/${smCounts.skills[1]}，Memory ${smCounts.memories[0]}/${smCounts.memories[1]}）`
+    : '记忆和技能（打开会话 Skill / Memory）'
   const inputFocused = follow ? follow.inputFocused : standaloneFocused
   const isMobile = useIsMobile()
+  // Quick Palette (桌面端快路径): 搜索即注入/强调/查看; 移动端仍走完整底部弹层.
+  const [quickPaletteOpen, setQuickPaletteOpen] = useState(false)
+  const skillMemoryEntryRef = useRef<HTMLButtonElement | null>(null)
 
   const submitBlocked = props.mode === 'create_session_mode' && !!props.submitDisabled
   const disabled = follow
@@ -210,7 +224,20 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
   const baseInputHeight = 110
   const baseTextAreaHeight = 56
   // 移动端欢迎页底行换行成两行 (配置条一行 + 动作键一行), 非文本区高度要多出一行
-  const mobileBottomRowExtra = isMobile && isCreateMode ? 40 : 0
+  // 移动端配置条在窄屏会换行 (项目/任务 + Skill/Memory), 真实行高由 ResizeObserver 量出来,
+  // 不再写死 40px —— 否则 320-390px 宽时 Skill/Memory 会被裁掉.
+  const inputRowRef = useRef<HTMLDivElement | null>(null)
+  const [inputRowHeight, setInputRowHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = inputRowRef.current
+    if (!el) return
+    const update = () => setInputRowHeight(el.getBoundingClientRect().height)
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    update()
+    return () => observer.disconnect()
+  }, [isCreateMode, isMobile])
+  const mobileBottomRowExtra = isMobile && isCreateMode ? Math.max(0, Math.round(inputRowHeight) - 40) : 0
   const chromeHeight = baseInputHeight - baseTextAreaHeight + mobileBottomRowExtra
   const maxInputHeight = baseInputHeight * 3
   const [textAreaHeight, setTextAreaHeight] = useState(baseTextAreaHeight)
@@ -385,6 +412,8 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
           <div className="easy-session-input-hint pointer-events-none absolute inset-x-3 z-10 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[length:var(--fs-sm)] leading-[1.35]" style={{ color: 'var(--placeholder-color)', top: chipsHeight + 12 }}>
             <span className="flex-shrink-0">发送指令：</span>
             <span className="flex min-w-0 items-center gap-2 truncate">
+              <span className="flex-shrink-0">· Enter 排队</span>
+              <span className="flex-shrink-0">· Ctrl/⌘+Enter 插队</span>
               <span className="flex-shrink-0">· Shift+Enter 换行</span>
               <span className="flex-shrink-0">· Ctrl/⌘+V 粘贴文件/截图</span>
               <span className="flex-shrink-0">· ↑/↓键回溯</span>
@@ -408,15 +437,17 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             右侧: 模型切换 (文字+chevron) | 语音 | 发送 (蓝色圆形, 运行时变红色停止)
             注意: 此行不能 overflow-hidden — 语音/终止按钮的脉冲光晕 (box-shadow) 需要溢出显示;
             长文案裁切由内部各子容器自身的 overflow-hidden 负责 (config-bar / hint 行)。 */}
-      <div className="easy-session-input-row absolute bottom-0 left-0 right-0 flex h-10 min-w-0 items-center justify-between gap-2 px-3 pb-1.5">
+      <div ref={inputRowRef} className="easy-session-input-row absolute bottom-0 left-0 right-0 flex h-10 min-w-0 items-center justify-between gap-2 px-3 pb-1.5">
         {/* 左侧: 配置条 (欢迎页: 项目/任务/Skill·Memory) — 设备中枢选择 + Skill/Memory 注入 */}
-        <div className="easy-session-input-left flex min-w-0 items-center gap-3">
+        {/* 会话内左侧只有工具菜单 + 记忆和技能, 固定宽度, 不允许被右侧模型 pill 挤到
+            溢出重叠; 欢迎页的配置条仍需 min-w-0 参与收缩/换行. */}
+        <div className={`easy-session-input-left flex items-center ${follow ? 'flex-shrink-0 gap-1 sm:gap-3' : 'min-w-0 gap-3'}`}>
           {/* 欢迎页: 配置条 (项目下拉 = 设备中枢选择, + SkillMemoryPicker) */}
           {props.toolbar && props.mode === 'create_session_mode' && (
-            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden easy-session-config-bar">{props.toolbar}</div>
+            <div className="flex min-w-0 items-center gap-1 overflow-hidden easy-session-config-bar sm:gap-1.5">{props.toolbar}</div>
           )}
           {/* 会话内: 工具菜单按钮 (Plus 简化) - 用户参考图用 + 替代 Wrench, 后续在 EasyModePage 顶栏的会话工具展开完整 6 类 */}
-          {/* 会话内: 工具菜单按钮 (Wrench) - 弹出 6 类小工具 (切换会话/项目/语言 + 注入 Skill/Memory/Git) */}
+          {/* 会话内: 工具菜单按钮 (Wrench) - 切换会话/项目/语言 + Git 等; Skill/Memory 不在这里重复 */}
           {follow && (
             <EasySessionToolMenu
               isDark={isDark}
@@ -425,8 +456,6 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               onSwitchSession={follow.onSwitchSession}
               language={follow.language}
               onChangeLanguage={follow.onChangeLanguage}
-              onInjectSkill={follow.onInjectSkill}
-              onInjectMemory={follow.onInjectMemory}
               onInjectGit={follow.onInjectGit}
               onOpenFileChanges={follow.onOpenFileChanges}
               onOpenBashCommands={follow.onOpenBashCommands}
@@ -434,6 +463,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               onOpenTerminal={follow.onOpenTerminal}
               onOpenCooperablePc={follow.onOpenCooperablePc}
               onOpenKnowledge={follow.onOpenKnowledge}
+              onOpenSkillGraph={follow.onOpenSkillGraph}
               onToggleJsonlMeta={follow.onToggleJsonlMeta}
               showJsonlMeta={follow.showJsonlMeta}
               onSendProjectKnowledge={follow.onSendProjectKnowledge}
@@ -442,6 +472,52 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
               connectionReady={follow.connectionReady}
               hasSession={!!follow.sessionId}
               hasProject={!!follow.currentProjectId}
+            />
+          )}
+          {/* 执行页与欢迎页一致: 输入区只保留一个「记忆和技能」入口.
+              桌面端 → Quick Palette (搜索即注入/强调/查看, 快路径);
+              移动端 → 完整面板 (底部弹层, 触控友好).
+              工具菜单里的「注入 Skill / Memory」保留为别名 (仍开完整面板). */}
+          {follow && (follow.onInjectSkill || follow.onInjectMemory) && (
+            <button
+              type="button"
+              ref={skillMemoryEntryRef}
+              onClick={() => {
+                if (isMobile) {
+                  follow.onInjectSkill?.() || follow.onInjectMemory?.()
+                  return
+                }
+                setQuickPaletteOpen(value => !value)
+              }}
+              disabled={!follow.sessionId}
+              aria-haspopup={isMobile ? undefined : 'dialog'}
+              aria-expanded={isMobile ? undefined : quickPaletteOpen}
+              data-testid="easy-session-skill-memory-entry"
+              title={skillMemoryEntryLabel}
+              aria-label={skillMemoryEntryLabel}
+              className="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full px-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-40 sm:px-2"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <BrainCircuit className="h-4 w-4" strokeWidth={1.9} />
+              <span className="hidden sm:inline">记忆和技能</span>
+              {smCounts && (
+                <span className="hidden tabular-nums text-[length:var(--fs-2xs)] sm:inline" style={{ color: 'var(--text-muted)' }}>
+                  {smCounts.skills[0]}/{smCounts.skills[1]}
+                </span>
+              )}
+            </button>
+          )}
+          {/* Quick Palette: 桌面端快路径. 移动端不渲染 (底部弹层才是对的形态). */}
+          {!isMobile && follow?.sessionId && quickPaletteOpen && (
+            <SkillQuickPalette
+              sessionId={follow.sessionId}
+              anchorRef={skillMemoryEntryRef}
+              onClose={() => setQuickPaletteOpen(false)}
+              onOpenFullPanel={kind => {
+                setQuickPaletteOpen(false)
+                if (kind === 'skill') follow.onInjectSkill?.()
+                else follow.onInjectMemory?.()
+              }}
             />
           )}
         </div>
@@ -729,13 +805,13 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') closeMobileSheet(() => setOpen(false)) }
     const onClickOutside = (event: MouseEvent) => {
       const target = event.target as Node | null
       if (!target) return
       if (buttonRef.current?.contains(target)) return
       if (popupRef.current?.contains(target)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClickOutside)
@@ -798,7 +874,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
               onKeyDown={e => {
                 if (e.key === 'Escape') {
                   if (query) setQuery('')
-                  else setOpen(false)
+                  else closeMobileSheet(() => setOpen(false))
                 }
               }}
               placeholder="搜索模型..."
@@ -835,7 +911,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
                     type="button"
                     role="menuitem"
                     disabled={blocked}
-                    onClick={() => { setOpen(false); onChange(opt.key) }}
+                    onClick={() => { closeMobileSheet(() => setOpen(false)); onChange(opt.key) }}
                     className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                     style={{
                       background: isSelected ? 'rgba(59,130,246,0.12)' : undefined,
@@ -847,7 +923,7 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
                           {opt.title || opt.label || opt.key}
                         </span>
                         {isSelected && (
-                          <span className="flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded" style={{ background: 'rgba(59,130,246,0.18)', color: '#60a5fa' }}>当前</span>
+                          <span className="flex-shrink-0 text-[length:var(--fs-xs)] px-1.5 py-0.5 rounded" style={{ background: 'rgba(59,130,246,0.18)', color: '#60a5fa' }}>当前</span>
                         )}
                       </div>
                       {opt.sub && (

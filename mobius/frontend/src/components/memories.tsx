@@ -1085,9 +1085,9 @@ export function RemoteComputeMemoryModal({ baseUrl, onClose, onSaved, mode = 'me
   )
 
   return (
-    <div className="easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center">
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div data-tour="remote-compute-modal" className="easy-modal-panel-in relative w-[min(980px,calc(100vw-24px))] max-h-[88vh] rounded-2xl shadow-2xl flex flex-col"
+      <div data-tour="remote-compute-modal" className="mobius-sheet-panel easy-modal-panel-in relative w-[min(980px,calc(100vw-24px))] max-h-[88vh] rounded-2xl shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>

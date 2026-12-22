@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowUpRight,
@@ -76,6 +76,8 @@ const RenameSessionModal = lazyWithRetry(() => import('../components/modals').th
 const GlobalCreateRoot = lazyWithRetry(() => import('../components/global-create').then(module => ({ default: module.GlobalCreateRoot })))
 const MemoriesManager = lazyWithRetry(() => import('../components/memories').then(module => ({ default: module.MemoriesManager })))
 const SkillsManager = lazyWithRetry(() => import('../components/skills').then(module => ({ default: module.SkillsManager })))
+const SkillMarketPanel = lazyWithRetry(() => import('../components/skill-market-panel').then(module => ({ default: module.SkillMarketPanel })))
+const SkillMarketModal = lazyWithRetry(() => import('../components/skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
 // 侧栏搜索按钮与常规模式顶栏同一个弹窗, 按需下载, 不占简易模式首屏体积
 // The sidebar search button reuses the regular-mode top-bar dialog, loaded on demand
 const SearchModal = lazyWithRetry(() => import('../components/search/search-modal').then(module => ({ default: module.SearchModal })))
@@ -254,6 +256,9 @@ export default function EasyModePage() {
     ...EMPTY_EASY_SESSION_SELECTION,
   }))
   const [welcomeCreating, setWelcomeCreating] = useState(false)
+  // 「当前选择」提示的箭头要对准项目选择器, 而不是 composer 左上角.
+  const selectionNoticeRef = useRef<HTMLDivElement | null>(null)
+  const [selectionArrowLeft, setSelectionArrowLeft] = useState(12)
   const [sessionTransitioning, setSessionTransitioning] = useState(false)
   const [editingSession, setEditingSession] = useState<RecentSession | null>(null)
   const [deletingSession, setDeletingSession] = useState<RecentSession | null>(null)
@@ -263,8 +268,14 @@ export default function EasyModePage() {
   const [projectSuccessToast, setProjectSuccessToast] = useState<{ name: string } | null>(null)
   const [collapsedSessionGroups, setCollapsedSessionGroups] = useState<Set<string>>(() => new Set())
   const [searchOpen, setSearchOpen] = useState(false)
+  // 欢迎页打开市场时用弹窗, 不切走面板 —— 切走会卸载欢迎页并丢掉正在写的提示词.
+  const [marketModalOpen, setMarketModalOpen] = useState(false)
+  // 导入技能后重挂配置条, 让它重新拉取 Skill/Memory 列表 (配置条内部按挂载拉一次).
+  const [skillRefreshKey, setSkillRefreshKey] = useState(0)
   const [sessionListMode, setSessionListMode] = useState<SessionListMode>(readListMode)
-  const [contextTab, setContextTab] = useState<'skills' | 'memories'>('skills')
+  const [contextTab, setContextTab] = useState<'skills' | 'memories' | 'market'>(() => (
+    search.get('tab') === 'market' ? 'market' : search.get('tab') === 'memories' ? 'memories' : 'skills'
+  ))
   const projectFilterButtonRef = useRef<HTMLButtonElement | null>(null)
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null)
   const messageSentRefreshTimerRef = useRef<number | null>(null)
@@ -719,6 +730,23 @@ export default function EasyModePage() {
     }
   }, [projects, welcomeSelection.projectId])
 
+  // 「当前选择」提示的箭头指向项目选择器 (而不是 composer 左上角).
+  useLayoutEffect(() => {
+    if (!showWelcome || welcomeSelection.createProject) return
+    const measure = () => {
+      const notice = selectionNoticeRef.current
+      const selector = document.querySelector('.easy-project-selector')
+      if (!notice || !selector) { setSelectionArrowLeft(12); return }
+      const noticeRect = notice.getBoundingClientRect()
+      const selectorRect = selector.getBoundingClientRect()
+      const anchor = selectorRect.left - noticeRect.left + Math.min(selectorRect.width / 2, 28)
+      setSelectionArrowLeft(Math.max(8, Math.min(noticeRect.width - 16, anchor)))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [showWelcome, welcomeSelection.createProject, welcomeSelection.projectId, projects.length])
+
   // 欢迎页提交: 输入框内容 + 下方选择直接创建并启动会话, 不再二次跳配置弹窗.
   // 请求体与「新建快捷会话」完全同源 (POST /api/issues/:id/sessions + 首条消息启动).
   const submitWelcomePrompt = async () => {
@@ -873,7 +901,17 @@ export default function EasyModePage() {
     const next = new URLSearchParams(search)
     if (panel === 'sessions') next.delete('panel')
     else next.set('panel', panel)
+    if (panel !== 'context') next.delete('tab')
     setSearch(next)
+  }
+
+  const selectContextTab = (tab: 'skills' | 'memories' | 'market') => {
+    setContextTab(tab)
+    const next = new URLSearchParams(search)
+    next.set('panel', 'context')
+    if (tab === 'skills') next.delete('tab')
+    else next.set('tab', tab)
+    setSearch(next, { replace: true })
   }
 
   const toggleListMode = () => {
@@ -992,13 +1030,13 @@ export default function EasyModePage() {
             </span>
             {/* 与常规模式顶栏搜索按钮同一行为: 打开弹窗搜索, 不再内联展开侧栏输入框 */}
             {/* Same as the regular-mode top-bar search button: opens the search dialog instead of an inline field */}
-            <button type="button" onClick={() => setSearchOpen(true)} title="搜索会话内容" aria-label="搜索会话内容">
+            <button type="button" onClick={() => { setMobileNavOpen(false); setSearchOpen(true) }} title="搜索会话内容" aria-label="搜索会话内容">
               <SearchIcon className="h-4 w-4" />
             </button>
             <button type="button" onClick={toggleListMode} title={sessionListMode === 'grouped' ? '切换为最近会话列表' : '切换为项目任务分组'} aria-label="切换会话列表模式">
               {sessionListMode === 'grouped' ? <LayoutList className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
             </button>
-            <button type="button" onClick={() => openCreateSession()} data-testid="easy-new-session" title="新建会话" aria-label="新建会话">
+            <button type="button" onClick={() => { setMobileNavOpen(false); openCreateSession() }} data-testid="easy-new-session" title="新建会话" aria-label="新建会话">
               <Plus className="h-4 w-4" />
             </button>
           </div>
@@ -1105,10 +1143,18 @@ export default function EasyModePage() {
         ) : activePanel === 'context' ? (
           <main className="easy-content easy-content--context" data-testid="easy-context-panel">
             <div className="easy-content-header"><BrainCircuit className="h-5 w-5" /><div><h1>记忆与技能</h1><p>管理新会话默认可用的个人上下文</p></div></div>
-            <div className="easy-context-tabs"><button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => setContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button><button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => setContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button></div>
+            <div className="easy-context-tabs">
+              <button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => selectContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button>
+              <button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => selectContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button>
+              <button type="button" className={contextTab === 'market' ? 'is-active' : ''} onClick={() => selectContextTab('market')} data-testid="easy-context-market-tab"><Boxes className="h-3.5 w-3.5" />技能市场</button>
+            </div>
             <div className="easy-context-body">
               <Suspense fallback={<Loading text="正在加载..." />}>
-                {contextTab === 'skills' ? <SkillsManager scope="user" /> : <MemoriesManager scope="user" />}
+                {contextTab === 'skills'
+                  ? <SkillsManager scope="user" onOpenMarket={() => selectContextTab('market')} />
+                  : contextTab === 'memories'
+                    ? <MemoriesManager scope="user" />
+                    : <SkillMarketPanel />}
               </Suspense>
             </div>
           </main>
@@ -1182,6 +1228,7 @@ export default function EasyModePage() {
                   onToggleWelcomeVoice={welcomeVoice.toggleVoiceRecording}
                   toolbar={
                     <EasySessionConfigBar
+                      key={skillRefreshKey}
                       selection={welcomeSelection}
                       onChange={next => {
                         const restored = !next.createProject && welcomeSelection.createProject
@@ -1192,6 +1239,7 @@ export default function EasyModePage() {
                       projects={projects}
                       dark={theme !== 'light'}
                       onCreateProject={() => setCreateKind('project')}
+                      onOpenMarket={() => setMarketModalOpen(true)}
                     />
                   }
                 />
@@ -1202,7 +1250,13 @@ export default function EasyModePage() {
                 )}
                 {/* 能力胶囊 (千问办公式: 图标 + 场景, 点击填入输入框; issue 2026-10-26) */}
                 {!welcomeSelection.createProject && (
-                  <div className="easy-selection-notice" role="status">
+                  <div
+                    ref={selectionNoticeRef}
+                    className="easy-selection-notice"
+                    role="status"
+                    data-anchor="easy-project-selector"
+                    style={{ ['--selection-arrow-left' as any]: `${selectionArrowLeft}px` }}
+                  >
                     当前选择：{projects.find(project => String(project.id) === welcomeSelection.projectId)?.name || '未选择项目'}
                     {' · '}{welcomeSelection.issueTitle || '未选择任务'}
                   </div>
@@ -1288,6 +1342,11 @@ export default function EasyModePage() {
       {searchOpen && (
         <Suspense fallback={null}>
           <SearchModal onClose={() => setSearchOpen(false)} onNavigate={navigate} projectId={effectiveProject || null} />
+        </Suspense>
+      )}
+      {marketModalOpen && (
+        <Suspense fallback={null}>
+          <SkillMarketModal onClose={() => { setMarketModalOpen(false); setSkillRefreshKey(key => key + 1) }} />
         </Suspense>
       )}
       {deletingSession && (

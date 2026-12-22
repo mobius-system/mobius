@@ -1,3 +1,22 @@
+import { SHEET_SELECTOR } from './mobile-sheet'
+
+/**
+ * Any mounted layer pauses the chat shortcuts, wherever the focus is: modal dialogs
+ * (role/aria-modal), the unified sheet overlays and the popover menus listed in
+ * mobile-sheet.ts. A panel mid-exit-animation is still mounted, so the shortcuts
+ * resume only after the layer is really gone.
+ */
+const OPEN_LAYER_SELECTOR = `[aria-modal="true"], [role="dialog"], .mobius-sheet-overlay, ${SHEET_SELECTOR}`
+
+// Inputs, editors and terminals keep their own keys, Insert included.
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor, .xterm'
+
+function hasOpenLayer(): boolean {
+  // A layer that is mounted but hidden (display: none) blocks nothing.
+  return Array.from(document.querySelectorAll(OPEN_LAYER_SELECTOR))
+    .some(node => node.getClientRects().length > 0)
+}
+
 /** Session navigation uses fixed distances, independent of viewport size. */
 export function installSessionKeyboardShortcuts(options: {
   getList: () => HTMLElement | null
@@ -11,11 +30,13 @@ export function installSessionKeyboardShortcuts(options: {
     const list = options.getList()
     if (!list || !list.getClientRects().length) return
     const target = event.target instanceof Element ? event.target : null
-    // Modal controls and embedded editors retain their own keyboard navigation.
-    if (target?.closest('[role="dialog"], [aria-modal="true"]')) return
+    // Modals, sheets and popover menus own the keyboard while they are open.
+    if (hasOpenLayer()) return
     if (event.key === 'Insert') {
       const input = options.getInput()
       if (!input || input.disabled || !input.getClientRects().length) return
+      // Insert inside another editable control (search box, editor, terminal) stays there.
+      if (target && target !== input && target.closest(EDITABLE_SELECTOR)) return
       event.preventDefault()
       event.stopPropagation()
       // One physical press toggles once, even when Insert is held down.
@@ -24,7 +45,7 @@ export function installSessionKeyboardShortcuts(options: {
       else input.focus({ preventScroll: true })
       return
     }
-    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .cm-editor, .monaco-editor, .xterm')) return
+    if (target?.closest(EDITABLE_SELECTOR)) return
 
     event.preventDefault()
     // Capture before the list's legacy key listener can mark an inner-card scroll

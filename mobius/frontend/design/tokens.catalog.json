@@ -1,0 +1,40 @@
+{
+  "$comment": "token 的语义/约束目录。值不写在这里：运行时以 src/font-tiers.css 与 src/index.css 为准。",
+  "fonts": {
+    "--fs-2xl": { "label": "超大", "role": "页面主标题 / 欢迎语", "usage": "每页最多一处" },
+    "--fs-xl": { "label": "大", "role": "弹窗标题", "usage": "弹窗/面板标题" },
+    "--fs-lg": { "label": "较大", "role": "输入框 / 主阅读正文", "usage": "输入框、详情正文、欢迎语" },
+    "--fs-md": { "label": "中", "role": "主 UI / 条目名称", "usage": "默认正文档" },
+    "--fs-sm": { "label": "较小", "role": "次要说明 / 控件文字", "usage": "描述、按钮、辅助说明" },
+    "--fs-xs": { "label": "小", "role": "元信息 / 徽标", "usage": "徽标、图例、版本号" },
+    "--fs-2xs": { "label": "极小", "role": "数字计数 / 装饰", "usage": "仅数字或装饰角标，不用于可读描述" }
+  },
+  "colors": {
+    "--text-primary": { "role": "主文字", "minContrast": 4.5 },
+    "--text-secondary": { "role": "次要文字 / 描述", "minContrast": 4.5 },
+    "--text-muted": { "role": "非关键标签", "minContrast": 4.5 },
+    "--text-dimmed": { "role": "装饰（不写文字）", "forbidText": true },
+    "--text-success": { "role": "成功 / 已启用", "minContrast": 4.5 },
+    "--text-danger": { "role": "错误 / 危险", "minContrast": 4.5 },
+    "--text-warning": { "role": "警告", "minContrast": 4.5 },
+    "--accent-primary": { "role": "交互强调色" },
+    "--accent-secondary": { "role": "次强调色" },
+    "--accent-suite": { "role": "套件徽标" },
+    "--accent-market": { "role": "市场来源徽标" },
+    "--text-on-accent": { "role": "强调色上的文字", "minContrast": 4.5 },
+    "--bg-primary": { "role": "页面底色" },
+    "--bg-secondary": { "role": "区域/画布底色" },
+    "--modal-bg": { "role": "弹窗/卡片底色" }
+  },
+  "radii": {
+    "control": 8,
+    "card": 12,
+    "pill": 9999
+  },
+  "rules": {
+    "字号": "只允许引用 --fs-*；2xs 仅数字/装饰，sm 用于描述，md 用于主 UI，lg 用于输入与主阅读。",
+    "颜色": "可读文字用 primary/secondary；muted 仅非关键标签；dimmed 不写文字；强调色用 accent token，不写死 hex。",
+    "控件": "主操作按钮 28px 高 / 8px 圆角 / 11px 字；密集内联小按钮可保留 24px。",
+    "例外": "文件类型品牌色、Three.js 场景色、终端霓虹色等写入 design/allowlist.json，并注明理由。"
+  }
+}

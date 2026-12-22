@@ -131,8 +131,15 @@ label,
   --border-color-strong: rgba(255, 255, 255, 0.08);
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --text-muted: #6b7280;
+  --text-muted: #7a808d;
   --text-dimmed: #4b5563;
+  /* 语义色: 成功/危险/警告 + 套件/市场来源 (全站统一, 不再写死 hex) */
+  --text-success: #34d399;
+  --text-danger: #f87171;
+  --text-warning: #fbbf24;
+  --accent-suite: #c084fc;
+  --accent-market: #34d399;
+  --text-on-accent: #ffffff;
   --scrollbar-thumb: #2d3748;
   --scrollbar-thumb-hover: #4a5568;
   --prose-bg: #0d1117;
@@ -167,7 +174,7 @@ label,
   --input-border: rgba(255, 255, 255, 0.07);
   --modal-bg: #111820;
   --menu-bg: #1a1f2e;
-  --placeholder-color: #6b7280;
+  --placeholder-color: #7a808d;
   --accent-primary: #38bdf8;
   --accent-secondary: #2dd4bf;
   --assistant-panel-border: rgba(148, 163, 184, .22);
@@ -520,7 +527,7 @@ label,
   --border-color-strong: rgba(244, 244, 245, 0.15);
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #86868e;
   --text-dimmed: #52525b;
   --scrollbar-thumb: #2f333d;
   --scrollbar-thumb-hover: #464b57;
@@ -541,7 +548,7 @@ label,
   --input-border: rgba(244, 244, 245, 0.12);
   --modal-bg: #151821;
   --menu-bg: #1e222c;
-  --placeholder-color: #71717a;
+  --placeholder-color: #86868e;
   --accent-primary: #a1a1aa;
   --accent-secondary: #60a5fa;
   --assistant-panel-border: rgba(244, 244, 245, .16);
@@ -668,8 +675,15 @@ label,
   --border-color-strong: rgba(0, 0, 0, 0.14);
   --text-primary: #2f2f2f;
   --text-secondary: #5f5f5f;
-  --text-muted: #7a7a7a;
+  --text-muted: #747474;
   --text-dimmed: #a0a0a0;
+  /* 浅色主题下的语义色 (白底上更深, 保证 AA) */
+  --text-success: #047857;
+  --text-danger: #b91c1c;
+  --text-warning: #b45309;
+  --accent-suite: #7e22ce;
+  --accent-market: #047857;
+  --text-on-accent: #ffffff;
   --scrollbar-thumb: #d0d0d0;
   --scrollbar-thumb-hover: #b5b5b5;
   --prose-bg: #f7f7f7;
@@ -704,7 +718,7 @@ label,
   --input-border: rgba(0, 0, 0, 0.12);
   --modal-bg: #ffffff;
   --menu-bg: #ffffff;
-  --placeholder-color: #94a3b8;
+  --placeholder-color: #6b7280;
   --accent-primary: #2563eb;
   --accent-secondary: #0d9488;
   --assistant-panel-border: rgba(15, 23, 42, .12);
@@ -4367,16 +4381,20 @@ body:has(.assistant-panel) .assistant-fab .mo-avatar__particle {
 @media (max-width: 720px) {
   .assistant-panel--compact,
   .assistant-panel--expanded {
-    right: 1rem;
-    bottom: 5.75rem;
-    width: calc(100vw - 2rem);
-    height: min(660px, calc(100vh - 7.25rem));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 70dvh;
+    border-radius: 16px 16px 0 0;
   }
   .assistant-panel--fullscreen {
     inset: .5rem;
     width: auto;
     height: auto;
   }
+  /* 手机没有鼠标, 缩放手柄纯浪费, 隐藏 */
+  .assistant-resize-handle { display: none; }
   .assistant-panel {
     flex-direction: column;
   }
@@ -5943,8 +5961,33 @@ body.mobius-resizing .mobius-resizable-handle {
 }
 
 .mobius-drawer--bottom .mobius-drawer-close {
-  top: .7rem;
-  right: .7rem;
+  top: 7px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  /* 抽屉触控规则给了所有按钮 min-height:40px; 关闭键只住在把手条里, 豁免 */
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+/* 底部弹窗顶部把手条: 居中小横条 (iOS 式拖动指示) + 右侧关闭键.
+   之前关闭键浮在文件树自己的头部上, 和右侧的过滤/搜索按钮叠在一起, 显得错位;
+   预留出这条 42px 的条带后, 内容头部整体下移, 不再被压. */
+.mobius-drawer--bottom {
+  padding-top: 42px;
+}
+.mobius-drawer--bottom::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: .45;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* 抽屉关闭按钮: 浮在右上角 */
@@ -7022,20 +7065,18 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
   position: relative;
 }
 [data-page="easy-mode"] .easy-selection-notice {
-  position: absolute;
-  /* 在原有 -8px 基础上再下移 10px */
-  top: calc(100% + 2px);
-  left: 8px;
-  z-index: 3;
+  /* 常规文档流: 之前 absolute + top:100% 让它浮在常用场景胶囊上方, 两行叠在一起.
+     改成正常占位 (margin 撑开), 输入框 → 选择提示 → 常用场景 自上而下各占一行. */
+  /* relative: 箭头伪元素要相对提示本体定位, 而不是锚到 #easy-welcome-composer 的左上角. */
+  position: relative;
   width: fit-content;
   max-width: 100%;
-  margin: 0;
+  margin: 10px 0 0;
   border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent);
   border-radius: 6px;
   padding: 4px 8px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--bg-secondary) 94%, var(--accent-primary));
-  box-shadow: 0 5px 14px rgba(2, 6, 23, .20);
   font-size: var(--fs-xs);
   line-height: 1.35;
   animation: easy-selection-notice-in .16s ease-out;
@@ -7043,7 +7084,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-selection-notice::before {
   position: absolute;
   top: -5px;
-  left: 12px;
+  left: var(--selection-arrow-left, 12px);
   width: 0;
   height: 0;
   border-right: 5px solid transparent;
@@ -7054,7 +7095,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-selection-notice::after {
   position: absolute;
   top: -4px;
-  left: 13px;
+  left: calc(var(--selection-arrow-left, 12px) + 1px);
   width: 0;
   height: 0;
   border-right: 4px solid transparent;
@@ -7177,14 +7218,6 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-context-body { width: 100%; max-width: 1050px; min-height: 0; flex: 1; overflow: auto; margin: 0 auto; padding: 4px 2px 30px; }
 
 body:has([data-page="easy-mode"]) [data-testid="assistant-bubble"] { display: none; }
-/* 简易模式隐藏了 FAB, 助理面板不用再给 FAB 留出底部 5.75rem 的空间, 贴底更自然. */
-@media (max-width: 720px) {
-  body:has([data-page="easy-mode"]) .assistant-panel--compact,
-  body:has([data-page="easy-mode"]) .assistant-panel--expanded {
-    bottom: 1rem;
-    height: min(660px, calc(100vh - 3rem));
-  }
-}
 
 /* 简易模式的侧栏已承载工作上下文：保留品牌 Logo，隐藏其后的路由面包屑。 */
 [data-page="easy-mode"] .mobius-topnav-crumb > :not(:first-child) { display: none; }
@@ -7354,8 +7387,9 @@ body:has([data-page="easy-mode"]) [data-testid="assistant-bubble"] { display: no
 }
 
 @media (max-width: 480px) {
-  /* 极窄屏: 模态卡片近全宽, 充分利用屏幕, 两侧仅留 8px 边距. */
-  [class~="fixed"][class~="inset-0"][class~="flex"][class~="items-center"][class~="justify-center"] > [class~="relative"] {
+  /* 极窄屏: 模态卡片近全宽, 充分利用屏幕, 两侧仅留 8px 边距.
+     底部弹层 (.mobius-sheet-panel) 除外 —— 它们要 100% 全宽贴边 (见移动端模态底部弹层一节). */
+  [class~="fixed"][class~="inset-0"][class~="flex"][class~="items-center"][class~="justify-center"] > [class~="relative"]:not(.mobius-sheet-panel) {
     width: calc(100vw - 16px) !important;
     max-width: calc(100vw - 16px) !important;
   }
@@ -7898,7 +7932,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
   /* 会话内底行右侧控件收紧间距 (12px → 6px): 运行中会多出 ⚡/■ 两个键,
      7 个控件挤一行会把模型 pill 挤成 16px, 收紧后能给模型名腾出更多宽度 */
   [data-page="easy-mode"] .easy-session-chat-input .easy-session-input-right {
-    gap: 6px;
+    gap: 4px;
   }
   /* 记忆和技能的 17/17 计数在手机上隐藏, 给右侧动作键让出宽度 */
   .easy-skill-memory-count { display: none; }
@@ -7911,6 +7945,12 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
   }
   [data-mode="create_session_mode"] .easy-session-input-left {
     width: 100%;
+  }
+  /* 窄屏时配置条自身允许换行: 项目/任务在一行, Skill/Memory 自动落到下一行,
+     不再把 Memory 裁成「Memc」. 行高由 easy-session-chat-input 的 ResizeObserver 回填. */
+  [data-mode="create_session_mode"] .easy-session-config-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 }
 
@@ -7991,6 +8031,94 @@ body:has([data-page="easy-mode"]) .easy-sidebar-session__action:focus-visible,
     border-radius: 16px 16px 0 0 !important;
     border-bottom: 0 !important;
     padding-bottom: env(safe-area-inset-bottom);
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
+  }
+}
+
+/* ===== 弹窗统一进场动画 (issue 2026-11-04, 全端) =====
+ * .mobius-sheet-overlay/.mobius-sheet-panel 已挂在几乎所有弹窗上 (移动端为底部弹层,
+ * 桌面端为居中模态). 这里给两端统一进场: 桌面 = 遮罩淡入 + 面板轻缩放浮入 (.16s, 与
+ * easy-modal 同曲线); 移动端媒体查询里的底部上滑 (.22s) 写在后面, 同特异性后置者胜. */
+.mobius-sheet-overlay {
+  animation: easy-fade-in .16s ease-out;
+}
+.mobius-sheet-panel {
+  animation: easy-modal-in .16s ease-out;
+}
+
+/* ===== 移动端弹层统一退出动画 (issue 2026-11-01) =====
+ * 与上面的进入动画 (上滑 .22s) 对应: 关闭时面板下滑退场 + 遮罩淡出, 由
+ * services/mobile-sheet.ts 的 closeMobileSheet() 在真正卸载前挂上类并等 ~180ms.
+ * 桌面端不走该助手, 类不会被挂上, 零影响. */
+.easy-sheet--closing {
+  animation: easy-sheet-slide-down .18s ease-in both !important;
+}
+/* 桌面端退出: 轻缩放淡出 (移动端的下滑规则在媒体查询外也命中, 但助手会按视口挂对应类) */
+@media (min-width: 769px) {
+  .easy-sheet--closing {
+    animation: easy-sheet-fade-scale-out .15s ease-in both !important;
+  }
+}
+@keyframes easy-sheet-fade-scale-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.97); }
+}
+.easy-sheet-fade--closing {
+  animation: easy-sheet-fade-out .18s ease-in both !important;
+}
+/* 会话上下文快照 (ContextPanel): 桌面端是右侧 28rem 抽屉, 手机上 448px 比屏还宽 ——
+   改成与其它弹层同款的底部弹层 (全宽 · 70dvh · 顶部圆角). */
+@media (max-width: 768px) {
+  .mobius-context-panel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 70dvh;
+    border-left: 0 !important;
+    border-top: 1px solid var(--border-color) !important;
+    border-radius: 16px 16px 0 0;
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@keyframes easy-sheet-slide-down {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+@keyframes easy-sheet-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ===== 移动端模态底部弹层 (issue 2026-11-01) =====
+ * 会话工具里各入口点开的弹窗 (文件改动 / Bash 命令 / 终端选择 / 项目知识 /
+ * 回放输入 / 可合作计算机 / 注入 Skill·Memory·Git) 桌面端是居中模态,
+ * 手机上统一改成底部弹层. 用法: 给弹窗的 overlay 加 .mobius-sheet-overlay,
+ * 面板加 .mobius-sheet-panel, 两行 CSS 在移动端生效, 桌面端零影响. */
+@media (max-width: 768px) {
+  .mobius-sheet-overlay {
+    align-items: flex-end !important; /* 盖过 ≤480px 居中模态改顶部对齐的规则 */
+    padding: 0 !important;
+  }
+  .mobius-sheet-panel {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    max-height: 86dvh !important;
+    height: auto !important;
+    border-radius: 16px 16px 0 0 !important;
+    border-bottom: 0 !important;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.4) !important;
+    animation: easy-actionsheet-in .22s cubic-bezier(.2, .8, .2, 1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* 画布型弹窗 (技能图谱): 通用底部弹层的 height:auto 会让 flex-1 的画布塌成 0 高,
+     节点全部落到视口外. 这里必须占满可用高度; 底部安全区 padding 继续保留. */
+  .mobius-sheet-panel.skill-graph-panel {
+    height: 86dvh !important;
+    max-height: 86dvh !important;
   }
 }
 

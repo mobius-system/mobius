@@ -55,9 +55,9 @@ export function RecentSessionRow({
             <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)] font-medium leading-4" style={{ color: 'var(--text-primary)' }}>
               {session.name || session.session_id}
             </span>
-            {session.last_active && <span className="flex-shrink-0 text-[length:var(--fs-2xs)] tabular-nums leading-3" style={{ color: 'var(--text-muted)' }}>{timeAgo(session.last_active)}</span>}
+            {session.last_active && <span className="flex-shrink-0 text-[length:var(--fs-xs)] tabular-nums leading-3" style={{ color: 'var(--text-muted)' }}>{timeAgo(session.last_active)}</span>}
           </span>
-          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[length:var(--fs-2xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[length:var(--fs-xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
             <span className="max-w-[160px] truncate font-mono">{session.session_id}</span>
             <span className="rounded bg-[var(--bg-card-hover)] px-1.5 py-0.5">{relationLabel}</span>
             <span className="rounded bg-[var(--bg-card-hover)] px-1.5 py-0.5">近期</span>
@@ -69,7 +69,7 @@ export function RecentSessionRow({
           )}
         </span>
         <span className="flex flex-shrink-0 flex-col items-end gap-0.5">
-          <span className="rounded border px-1.5 py-0.5 text-[length:var(--fs-2xs)] leading-3" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+          <span className="rounded border px-1.5 py-0.5 text-[length:var(--fs-xs)] leading-3" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
             选择模式
           </span>
         </span>
@@ -93,12 +93,12 @@ export function RecentSessionRow({
         <span className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 flex-1 truncate text-[length:var(--fs-xs)] font-medium leading-4" style={{ color: 'var(--text-primary)' }}>{session.name || session.session_id}</span>
         </span>
-        <span className="mt-0.5 flex items-center gap-1.5 text-[length:var(--fs-2xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
+        <span className="mt-0.5 flex items-center gap-1.5 text-[length:var(--fs-xs)] leading-3" style={{ color: 'var(--text-muted)' }}>
           <span>{timeAgoPrecise(session.last_active || '')}</span>
           <span className="inline-flex items-center gap-0.5"><MessageSquare className="h-2.5 w-2.5" />{session.message_count || 0}</span>
         </span>
       </span>
-      <span className="flex-shrink-0 rounded-full px-1 py-0.5 text-[length:var(--fs-2xs)] font-medium leading-3" style={{ color: status.color, background: status.bg }}>{typeLabel} · {status.label}</span>
+      <span className="flex-shrink-0 rounded-full px-1 py-0.5 text-[length:var(--fs-xs)] font-medium leading-3" style={{ color: status.color, background: status.bg }}>{typeLabel} · {status.label}</span>
     </button>
   )
 }

@@ -13,7 +13,7 @@ import { SessionPendingMentions } from '../repositories/session-pending-mentions
 // @ts-ignore — bridge instance 仍是 .js
 import { bridge } from '../bridge/instance';
 // @ts-ignore — service 仍是 .js
-import { buildSessionContext, buildSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, resolveSessionContextItem } from '../services/session-context';
+import { buildSessionContext, buildSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, markSessionSelectionEnabled, resolveSessionContextItem } from '../services/session-context';
 // @ts-ignore — service 仍是 .js
 import { parsePcClientMetadata, pcClientMetadataForContinuation } from '../services/pc-client-context';
 // @ts-ignore — repository 仍是 .js
@@ -1818,6 +1818,8 @@ function stripBodies(snapshot: any) {
     // 列表不带正文: 正文由 GET /:id/context-item 按需读取.
     body: '',
     enabled: s.enabled !== false,
+    // 技能来源/投稿状态, 供会话 Skill 面板显示徽标.
+    market: s.market || null,
   });
   const mapMemory = (m: any) => ({
     id: m.id,
@@ -2122,6 +2124,12 @@ router.post('/:id/emphasize', auth, async (req: express.Request, res: express.Re
       source: 'http.session.emphasize',
       logger: console,
     } as any);
+    // 注入成功 → 落库标记已启用, 面板关闭再打开仍显示「强调」.
+    try {
+      markSessionSelectionEnabled(user, session, kind as 'skill' | 'memory', [id]);
+    } catch (snapshotError) {
+      console.warn(`[sessions] mark selection enabled failed (${sessionId}): ${(snapshotError as Error).message}`);
+    }
     res.json({
       ok: true,
       kind,
@@ -2139,6 +2147,83 @@ router.post('/:id/emphasize', auth, async (req: express.Request, res: express.Re
       category: err.category || undefined,
     });
     return;
+  }
+});
+
+// 套件整体「强调/追加」(2026-11-15): 对套件全部成员技能逐个走与单条 emphasize 相同的链路,
+// 但只发一条汇总消息 (逐成员发 N 条会话消息会把对话区刷屏). 成员解析由调用方传入 id 列表,
+// 后端逐个校验 + 同步到工作目录, 任何一个失败即 400 报出成员名.
+router.post('/:id/emphasize-batch', auth, async (req: express.Request, res: express.Response) => {
+  const sessionId = String(req.params.id);
+  const user = userOf(req);
+  const session = findSessionOperable(sessionId, user);
+  if (!session) { res.status(404).json({ error: '未找到' }); return; }
+  auditSessionAccess(user, 'emphasize_session_suite', session);
+
+  const kind = String(req.body?.kind || '').trim();
+  const ids: unknown = req.body?.ids;
+  if (kind !== 'skill' || !Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: '仅支持 kind=skill 且 ids 为非空数组' });
+    return;
+  }
+
+  let workDir: string | null = null;
+  try {
+    const workspace = resolveSessionWorkspace(user, sessionId);
+    if (!workspace.error) workDir = workspace.workDir || null;
+  } catch {}
+  if (!workDir) { res.status(500).json({ error: '工作目录不可用, 无法复制 skill' }); return; }
+
+  const relPaths: string[] = [];
+  const injectedIds: string[] = [];
+  const missing: string[] = [];
+  for (const rawId of ids) {
+    const id = String(rawId || '').trim();
+    if (!id) continue;
+    const skill = Skills.findById(id) as any;
+    if (!skill || !canReadContextItem(user, 'skill', skill)) { missing.push(id); continue; }
+    const syncResults = syncSkillsToWorkspace(workDir as string, [{ id: skill.id }]);
+    const hit = syncResults.find((r: any) => r.id === skill.id && r.ok);
+    if (!hit) { missing.push(skill.name || id); continue; }
+    relPaths.push(hit.relPath);
+    injectedIds.push(skill.id);
+  }
+  if (relPaths.length === 0) {
+    res.status(400).json({ error: `套件成员均不可用: ${missing.join(', ')}` });
+    return;
+  }
+
+  const list = relPaths.map(p => `- ${p}`).join('\n');
+  const messageContent = `用户要求你重视以下套件中的全部 skill 文件:\n${list}`;
+  try {
+    const result = await runSessionMessage({
+      user,
+      sessionId,
+      content: messageContent,
+      hasInputText: false,
+      requestId: `emphasize-batch-${Date.now()}` as any,
+      source: 'http.session.emphasize',
+      logger: console,
+    } as any);
+    // 注入成功 → 落库标记已启用, 面板关闭再打开仍显示「强调」.
+    try {
+      markSessionSelectionEnabled(user, session, 'skill', injectedIds);
+    } catch (snapshotError) {
+      console.warn(`[sessions] mark suite selection enabled failed (${sessionId}): ${(snapshotError as Error).message}`);
+    }
+    res.json({
+      ok: true,
+      kind,
+      count: relPaths.length,
+      skipped: missing,
+      injected_ids: injectedIds,
+      rel_paths: relPaths,
+      turn_number: result?.turn_number ?? null,
+      request_id: result?.request_id ?? null,
+    });
+  } catch (e) {
+    const err = e as any;
+    res.status(err.status || 500).json({ error: err.message || '启动失败' });
   }
 });
 

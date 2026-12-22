@@ -1,3 +1,4 @@
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { boundAimuxDeviceId } from '../components/aimux-link-indicator'
 import { Suspense, lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -462,7 +463,7 @@ export default function ResearchPage() {
       </div>
 
       {showCreateChoice && <ResearchAgentCreateChoiceModal
-        onClose={() => setShowCreateChoice(false)}
+        onClose={() => closeMobileSheet(() => setShowCreateChoice(false))}
         onSingle={() => {
           setShowCreateChoice(false)
           setShowNewSession(true)
@@ -472,7 +473,7 @@ export default function ResearchPage() {
           setShowTeamSession(true)
         }}
       />}
-      {showNewSession && <NewSessionModal researchId={researchId} projectId={projectId} existingSessions={sessions} entityLabel="研究智能体" onClose={() => setShowNewSession(false)}
+      {showNewSession && <NewSessionModal researchId={researchId} projectId={projectId} existingSessions={sessions} entityLabel="研究智能体" onClose={() => closeMobileSheet(() => setShowNewSession(false))}
         defaultNamePrefix={research?.title || ''}
         defaultDescription={research?.description || ''}
         projectKind={project?.kind}
@@ -502,13 +503,13 @@ export default function ResearchPage() {
           />
         </Suspense>
       )}
-      {editingSession && <RenameSessionModal session={editingSession} entityLabel="研究智能体" onClose={() => setEditingSession(null)}
+      {editingSession && <RenameSessionModal session={editingSession} entityLabel="研究智能体" onClose={() => closeMobileSheet(() => setEditingSession(null))}
         onRenamed={(updated: any) => {
           setEditingSession(null)
           refreshSessions()
           if (currentSession && currentSession.session_id === updated.session_id) setCurrentSession({ ...currentSession, name: updated.name })
         }} />}
-      {editingResearch && research && <RenameResearchModal research={research} onClose={() => setEditingResearch(false)}
+      {editingResearch && research && <RenameResearchModal research={research} onClose={() => closeMobileSheet(() => setEditingResearch(false))}
         onRenamed={(updated: any) => {
           setEditingResearch(false)
           setResearchState(updated)
@@ -672,9 +673,9 @@ function ResearchAgentCreateChoiceModal({ onClose, onSingle, onTeam }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[min(560px,calc(100vw-32px))] rounded-2xl border p-5 shadow-2xl"
+      <div className="mobius-sheet-panel relative w-[min(560px,calc(100vw-32px))] rounded-2xl border p-5 shadow-2xl"
         style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -747,9 +748,9 @@ function DeleteResearchAgentModal({ session, onClose, onDelete }: {
   })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}
+      <div className="mobius-sheet-panel relative w-[420px] max-w-[calc(100vw-32px)] rounded-2xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-start gap-3 mb-4">
           <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-red-500/10 text-red-400">

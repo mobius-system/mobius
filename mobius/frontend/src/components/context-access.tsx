@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { UserPicker } from './user-picker'
 
 type ContextAccessModalProps = {
@@ -104,9 +105,9 @@ export function ContextAccessModal({ baseUrl, item, kindLabel, onClose, onSaved 
   const tdStyle: React.CSSProperties = { padding: '10px', verticalAlign: 'middle' }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div className="relative w-[560px] max-w-[calc(100vw-32px)] max-h-[84vh] rounded-2xl shadow-2xl flex flex-col"
+    <div className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-label="关闭访客管理" onClick={() => closeMobileSheet(onClose)} />
+      <div className="mobius-sheet-panel easy-modal-panel-in relative flex max-h-[min(760px,calc(100vh-32px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
@@ -114,7 +115,7 @@ export function ContextAccessModal({ baseUrl, item, kindLabel, onClose, onSaved 
             <div className="text-[length:var(--fs-xl)] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{kindLabel} · 访客管理</div>
             <div className="text-[length:var(--fs-sm)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{item?.name || item?.id}</div>
           </div>
-          <button onClick={onClose} disabled={saving}
+          <button onClick={() => closeMobileSheet(onClose)} disabled={saving}
             className="p-1 rounded hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40"
             style={{ color: 'var(--text-muted)' }}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -231,7 +232,7 @@ export function ContextAccessModal({ baseUrl, item, kindLabel, onClose, onSaved 
         </div>
 
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
-          <button onClick={onClose} disabled={saving}
+          <button onClick={() => closeMobileSheet(onClose)} disabled={saving}
             className="h-8 px-3 text-[length:var(--fs-md)] rounded border disabled:opacity-40"
             style={{ color: 'var(--text-muted)', borderColor: 'var(--input-border)' }}>取消</button>
           <button onClick={save} disabled={loading || saving}

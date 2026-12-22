@@ -1,0 +1,12 @@
+[
+  { "file": "components/project-files.tsx", "pattern": "^#", "reason": "文件类型品牌色 (TS/JS/Python/Go 等)，不随主题切换" },
+  { "file": "components/research-agent-team-scene.tsx", "pattern": "^#", "reason": "Three.js 场景配色，非 DOM 主题色" },
+  { "file": "components/viewer/RoundGroups.tsx", "pattern": "^#", "reason": "代码视图语法/装饰色" },
+  { "file": "components/search/search-modal.tsx", "pattern": "^#60a5fa$", "reason": "搜索角色蓝 / CSS 变量兜底" },
+  { "file": "components/panels.tsx", "pattern": "^#(00ff41|2563eb|0ea5e9)$", "reason": "终端霓虹绿 / 品牌强调色" },
+  { "file": "components/chat.tsx", "pattern": "^#(111827|0a0e14|0d1117|1a1f2e)$", "reason": "代码/终端深色背景" },
+  { "file": "components/modals.tsx", "pattern": "^#(f0f7ff|f0fdf4)$", "reason": "浅色主题提示底" },
+  { "file": "components/modals.tsx", "pattern": "^#(fda4af|dc2626|9f1239)$", "reason": "危险色的浅/深层级" },
+  { "file": "components/modals.tsx", "pattern": "^#475569$", "reason": "边界色 CSS 变量兜底" },
+  { "file": "components/global-create.tsx", "pattern": "^#(475569|374151)$", "reason": "浅色主题文字/边界兜底" }
+]

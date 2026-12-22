@@ -72,7 +72,8 @@ export default function ContextPanel({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/30" />
-      <div className="fixed top-0 right-0 h-full w-[28rem] z-50 flex flex-col shadow-2xl border-l" style={{ background: bgPrimary, borderColor }}>
+      {/* mobius-context-panel: 移动端改为底部弹层 (见 index.css; 桌面端仍是右侧 28rem 抽屉) */}
+      <div className="mobius-context-panel fixed top-0 right-0 h-full w-[28rem] z-50 flex flex-col shadow-2xl border-l" style={{ background: bgPrimary, borderColor }}>
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor }}>
           <div className="flex items-center gap-3">

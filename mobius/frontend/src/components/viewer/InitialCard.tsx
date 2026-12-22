@@ -74,9 +74,9 @@ function InitialBlockRow({ block }: { block: InitialContextBlock }) {
         <span className="min-w-0 flex-1 truncate text-[length:var(--fs-xs)] text-[var(--text-muted)]" title={blockPreview(block)}>
           {blockPreview(block)}
         </span>
-        <span className="flex-shrink-0 font-mono text-[length:var(--fs-2xs)] text-[var(--text-dimmed)]">{block.lineCount} 行</span>
+        <span className="flex-shrink-0 font-mono text-[length:var(--fs-2xs)] text-[var(--text-muted)]">{block.lineCount} 行</span>
         <ChevronDown
-          className="h-3 w-3 flex-shrink-0 text-[var(--text-dimmed)] transition-transform group-open:rotate-180"
+          className="h-3 w-3 flex-shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180"
           strokeWidth={2.2}
           aria-hidden="true"
         />
@@ -104,7 +104,7 @@ export function JsonEntryInitialCard({ match }: { match: InitialContextMatch }) 
           <div className="mb-1.5 flex items-center gap-1.5">
             <UserRound className="h-3.5 w-3.5 flex-shrink-0 text-[var(--initial-accent)]" strokeWidth={2.4} aria-hidden="true" />
             <span className="text-[length:var(--fs-xs)] font-semibold tracking-wide text-[var(--initial-accent-text)]">用户的初始请求</span>
-            <span className="ml-auto font-mono text-[length:var(--fs-2xs)] text-[var(--text-dimmed)]">{questionLines} 行</span>
+            <span className="ml-auto font-mono text-[length:var(--fs-2xs)] text-[var(--text-muted)]">{questionLines} 行</span>
           </div>
           <div className="max-h-[46vh] overflow-y-auto text-[length:var(--fs-md)] leading-relaxed">
             <Suspense fallback={<CompactPlainTextFallback text={match.question} />}>
@@ -118,7 +118,7 @@ export function JsonEntryInitialCard({ match }: { match: InitialContextMatch }) 
           <div className="mb-1 flex items-center gap-2 px-1.5">
             <BookOpen className="h-3 w-3 flex-shrink-0 text-[var(--text-muted)]" strokeWidth={2.2} aria-hidden="true" />
             <span className="flex-shrink-0 text-[length:var(--fs-xs)] font-semibold text-[var(--text-secondary)]">注入上下文</span>
-            <span className="flex-shrink-0 font-mono text-[length:var(--fs-2xs)] text-[var(--text-dimmed)]">
+            <span className="flex-shrink-0 font-mono text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
               {match.blocks.length} 块 · {totalChars.toLocaleString()} 字符{match.language === 'en' ? ' · EN' : ''}
             </span>
             <span className="h-px min-w-4 flex-1 bg-[var(--border-color)]" />

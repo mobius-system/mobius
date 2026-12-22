@@ -1,10 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { BookOpen, Brain, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { BookOpen, Brain, BrainCircuit, CheckCircle2, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { DevPortsBar } from './dev-ports-bar'
 import { normalizeGithubSkillInput } from './skills'
-import { SkillMarketLink } from './skill-market-link'
+import { MARKET_TONE_STYLE, skillMarketBadge, groupSkillsBySuite, suiteMemberFolder, getSkillMarketArtifact, type MarketArtifact } from '../services/skill-market'
+import { Network } from 'lucide-react'
+const SkillMarketModal = lazy(() => import('./skill-market-panel').then(module => ({ default: module.SkillMarketModal })))
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
+
 import { ButtonVisibilitySwitchList, type VisibilityOption, UnifiedButton, useUnifiedButtonGroup } from './unified-button-group'
 
 const TimeConsumePanel = lazy(() => import('./time-consume-panel'))
@@ -274,7 +279,7 @@ function CardList({
                 <ScopeBadge scope={it.scope ?? 'user'} />
               </div>
               {it.description && (
-                <p className="text-[length:var(--fs-xs)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                <p className="text-[length:var(--fs-sm)] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
                   {it.description}
                 </p>
               )}
@@ -298,6 +303,15 @@ type EditorItem = {
   scope: Scope
   body?: string
   enabled?: boolean
+  /** 技能市场来源/投稿状态 (本地技能为 null) */
+  market?: {
+    slug?: string
+    version?: string
+    submission_status?: string
+    submission_error?: string
+    suite?: { slug?: string; name?: string; path?: string; version?: string; folder_md?: string } | null
+    [key: string]: unknown
+  } | null
 }
 
 interface SelectionSnapshotResponse {
@@ -390,6 +404,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
   const [ghHint, setGhHint] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [marketOpen, setMarketOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const reset = () => { setName(''); setBody(''); setGhName(''); setGhHint(''); setErr('') }
@@ -458,6 +473,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
   }
 
   return (
+    <>
     <div className="space-y-1.5 rounded-lg border p-2" style={{ borderColor: 'var(--border-color-strong)', background: 'rgba(255,255,255,0.02)' }}>
       <div className="flex flex-wrap items-center gap-1">
         {isSkill ? (
@@ -468,7 +484,11 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
         ) : (
           <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>写一条 Memory 或上传文件</span>
         )}
-        {isSkill && <SkillMarketLink className="ml-auto" />}
+        {isSkill && (
+          <button type="button" onClick={() => setMarketOpen(true)} className="ml-auto text-[length:var(--fs-xs)] text-emerald-400 hover:underline" data-testid="session-skill-market-import">
+            从技能市场导入
+          </button>
+        )}
         <button type="button" onClick={() => { reset(); setOpen(false) }} className={`${isSkill ? '' : 'ml-auto'} text-[length:var(--fs-xs)] hover:underline`} style={{ color: 'var(--text-muted)' }}>收起</button>
       </div>
 
@@ -493,9 +513,9 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
             style={{ background: 'var(--bg-primary)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
           />
           {ghHint && (
-            <div className="break-words text-[length:var(--fs-2xs)] leading-snug" style={{ color: '#fbbf24' }}>{ghHint}</div>
+            <div className="break-words text-[length:var(--fs-xs)] leading-snug" style={{ color: '#fbbf24' }}>{ghHint}</div>
           )}
-          <div className="text-[length:var(--fs-2xs)] leading-snug" style={{ color: 'var(--text-muted)' }}>
+          <div className="text-[length:var(--fs-xs)] leading-snug" style={{ color: 'var(--text-muted)' }}>
             后端执行 <code className="font-mono">npx skills add</code>, 从 GitHub 拉取并写为{scopedProjectId ? '项目级' : '用户级'} Skill.
           </div>
         </>
@@ -550,12 +570,18 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
           {busy ? '处理中...' : (mode === 'github' ? '安装' : '添加')}
         </button>
       </div>
-      <div className="text-[length:var(--fs-2xs)] leading-snug" style={{ color: 'var(--text-muted)' }}>
+      <div className="text-[length:var(--fs-xs)] leading-snug" style={{ color: 'var(--text-muted)' }}>
         {scopedProjectId
           ? '添加到当前项目 (项目内所有会话共享). 添加后在下方列表点「追加」即可注入当前会话, 对后续对话生效.'
           : '作为用户级添加 (对你所有任务可用). 添加后在下方列表点「追加」即可注入当前会话, 对后续对话生效.'}
       </div>
     </div>
+    {marketOpen && (
+      <Suspense fallback={null}>
+        <SkillMarketModal onClose={() => { setMarketOpen(false); onAdded() }} />
+      </Suspense>
+    )}
+    </>
   )
 }
 
@@ -740,7 +766,7 @@ function SessionSearchPanel({
                   className={`w-full rounded-md border px-2 py-1.5 text-left transition-colors hover:bg-red-500/10 ${selectedIndex === index ? 'border-red-500/80 bg-red-500/10' : ''}`}
                   style={{ borderColor: selectedIndex === index ? undefined : 'var(--border-color)' }}
                 >
-                  <div className="mb-0.5 flex items-center gap-1.5 text-[length:var(--fs-2xs)]">
+                  <div className="mb-0.5 flex items-center gap-1.5 text-[length:var(--fs-xs)]">
                     <span className="rounded bg-red-500/15 px-1 py-0.5 text-red-300">{hit.role || '消息'}</span>
                     <span style={{ color: 'var(--text-muted)' }}>{hit.timestamp ? new Date(hit.timestamp).toLocaleString('zh-CN') : `命中 ${index + 1}`}</span>
                   </div>
@@ -768,6 +794,7 @@ export function SessionSkillMemoryEditor({
   vscodeSubPath,
   onRequestRunProject,
   visibilityOptions = [],
+  modalStyle = false,
 }: {
   sessionId?: string
   projectId?: string
@@ -779,12 +806,17 @@ export function SessionSkillMemoryEditor({
   vscodeSubPath?: string | null
   onRequestRunProject?: (mainProjectPortPath: string) => void
   visibilityOptions?: VisibilityOption[]
+  /** 弹窗形态: 隐藏窄侧栏的图标 tab, 改用与欢迎页一致的 Skill / Memory 文字 Tab + 搜索. */
+  modalStyle?: boolean
 }) {
   const { formatName } = useRemoteDeviceNames()
   const [memories, setMemories] = useState<EditorItem[]>([])
   const [skills, setSkills] = useState<EditorItem[]>([])
   const [totals, setTotals] = useState({ skills: 0, memories: 0 })
   const [error, setError] = useState('')
+  // 注入成功提示与操作错误分开存放: 成功不再复用加载错误态 (否则整列表被红字替换).
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
   const [loading, setLoading] = useState(true)
   // 按钮三态: idle / sending / done. key = `${kind}:${itemId}`
   const [emphasizeState, setEmphasizeState] = useState<Record<string, 'idle' | 'sending' | 'done'>>({})
@@ -883,6 +915,18 @@ export function SessionSkillMemoryEditor({
     return () => { cancelled = true }
   }, [activePanel, projectId, gitRefreshKey])
   const [previewItem, setPreviewItem] = useState<null | { kind: 'skill' | 'memory'; item: EditorItem }>(null)
+  // Skill 面板按套件分组, 与主技能列表保持一致的层级.
+  const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
+  const [contextQuery, setContextQuery] = useState('')
+  // 列表筛选: 只看已注入 / 按 scope 看 (20+ 条时快速复核"已注入了什么")
+  const [onlyInjected, setOnlyInjected] = useState(false)
+  const [contextScopeFilter, setContextScopeFilter] = useState<'all' | 'user' | 'project' | 'builtin'>('all')
+  // 主从双栏 (弹窗形态): 当前选中的技能 + 套件筛选 ('all' | '__standalone__' | slug)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedSuite, setSelectedSuite] = useState('all')
+  const [suiteMenuOpen, setSuiteMenuOpen] = useState(false)
+  const [contextMarketOpen, setContextMarketOpen] = useState(false)
+  const [contextGraphOpen, setContextGraphOpen] = useState(false)
   // 正文按需读取: 列表只带名字与描述, 点「浏览」时才向后端要这一条的正文.
   const [previewBody, setPreviewBody] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -948,9 +992,22 @@ export function SessionSkillMemoryEditor({
     return () => { cancelled = true }
   }, [sessionId, reloadKey, resourcesActive])
 
-  const handleEmphasize = useCallback(async (kind: 'skill' | 'memory', itemId: string) => {
+  // Quick Palette 里注入/强调后广播此事件 → 完整面板同步刷新, 两处显示不会打架.
+  useEffect(() => {
+    if (!sessionId) return
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.sessionId && detail.sessionId !== sessionId) return
+      setReloadKey(k => k + 1)
+    }
+    window.addEventListener('mobius:session-skills-changed', onChanged)
+    return () => window.removeEventListener('mobius:session-skills-changed', onChanged)
+  }, [sessionId])
+
+  const handleEmphasize = useCallback(async (kind: 'skill' | 'memory', itemId: string, itemName?: string) => {
     if (!sessionId) return
     const key = `${kind}:${itemId}`
+    setActionError('')
     setEmphasizeState((prev) => ({ ...prev, [key]: 'sending' }))
     try {
       await api(`/api/sessions/${sessionId}/emphasize`, {
@@ -958,6 +1015,15 @@ export function SessionSkillMemoryEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, id: itemId }),
       })
+      // 注入成功即本地视为「已启用」: enabled 来自创建时的静态快照, 不随注入变化,
+      // 不改的话按钮无法反映是否已注入过.
+      if (kind === 'skill') {
+        setSkills(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
+      } else {
+        setMemories(prev => prev.map(it => it.id === itemId ? { ...it, enabled: true } : it))
+      }
+      setNotice(`已注入${itemName ? `「${itemName}」` : ` 1 个${kind === 'skill' ? '技能' : '记忆'}`}`)
+      setTimeout(() => setNotice(''), 2600)
       setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
       setTimeout(() => {
         setEmphasizeState((prev) => {
@@ -973,8 +1039,54 @@ export function SessionSkillMemoryEditor({
         delete next[key]
         return next
       })
-      // 简单的错误提示: 不阻断其他按钮, 用 alert 兜底
-      window.alert?.(e?.message || '发送失败')
+      // 非阻塞错误提示: 错误显示在列表上方, 不打断操作, 也不清空列表.
+      setActionError(e?.message || '注入失败，请重试')
+      setTimeout(() => setActionError(''), 5000)
+    }
+  }, [sessionId])
+
+  // 套件整体强调/追加 (2026-11-15): 一次批量请求全部成员, 后端只发一条汇总消息.
+  // 按钮态沿用 emphasizeState, key 用 suite:suiteKey —— 与单条按钮同一套视觉反馈.
+  const handleEmphasizeSuite = useCallback(async (suiteKey: string, memberIds: string[]) => {
+    if (!sessionId || memberIds.length === 0) return
+    const key = `suite:${suiteKey}`
+    setActionError('')
+    setEmphasizeState((prev) => ({ ...prev, [key]: 'sending' }))
+    try {
+      const result: any = await api(`/api/sessions/${sessionId}/emphasize-batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'skill', ids: memberIds }),
+      })
+      // 同单条: 注入成功后本地标记已启用.
+      // 只认后端实际注入成功的 id (不可用成员会被跳过, 不能一起翻成已注入).
+      const injectedIds = Array.isArray(result?.injected_ids) && result.injected_ids.length > 0
+        ? result.injected_ids.map(String)
+        : memberIds
+      const injected = new Set(injectedIds)
+      setSkills(prev => prev.map(it => injected.has(it.id) ? { ...it, enabled: true } : it))
+      setEmphasizeState((prev) => ({ ...prev, [key]: 'done' }))
+      const skipped = Array.isArray(result?.skipped) && result.skipped.length > 0
+        ? ` (跳过 ${result.skipped.length} 个不可用成员)` : ''
+      // 成功走独立的绿色提示 —— 绝不能写进加载错误态, 否则列表会被红字整体替换.
+      setNotice(`已注入套件 ${result?.count ?? memberIds.length} 个技能${skipped}`)
+      setTimeout(() => setNotice(''), 3000)
+      setTimeout(() => {
+        setEmphasizeState((prev) => {
+          if (prev[key] !== 'done') return prev
+          const next = { ...prev }
+          delete next[key]
+          return next
+        })
+      }, 1500)
+    } catch (e: any) {
+      setEmphasizeState((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      setActionError(e?.message || '注入套件失败，请重试')
+      setTimeout(() => setActionError(''), 5000)
     }
   }, [sessionId])
 
@@ -1005,6 +1117,107 @@ export function SessionSkillMemoryEditor({
     setPreviewLoading(false)
   }, [])
 
+  const toggleSuite = (slug: string) => {
+    setCollapsedSuites(previous => {
+      const next = new Set(previous)
+      if (next.has(slug)) next.delete(slug)
+      else next.add(slug)
+      return next
+    })
+  }
+
+  const renderItem = (it: EditorItem, kind: 'skill' | 'memory', nested = false) => {
+    const enabled = it.enabled !== false
+    const scopeStyle = SCOPE_STYLE[it.scope] || SCOPE_STYLE.user
+    const stateKey = `${kind}:${it.id}`
+    const btnState = emphasizeState[stateKey] || 'idle'
+    // 状态与动作分离: 「已注入/未注入」用独立 chip 表达, 按钮承担动作 —— 强调 / 追加.
+    const btnLabel = btnState === 'sending' ? '发送中…' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
+    const btnDisabled = !sessionId || btnState === 'sending' || btnState === 'done'
+    const marketBadge = kind === 'skill' ? skillMarketBadge(it.market) : null
+    const folder = kind === 'skill' && nested ? suiteMemberFolder(it.market) : ''
+    const showBadge = kind === 'skill' && (!nested || marketBadge?.tone !== 'purple')
+    return (
+      <div key={it.id}
+        onClick={() => setSelectedId(it.id)}
+        className={`flex cursor-pointer items-start gap-2 rounded-md py-2 pl-2 pr-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] ${nested ? 'ml-4 pl-3' : ''}`}
+        // 状态用左侧色条 + 浅底表达: 未注入的条目恰恰是用户要读来决定是否加入的,
+        // 用 opacity 压正文会让描述只剩 ~2.7:1.
+        style={{
+          ...(nested ? { borderLeft: '1px solid var(--border-color)' } : {}),
+          ...(it.id === selectedId
+            ? { borderLeft: nested ? '1px solid var(--border-color)' : '2px solid var(--accent-primary)', background: 'color-mix(in srgb, var(--accent-primary) 7%, transparent)' }
+            : enabled
+              ? { borderLeft: nested ? '1px solid var(--border-color)' : '2px solid var(--text-success)', background: 'color-mix(in srgb, var(--text-success) 5%, transparent)' }
+              : { borderLeft: nested ? '1px solid var(--border-color)' : '2px solid transparent' }),
+        }}>
+        <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: nested ? 'var(--accent-suite)' : 'var(--text-muted)' }} aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+              {nested && folder && (
+                <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE.muted} title={it.market?.suite?.path}>{folder}</span>
+              )}
+              <span
+                className="text-[length:var(--fs-xs)] px-1 py-px rounded flex-shrink-0 border"
+                style={{ color: scopeStyle.color, background: scopeStyle.bg, borderColor: scopeStyle.border }}>
+                {scopeStyle.label}
+              </span>
+              {showBadge && marketBadge && marketBadge.tone !== 'muted' && (
+                <span
+                  className="max-w-[12rem] shrink-0 truncate rounded px-1 py-px text-[length:var(--fs-xs)]"
+                  style={MARKET_TONE_STYLE[marketBadge.tone]}
+                  title={it.market?.submission_error || undefined}
+                >{marketBadge.label}</span>
+              )}
+              {sessionId && (
+                <span
+                  className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]"
+                  style={enabled
+                    ? { color: '#22c55e', background: 'rgba(34,197,94,0.12)' }
+                    : { color: 'var(--text-muted)', background: 'var(--bg-card-hover)' }}
+                  title={enabled ? '当前会话已注入该条目' : '当前会话尚未注入该条目'}
+                >
+                  {enabled ? '已注入' : '未注入'}
+                </span>
+              )}
+            </div>
+            {it.description && (
+              <div className="text-[length:var(--fs-sm)] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }} title={it.description}>{it.description}</div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={event => { event.stopPropagation(); void openPreview(kind, it) }}
+          className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-card-hover)] sm:h-6 sm:w-6"
+          style={{ color: 'var(--text-muted)' }}
+          title={`浏览 ${it.name} 的快照正文`}
+          aria-label={`浏览 ${it.name} 的快照正文`}
+        >
+          <Eye className="h-3.5 w-3.5" strokeWidth={1.9} />
+        </button>
+        <button
+          type="button"
+          disabled={btnDisabled}
+          onClick={event => { event.stopPropagation(); handleEmphasize(kind, it.id, it.name) }}
+          title={enabled
+            ? '已在当前会话上下文中；强调会再次提示该技能'
+            : '追加到当前会话上下文'}
+          className="h-8 flex-shrink-0 rounded-md border px-2.5 text-[length:var(--fs-sm)] transition-colors disabled:opacity-50 disabled:cursor-wait sm:h-6 sm:px-2 sm:text-[length:var(--fs-xs)]"
+          style={{
+            color: btnState === 'done' ? 'var(--text-success)' : 'var(--text-primary)',
+            borderColor: btnState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
+            background: btnState === 'done' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)',
+          }}
+        >
+          {btnLabel}
+        </button>
+      </div>
+    )
+  }
+
   const renderList = (
     items: EditorItem[],
     emptyText: string,
@@ -1013,80 +1226,70 @@ export function SessionSkillMemoryEditor({
     if (loading) return <div className="text-[length:var(--fs-sm)] py-2 text-center" style={{ color: 'var(--text-muted)' }}>加载中...</div>
     if (error) return <div className="text-[length:var(--fs-sm)] py-2 text-center text-red-400">{error}</div>
     if (items.length === 0) return <div className="text-[length:var(--fs-sm)] py-2 text-center" style={{ color: 'var(--text-muted)' }}>{emptyText}</div>
+    const groups = kind === 'skill'
+      ? groupSkillsBySuite(items)
+      : items.map(it => ({ key: `item:${it.id}`, suite: null as any, skills: [it] }))
     return (
       <div className="space-y-1">
-        {items.map(it => {
-          const enabled = it.enabled !== false
-          const scopeStyle = SCOPE_STYLE[it.scope] || SCOPE_STYLE.user
-          const stateKey = `${kind}:${it.id}`
-          const btnState = emphasizeState[stateKey] || 'idle'
-          const btnLabel = btnState === 'sending' ? '发送中...' : btnState === 'done' ? '✓' : (enabled ? '强调' : '追加')
-          const btnDisabled = !sessionId || btnState === 'sending' || btnState === 'done'
-          return (
-            <div key={it.id}
-              className="flex items-start gap-2 px-2 py-1.5 rounded border text-[length:var(--fs-sm)]"
-              style={{
-                borderColor: 'var(--border-color)',
-                background: enabled ? 'rgba(255,255,255,0.02)' : 'transparent',
-              }}>
-              <div className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-65'}`}>
-                <div className="flex items-start gap-2">
-                  {/* <input
-                    type="checkbox"
-                    checked={enabled}
-                    disabled
-                    readOnly
-                    className="mt-0.5 flex-shrink-0 accent-blue-500"
-                  /> */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
-                      <span
-                        className="text-[length:var(--fs-2xs)] px-1 py-px rounded flex-shrink-0 border"
+        {groups.map(group => (
+          <div key={group.key}>
+            {group.suite ? (
+              <>
+                {/* 套件头: 外层用 div, 折叠按钮与批量动作按钮是兄弟节点 ——
+                    旧实现是 button 里套 button (HTML 不合法, 键盘/读屏焦点语义混乱). */}
+                <div
+                  className="flex w-full items-center gap-2 rounded-lg border px-2 py-1.5"
+                  style={{ borderColor: 'var(--border-color)', background: 'color-mix(in srgb, var(--accent-suite) 6%, transparent)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSuite(group.suite.slug)}
+                    data-testid={`session-suite-group-${group.suite.slug}`}
+                    aria-expanded={!collapsedSuites.has(group.suite.slug)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                  >
+                    {collapsedSuites.has(group.suite.slug) ? <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />}
+                    <Package className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
+                    <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{group.suite.name || group.suite.slug}</span>
+                    <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-xs)]" style={{ color: 'var(--accent-suite)', background: 'color-mix(in srgb, var(--accent-suite) 16%, transparent)' }}>套件</span>
+                    <span className="shrink-0 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{group.skills.length}</span>
+                  </button>
+                  {/* 套件整体 强调/追加: 一次注入全部成员 (issue 2026-11-15) */}
+                  {(() => {
+                    const suiteKey = `suite:${group.suite.slug}`
+                    const sState = emphasizeState[suiteKey] || 'idle'
+                    const allEnabled = group.skills.every(it => it.enabled !== false)
+                    const sLabel = sState === 'sending' ? '发送中…' : sState === 'done' ? '✓' : (allEnabled ? '强调' : '追加')
+                    return (
+                      <button
+                        type="button"
+                        disabled={!sessionId || sState !== 'idle'}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void handleEmphasizeSuite(group.suite.slug, group.skills.map(it => it.id))
+                        }}
+                        className="h-8 flex-shrink-0 rounded-md border px-2.5 text-[length:var(--fs-sm)] transition-colors disabled:opacity-50 disabled:cursor-wait sm:h-6 sm:px-2 sm:text-[length:var(--fs-xs)]"
                         style={{
-                          color: scopeStyle.color,
-                          background: scopeStyle.bg,
-                          borderColor: scopeStyle.border,
-                        }}>
-                        {scopeStyle.label}
-                      </span>
-                    </div>
-                    {it.description && (
-                      <div className="text-[length:var(--fs-xs)] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{it.description}</div>
-                    )}
-                  </div>
+                          color: sState === 'done' ? 'var(--text-success)' : 'var(--text-primary)',
+                          borderColor: sState === 'done' ? 'color-mix(in srgb, var(--text-success) 25%, transparent)' : 'var(--border-color-strong)',
+                          background: sState === 'done' ? 'color-mix(in srgb, var(--text-success) 8%, transparent)' : 'var(--bg-card-hover)',
+                        }}
+                        title={allEnabled ? `强调整个套件 (${group.skills.length} 个技能)` : `追加整个套件 (${group.skills.length} 个技能)`}
+                      >{sLabel}</button>
+                    )
+                  })()}
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => { void openPreview(kind, it) }}
-                className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors inline-flex items-center gap-1 hover:bg-[var(--bg-card-hover)]"
-                style={{
-                  color: 'var(--text-secondary)',
-                  borderColor: 'var(--border-color-strong)',
-                  background: 'transparent',
-                }}
-                title={`浏览 ${it.name} 的快照正文`}
-                aria-label={`浏览 ${it.name} 的快照正文`}
-              >
-                <Eye className="h-3 w-3" strokeWidth={1.9} />
-              </button>
-              <button
-                type="button"
-                disabled={btnDisabled}
-                onClick={() => handleEmphasize(kind, it.id)}
-                className="flex-shrink-0 text-[length:var(--fs-xs)] px-2 py-0.5 rounded border transition-colors disabled:opacity-50 disabled:cursor-wait"
-                style={{
-                  color: btnState === 'done' ? '#22c55e' : 'var(--text-primary)',
-                  borderColor: btnState === 'done' ? 'rgba(34,197,94,0.25)' : 'var(--border-color-strong)',
-                  background: btnState === 'done' ? 'rgba(34,197,94,0.08)' : 'rgba(255,255,255,0.04)',
-                }}
-              >
-                {btnLabel}
-              </button>
-            </div>
-          )
-        })}
+                {!collapsedSuites.has(group.suite.slug) && (
+                  <div className="space-y-1">
+                    {group.skills.map(it => renderItem(it, kind, true))}
+                  </div>
+                )}
+              </>
+            ) : (
+              group.skills.map(it => renderItem(it, kind, false))
+            )}
+          </div>
+        ))}
       </div>
     )
   }
@@ -1103,13 +1306,215 @@ export function SessionSkillMemoryEditor({
   const searchActive = activePanel === 'search'
   const displaySettingsActive = activePanel === 'display-settings'
   const resourceKind: 'skill' | 'memory' | null = skillActive ? 'skill' : memActive ? 'memory' : null
+  const normalizedQuery = contextQuery.trim().toLowerCase()
+  const contextScopeOptions = useMemo(() => {
+    const set = new Set(skills.map(item => item.scope))
+    return (['all', 'user', 'project', 'builtin'] as const).filter(key => key === 'all' || set.has(key))
+  }, [skills])
+  const visibleSkills = useMemo(() => skills.filter(item => {
+    if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
+    if (contextScopeFilter !== 'all' && item.scope !== contextScopeFilter) return false
+    if (onlyInjected && item.enabled === false) return false
+    return true
+  }), [skills, normalizedQuery, contextScopeFilter, onlyInjected])
+  const visibleMemories = useMemo(() => memories.filter(item => {
+    if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
+    if (onlyInjected && item.enabled === false) return false
+    return true
+  }), [memories, normalizedQuery, onlyInjected])
+  useEffect(() => { setContextQuery('') }, [activePanel])
+
+  // ── 主从双栏派生值 (弹窗形态): 套件筛选 + 选中项 + 套件介绍 ──
+  const listKind: 'skill' | 'memory' = skillActive ? 'skill' : 'memory'
+  const visibleItems = skillActive ? visibleSkills : visibleMemories
+  const groupedItems = useMemo(() => (
+    listKind === 'skill'
+      ? groupSkillsBySuite(visibleItems)
+      : visibleItems.map(it => ({ key: `item:${it.id}`, suite: null as any, skills: [it] }))
+  ), [visibleItems, listKind])
+  const suiteOptions = useMemo(() => (
+    listKind === 'skill'
+      ? groupedItems.filter(g => g.suite).map(g => ({ slug: g.suite.slug, name: g.suite.name || g.suite.slug, count: g.skills.length }))
+      : []
+  ), [groupedItems, listKind])
+  const hasStandalone = listKind === 'skill' && groupedItems.some(g => !g.suite)
+  const displayedItems = useMemo(() => {
+    const rows: EditorItem[] = []
+    for (const g of groupedItems) {
+      const matches = selectedSuite === 'all' || (g.suite ? g.suite.slug === selectedSuite : selectedSuite === '__standalone__')
+      if (!matches) continue
+      rows.push(...g.skills)
+    }
+    return rows
+  }, [groupedItems, selectedSuite])
+  const selectedItem = displayedItems.find(it => it.id === selectedId) ?? displayedItems[0] ?? null
+  const selectedSuiteGroup = selectedSuite !== 'all' && selectedSuite !== '__standalone__'
+    ? (groupedItems.find(g => g.suite?.slug === selectedSuite) ?? null)
+    : null
+  const suiteMenuOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [{ value: 'all', label: '全部' }]
+    for (const s of suiteOptions) opts.push({ value: s.slug, label: `${s.name} (${s.count})` })
+    if (hasStandalone) opts.push({ value: '__standalone__', label: '非套件' })
+    return opts
+  }, [suiteOptions, hasStandalone])
+  const currentSuiteLabel = selectedSuite === 'all' ? '全部'
+    : selectedSuite === '__standalone__' ? '非套件'
+    : (suiteOptions.find(s => s.slug === selectedSuite)?.name || '全部')
+  let suiteDescription = ''
+  let suiteBody = ''
+  if (selectedSuiteGroup?.suite?.folder_md) {
+    const md = String(selectedSuiteGroup.suite.folder_md)
+    const match = md.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*\r?\n?/)
+    if (match) {
+      const dm = match[1].match(/^description\s*:\s*(.*)$/m)
+      if (dm) suiteDescription = dm[1].trim().replace(/^["']|["']$/g, '')
+      suiteBody = md.slice(match[0].length)
+    } else {
+      suiteBody = md
+    }
+  }
+  // 套件流程图: 按 market.suite.path 的第一段(阶段目录)把成员分阶段, 供「流程」横向流程图渲染
+  const suiteStages: { key: string; num: string; name: string; skills: EditorItem[] }[] = []
+  if (selectedSuiteGroup) {
+    const map = new Map<string, { num: string; name: string; skills: EditorItem[] }>()
+    for (const sk of selectedSuiteGroup.skills) {
+      const seg = String(sk.market?.suite?.path || '').split('/')[0] || ''
+      const m = seg.match(/^(\d+)[-—_]?(.*)$/)
+      const num = m ? m[1] : ''
+      const name = m ? (m[2] || seg) : seg
+      const key = seg || '其他'
+      if (!map.has(key)) map.set(key, { num, name, skills: [] })
+      map.get(key)!.skills.push(sk)
+    }
+    for (const [key, v] of map) suiteStages.push({ key, ...v })
+    suiteStages.sort((a, b) => a.num.localeCompare(b.num, undefined, { numeric: true }))
+  }
+  // 套件封面/市场元数据 (coverUrl + presentation.workflow): 按需从市场拉取, 失败静默回落
+  const [suiteArtifact, setSuiteArtifact] = useState<MarketArtifact | null>(null)
+  useEffect(() => {
+    setSuiteArtifact(null)
+    const suite = selectedSuiteGroup?.suite
+    if (suite?.slug && suite?.version) {
+      let alive = true
+      getSkillMarketArtifact('suite', suite.slug, suite.version)
+        .then(art => { if (alive) setSuiteArtifact(art) })
+        .catch(() => {})
+      return () => { alive = false }
+    }
+  }, [selectedSuiteGroup?.suite?.slug, selectedSuiteGroup?.suite?.version])
+  useEffect(() => { setSelectedSuite('all'); setSelectedId(null) }, [activePanel])
 
   return (
     <>
       <div className="session-resource-editor flex min-h-0 flex-1 flex-col gap-3">
+        {modalStyle && (
+          <>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg p-0.5" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
+              <button
+                type="button"
+                onClick={() => setActivePanelAndPersist('skill')}
+                className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
+                style={skillActive ? { background: 'rgba(59,130,246,0.18)', color: '#60a5fa' } : { color: 'var(--text-muted)' }}
+                data-testid="session-context-tab-skill"
+                title={`当前会话已启用 ${enabledSkills}/${skillTotal}；创建后新增的技能不会自动注入`}
+              >
+                Skill <span className="tabular-nums">{enabledSkills}/{skillTotal}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivePanelAndPersist('memory')}
+                className="h-7 rounded-md px-3 text-[length:var(--fs-md)] transition-colors"
+                style={memActive ? { background: 'rgba(34,211,238,0.16)', color: '#22d3ee' } : { color: 'var(--text-muted)' }}
+                data-testid="session-context-tab-memory"
+                title={`当前会话已启用 ${enabledMemories}/${memoryTotal}`}
+              >
+                Memory <span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>
+              </button>
+            </div>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setContextGraphOpen(true)}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                data-testid="session-context-graph-entry"
+                title="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
+              >
+                技能图谱
+              </button>
+              <button
+                type="button"
+                onClick={() => setContextMarketOpen(true)}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                data-testid="session-context-market-entry"
+              >
+                技能市场
+              </button>
+            </div>
+          </div>
+          {/* 模式条: 与欢迎页的"创建会话前选择"区分开 —— 这里改的是当前会话上下文 */}
+          <div
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[length:var(--fs-xs)]"
+            style={{ background: 'color-mix(in srgb, var(--text-success) 8%, transparent)', color: 'var(--text-secondary)' }}
+            data-testid="session-context-mode-bar"
+          >
+            <CheckCircle2 className="h-3 w-3 flex-shrink-0" style={{ color: 'var(--text-success)' }} />
+            <span>当前会话 · 操作即时注入</span>
+          </div>
+          {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
+            <p className="text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              当前会话已注入 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
+              其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加」加入。
+            </p>
+          )}
+          </>
+        )}
+        {/* 常规布局内联侧栏 (critique P1): 补齐与弹窗一致的计数/图谱/市场/说明,
+            不再是一个只有图标 tab 的阉割版. */}
+        {!modalStyle && resourceKind && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1" data-testid="session-context-summary">
+              <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+                Skill <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledSkills}/{skillTotal}</span>
+              </span>
+              <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
+                Memory <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledMemories}/{memoryTotal}</span>
+              </span>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setContextGraphOpen(true)}
+                  className="h-7 rounded-md border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                  style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                  title="查看技能关系图谱: 目录归属 / 套件成员 / 市场来源"
+                >
+                  技能图谱
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContextMarketOpen(true)}
+                  className="h-7 rounded-md border px-2 text-[length:var(--fs-xs)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                  style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                  title="打开技能市场, 导入或更新技能"
+                >
+                  市场
+                </button>
+              </div>
+            </div>
+            {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
+              <p className="px-1 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                当前会话已注入 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
+                其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加」加入。
+              </p>
+            )}
+          </>
+        )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
         {/* 按钮间隔 0.3rem = 4.8px (原 gap-1.5 的 6px 减 20%); 改这里必须同步改 index.css 里
             .session-resource-tabs--balanced > button 的列宽算式, 否则列宽与真实间距不匹配. */}
+        {!modalStyle && (
         <div
           ref={controlsRef}
           className="advanced-session-actions mobius-chat-input-actions session-resource-tabs session-resource-tabs--balanced flex flex-wrap content-start justify-center gap-[0.3rem]"
@@ -1118,25 +1523,31 @@ export function SessionSkillMemoryEditor({
           aria-label="高级会话按钮组"
         >
           {leadingControls}
-          <ResourceTabButton
-            buttonId="skill"
-            label="Skill"
-            icon={<Puzzle className="h-3.5 w-3.5 text-blue-400" strokeWidth={1.9} />}
-            active={skillActive}
-            activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
-            idleClass="border-transparent"
-            onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
-          />
-          <ResourceTabButton
-            buttonId="memory"
-            label="Memory"
-            icon={<Brain className="h-3.5 w-3.5 text-cyan-400" strokeWidth={1.9} />}
-            active={memActive}
-            activeClass="border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-sm"
-            idleClass="border-transparent"
-            onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
-            dataTour="session-memory-toggle"
-          />
+          {!modalStyle && (
+            <ResourceTabButton
+              buttonId="skill"
+              label="Skill"
+              icon={<Puzzle className="h-3.5 w-3.5 text-blue-400" strokeWidth={1.9} />}
+              active={skillActive}
+              activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
+              idleClass="border-transparent"
+              onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
+              badge={<span className="tabular-nums">{enabledSkills}/{skillTotal}</span>}
+            />
+          )}
+          {!modalStyle && (
+            <ResourceTabButton
+              buttonId="memory"
+              label="Memory"
+              icon={<Brain className="h-3.5 w-3.5 text-cyan-400" strokeWidth={1.9} />}
+              active={memActive}
+              activeClass="border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-sm"
+              idleClass="border-transparent"
+              onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
+              dataTour="session-memory-toggle"
+              badge={<span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>}
+            />
+          )}
           <ResourceTabButton
             buttonId="git"
             label="Git"
@@ -1146,7 +1557,7 @@ export function SessionSkillMemoryEditor({
             idleClass="border-transparent"
             onClick={() => setActivePanelAndPersist(activePanel === 'git' ? null : 'git')}
             dataTour="session-git-toggle"
-            badge={gitSources.length > 0 ? <span className="text-[length:var(--fs-2xs)] text-amber-300">{gitSources.length}</span> : undefined}
+            badge={gitSources.length > 0 ? <span className="text-[length:var(--fs-xs)] text-amber-300">{gitSources.length}</span> : undefined}
           />
           <ResourceTabButton
             buttonId="ports"
@@ -1187,15 +1598,252 @@ export function SessionSkillMemoryEditor({
             onClick={() => setActivePanelAndPersist(activePanel === 'display-settings' ? null : 'display-settings')}
           />
         </div>
+        )}
 
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
+            {resourceKind && (
+              <>
+              <div className="mb-2 flex items-center gap-2">
+              <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+                <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <input
+                  value={contextQuery}
+                  onChange={event => setContextQuery(event.target.value)}
+                  placeholder={`搜索 ${resourceKind === 'skill' ? 'Skill' : 'Memory'} 名称或描述…`}
+                  className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-sm)] focus:outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                  data-testid="session-context-search"
+                />
+                {contextQuery && (
+                  <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-secondary)' }}>清除</button>
+                )}
+              </div>
+              <button type="button" onClick={() => { void reload() }} disabled={loading} className="h-9 flex-shrink-0 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
+                刷新
+              </button>
+              </div>
+              {/* 筛选行: scope + 只看已注入 —— 20+ 条时快速复核"当前会话已注入什么" */}
+              <div className="mb-2 flex flex-wrap items-center gap-1" data-testid="session-context-filters">
+                {resourceKind === 'skill' && contextScopeOptions.map(key => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setContextScopeFilter(key)}
+                    aria-pressed={contextScopeFilter === key}
+                    className="h-8 rounded-full px-2.5 text-[length:var(--fs-xs)] transition-colors"
+                    style={contextScopeFilter === key
+                      ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
+                      : { color: 'var(--text-muted)' }}
+                  >
+                    {key === 'all' ? '全部' : SCOPE_STYLE[key as 'user' | 'project' | 'builtin']?.label || key}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setOnlyInjected(v => !v)}
+                  aria-pressed={onlyInjected}
+                  className="h-8 rounded-full px-2.5 text-[length:var(--fs-xs)] transition-colors"
+                  style={onlyInjected
+                    ? { background: 'color-mix(in srgb, var(--text-success) 16%, transparent)', color: 'var(--text-success)' }
+                    : { color: 'var(--text-muted)' }}
+                >
+                  只看已注入
+                </button>
+              </div>
+              </>
+            )}
+            {/* 操作反馈: 成功=绿色 status, 失败=红色 alert. 两者都不替换列表. */}
+            {resourceKind && (actionError || notice) && (
+              <div
+                role={actionError ? 'alert' : 'status'}
+                aria-live={actionError ? 'assertive' : 'polite'}
+                className="mb-2 rounded-lg border px-2.5 py-1.5 text-[length:var(--fs-xs)]"
+                style={actionError
+                  ? { borderColor: 'rgba(239,68,68,.35)', background: 'rgba(239,68,68,.08)', color: '#fca5a5' }
+                  : { borderColor: 'rgba(34,197,94,.3)', background: 'rgba(34,197,94,.08)', color: '#86efac' }}
+                data-testid="session-inject-feedback"
+              >
+                {actionError || notice}
+              </div>
+            )}
             {/* "快速添加"入口作为列表的第一项, 与列表项同处一个滚动容器、共用 space-y-1 间距,
                 风格统一(虚线 border 区分其为操作入口, 其余为数据项). 添加成功后 reload() 立即
                 把新条目刷进下方列表, 用户可点"追加/强调"注入当前会话 (对后续对话生效). */}
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-              {resourceKind && <AddSkillMemoryBar kind={resourceKind} projectId={projectId} onAdded={reload} />}
+            <div className="min-h-0 flex-1">
+              {modalStyle && resourceKind ? (
+                <div className="flex h-full min-h-0">
+                  <div className="flex h-full w-[320px] flex-shrink-0 flex-col border-r" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}>
+                    <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
+                      {listKind === 'skill' && suiteOptions.length > 0 && (
+                        <div className="relative mb-2">
+                          <button type="button" onClick={() => setSuiteMenuOpen(v => !v)} aria-haspopup="listbox" aria-expanded={suiteMenuOpen}
+                            className="flex h-8 w-full items-center justify-between gap-1 rounded-lg border px-2 text-[length:var(--fs-sm)]"
+                            style={{ borderColor: 'var(--input-border)', color: 'var(--text-primary)', background: 'var(--input-bg)' }}>
+                            <span className="truncate">套件: {currentSuiteLabel}</span>
+                            <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                          </button>
+                          {suiteMenuOpen && (
+                            <>
+                              <div className="fixed inset-0 z-[5]" onClick={() => setSuiteMenuOpen(false)} />
+                              <div role="listbox" className="absolute left-0 right-0 top-full z-[6] mt-1 max-h-56 overflow-y-auto rounded-lg border p-1 shadow-xl" style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
+                                {suiteMenuOptions.map(opt => (
+                                  <button key={opt.value} type="button" role="option" aria-selected={selectedSuite === opt.value}
+                                    onClick={() => { setSelectedSuite(opt.value); setSuiteMenuOpen(false); setSelectedId(null) }}
+                                    className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                                    style={{ color: selectedSuite === opt.value ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                                    <span className="truncate">{opt.label}</span>
+                                    {selectedSuite === opt.value && <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {selectedSuiteGroup && (() => {
+                        const suiteKey = `suite:${selectedSuiteGroup.suite.slug}`
+                        const sState = emphasizeState[suiteKey] || 'idle'
+                        const allEnabled = selectedSuiteGroup.skills.every(it => it.enabled !== false)
+                        const sLabel = sState === 'sending' ? '发送中…' : sState === 'done' ? '✓' : (allEnabled ? '强调套件' : '追加套件')
+                        return (
+                          <button type="button" disabled={!sessionId || sState !== 'idle'}
+                            onClick={() => handleEmphasizeSuite(selectedSuiteGroup.suite.slug, selectedSuiteGroup.skills.map(it => it.id))}
+                            className="mb-2 flex h-7 w-full items-center justify-center gap-1 rounded-lg border text-[length:var(--fs-xs)] transition-colors disabled:opacity-50"
+                            style={{ borderColor: 'var(--border-color-strong)', color: sState === 'done' ? 'var(--text-success)' : 'var(--text-primary)', background: 'var(--bg-card-hover)' }}>
+                            <Package className="h-3 w-3" style={{ color: 'var(--accent-suite)' }} /> {sLabel} ({selectedSuiteGroup.skills.length})
+                          </button>
+                        )
+                      })()}
+                      {displayedItems.map(it => renderItem(it, listKind, false))}
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1 overflow-y-auto p-4">
+                    {selectedSuiteGroup && !selectedId ? (
+                      <div>
+                        <div className="flex items-start gap-2">
+                          <Package className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: 'var(--accent-suite)' }} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedSuiteGroup.suite.name || selectedSuiteGroup.suite.slug}</h4>
+                              <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[length:var(--fs-2xs)] font-medium" style={{ color: 'var(--accent-suite)', background: 'color-mix(in srgb, var(--accent-suite) 22%, transparent)' }}>套件</span>
+                            </div>
+                            <div className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                              {selectedSuiteGroup.suite.version ? `v${selectedSuiteGroup.suite.version} · ` : ''}{selectedSuiteGroup.skills.length} 个成员
+                            </div>
+                          </div>
+                        </div>
+                        {suiteArtifact?.coverUrl && (
+                          <img
+                            src={suiteArtifact.coverUrl}
+                            alt=""
+                            className="mt-4 w-full rounded-xl object-cover"
+                            style={{ aspectRatio: '16 / 9', maxHeight: '200px' }}
+                          />
+                        )}
+                        {suiteStages.length > 1 && (
+                          <div className="mt-4">
+                            <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>流程</div>
+                            <div className="mt-2 flex items-stretch gap-1.5">
+                              {suiteStages.map((stage, i) => (
+                                <div key={stage.key} className="flex min-w-0 flex-1 items-center gap-1.5">
+                                  <div className="min-w-0 flex-1 rounded-lg border p-2" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card-hover)' }}>
+                                    <div className="flex items-center gap-1 text-[length:var(--fs-xs)] font-semibold" style={{ color: 'var(--accent-suite)' }}>
+                                      {stage.num && <span className="rounded px-1 text-[length:var(--fs-2xs)]" style={{ background: 'color-mix(in srgb, var(--accent-suite) 18%, transparent)', color: 'var(--accent-suite)' }}>{stage.num}</span>}
+                                      <span className="truncate">{stage.name}</span>
+                                    </div>
+                                    <div className="mt-1.5 space-y-1">
+                                      {stage.skills.map(sk => (
+                                        <div key={sk.id} className="truncate text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-secondary)' }} title={sk.name}>{sk.name}</div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  {i < suiteStages.length - 1 && <ChevronRight className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {suiteDescription && (
+                          <div className="mt-4">
+                            <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>说明</div>
+                            <p className="mt-1 whitespace-pre-wrap text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{suiteDescription}</p>
+                          </div>
+                        )}
+                        <div className="mt-4">
+                          <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>成员 ({selectedSuiteGroup.skills.length})</div>
+                          <ul className="mt-1.5 space-y-1">
+                            {selectedSuiteGroup.skills.map(it => (
+                              <li key={it.id}>
+                                <button type="button" onClick={() => setSelectedId(it.id)} className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-card-hover)]">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-primary)' }}>{it.name}</span>
+                                    <span className="shrink-0 rounded px-1 py-px text-[length:var(--fs-2xs)]" style={{ color: it.enabled !== false ? 'var(--text-success)' : 'var(--text-muted)', background: 'var(--bg-card-hover)' }}>{it.enabled !== false ? '已注入' : '未注入'}</span>
+                                  </div>
+                                  {it.description && <div className="truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{it.description}</div>}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        {suiteBody && (
+                          <div className="mt-4">
+                            <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>套件说明</div>
+                            <pre className="mt-1.5 whitespace-pre-wrap break-words rounded-lg p-3 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-primary)', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>{suiteBody}</pre>
+                          </div>
+                        )}
+                      </div>
+                    ) : selectedItem ? (
+                      <div>
+                        {selectedItem?.market?.suite?.slug && (
+                          <button type="button" onClick={() => { setSelectedSuite(selectedItem.market?.suite?.slug || 'all'); setSelectedId(null) }} className="mb-3 inline-flex items-center gap-1 text-[length:var(--fs-sm)] transition-colors hover:underline" style={{ color: 'var(--accent-suite)' }}>
+                            ← 返回套件介绍
+                          </button>
+                        )}
+                        <div className="flex items-start gap-2">
+                          <BrainCircuit className="mt-0.5 h-4 w-4 flex-shrink-0" strokeWidth={1.8} style={{ color: 'var(--accent-primary)' }} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>{selectedItem.name}</h4>
+                              {(() => { const mb = listKind === 'skill' ? skillMarketBadge(selectedItem.market) : null; return mb && mb.tone !== 'muted' ? <span className="rounded px-1.5 py-0.5 text-[length:var(--fs-xs)]" style={MARKET_TONE_STYLE[mb.tone]}>{mb.label}</span> : null })()}
+                            </div>
+                            <div className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+                              {SCOPE_STYLE[selectedItem.scope]?.label || selectedItem.scope}
+                              {sessionId && <span> · {selectedItem.enabled !== false ? '已注入' : '未注入'}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-4">
+                          <div className="text-[length:var(--fs-xs)] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>作用</div>
+                          <p className="mt-1 whitespace-pre-wrap text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{selectedItem.description || '未填写描述'}</p>
+                        </div>
+                        <div className="mt-5 flex items-center gap-2">
+                          <button type="button" onClick={() => openPreview(listKind, selectedItem)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.8} /> 查看全文
+                          </button>
+                          {(() => {
+                            const stateKey = `${listKind}:${selectedItem.id}`
+                            const st = emphasizeState[stateKey] || 'idle'
+                            const lbl = st === 'sending' ? '发送中…' : st === 'done' ? '✓' : (selectedItem.enabled !== false ? '强调' : '追加')
+                            return (
+                              <button type="button" disabled={!sessionId || st !== 'idle'} onClick={() => handleEmphasize(listKind, selectedItem.id, selectedItem.name)}
+                                className="inline-flex h-8 items-center rounded-lg border px-2.5 text-[length:var(--fs-sm)] font-medium transition-colors disabled:opacity-50"
+                                style={{ color: st === 'done' ? 'var(--text-success)' : 'var(--text-primary)', borderColor: st === 'done' ? 'color-mix(in srgb, var(--text-success) 25%, transparent)' : 'var(--border-color-strong)', background: st === 'done' ? 'color-mix(in srgb, var(--text-success) 8%, transparent)' : 'var(--bg-card-hover)' }}>
+                                {lbl}
+                              </button>
+                            )
+                          })()}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>从左侧列表选择一个条目查看详情</div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="h-full space-y-1 overflow-y-auto p-2">
+                  {resourceKind && !modalStyle && <AddSkillMemoryBar kind={resourceKind} projectId={projectId} onAdded={reload} />}
               {memActive && onOpenKnowledge && (
                 <button
                   type="button"
@@ -1208,8 +1856,8 @@ export function SessionSkillMemoryEditor({
                   查看当前项目知识/任务知识
                 </button>
               )}
-              {skillActive ? renderList(skills, '暂无 Skill', 'skill')
-                : memActive ? renderList(memories, '暂无 Memory', 'memory')
+              {skillActive ? renderList(visibleSkills, '暂无 Skill', 'skill')
+                : memActive ? renderList(visibleMemories, '暂无 Memory', 'memory')
                   : portsActive ? (
                     <DevPortsBar
                       projectId={projectId}
@@ -1228,7 +1876,7 @@ export function SessionSkillMemoryEditor({
                     : (
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2 px-1 py-0.5">
-                        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="min-w-0 flex-1 truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
                           {gitScanMeta.scannedAt ? `${gitScanMeta.cached ? '缓存' : '刚刚扫描'} · ${new Date(gitScanMeta.scannedAt).toLocaleTimeString()}` : '按需扫描中枢、本机与远端'}
                         </span>
                         <button
@@ -1268,7 +1916,7 @@ export function SessionSkillMemoryEditor({
                             {source.available && !source.branch && source.head && <span className="flex-shrink-0 rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[length:var(--fs-xs)] text-amber-300">游离 HEAD {source.head}</span>}
                           </div>
                           <div className="mt-1 truncate font-mono text-[length:var(--fs-xs)]" title={source.path} style={{ color: 'var(--text-muted)' }}>{source.bridge && source.path === '.' ? '客户端默认工作目录' : (source.path || '路径未知')}</div>
-                          <div className="mt-1 flex items-center gap-2 text-[length:var(--fs-2xs)]" style={{ color: 'var(--text-muted)' }}>
+                          <div className="mt-1 flex items-center gap-2 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
                             <span>{source.kind === 'hub' ? '中枢仓库' : source.kind === 'local' ? 'Electron 本地仓库' : `远程仓库${source.bridge ? ' · 会话绑定设备' : source.hostname ? ` · ${source.hostname}` : ''}`}</span>
                             {dirtyFresh && <span className="text-amber-300">· {source.dirty_count || 0} 项未提交</span>}
                             {source.status && <span>· {source.status}</span>}
@@ -1280,13 +1928,15 @@ export function SessionSkillMemoryEditor({
                       })}
                     </div>
                   )}
+                </div>
+              )}
             </div>
           </div>
         )}
       </div>
 
       {previewItem && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center px-4" role="dialog" aria-modal="true">
+        <div className="mobius-sheet-overlay fixed inset-0 z-[110] flex items-center justify-center px-4" role="dialog" aria-modal="true">
           <button
             type="button"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -1294,7 +1944,7 @@ export function SessionSkillMemoryEditor({
             onClick={closePreview}
           />
           <div
-            className="relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
+            className="mobius-sheet-panel relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-2xl shadow-2xl"
             style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)', maxHeight: 'min(760px, calc(100vh - 48px))' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1349,6 +1999,20 @@ export function SessionSkillMemoryEditor({
           </div>
         </div>
       )}
+      {contextGraphOpen && (
+        <Suspense fallback={null}>
+          <SkillGraphPanel
+            onClose={() => setContextGraphOpen(false)}
+            focusSkillIds={skills.map(item => item.id).filter(id => id && !id.startsWith('issue-knowledge'))}
+            sessionId={sessionId}
+          />
+        </Suspense>
+      )}
+      {contextMarketOpen && (
+        <Suspense fallback={null}>
+          <SkillMarketModal onClose={() => { setContextMarketOpen(false); void reload() }} />
+        </Suspense>
+      )}
     </>
   )
 }
@@ -1364,49 +2028,113 @@ export function SessionSkillMemoryModal({
   initialPanel: 'skill' | 'memory' | 'git'
   onClose: () => void
 }) {
-  const title = initialPanel === 'skill' ? '当前会话 Skill' : initialPanel === 'memory' ? '当前会话 Memory' : '当前项目 Git'
+  const isGit = initialPanel === 'git'
+  const title = isGit ? '项目 Git' : '记忆和技能'
+  const subtitle = isGit ? '查看当前项目的 Git 仓库状态' : '管理当前会话使用的 Skill 与 Memory 上下文'
+  // 传自己的遮罩根节点: closeMobileSheet 默认取全局首个 .mobius-sheet-panel,
+  // 同页有别的弹层时退出动画会挂错元素 → 自己这层不淡出, 遮罩残留挡住页面.
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const close = () => closeMobileSheet(onClose, overlayRef.current)
+
+  // 模态无障碍: Esc 关闭、Tab 焦点困在面板内、打开时聚焦搜索、关闭后归还触发器焦点.
+  // (与欢迎页 SkillMemoryPicker 同一套行为, 两处弹窗不再一个能 Esc 一个不能.)
+  useEffect(() => {
+    const panel = panelRef.current
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    ) || []).filter(el => el.offsetParent !== null)
+    const focusTimer = window.setTimeout(() => {
+      const input = panel?.querySelector<HTMLInputElement>('input')
+      ;(input || focusables()[0])?.focus()
+    }, 0)
+    // 技能市场/图谱等子弹层会再叠一层 .mobius-sheet-overlay:
+    // 只有最上层的弹窗响应 Esc/Tab, 避免一次按键把两层一起关掉.
+    const isTopmost = () => {
+      const overlays = Array.from(document.querySelectorAll<HTMLElement>('.mobius-sheet-overlay'))
+      return overlays.length > 0 && overlays[overlays.length - 1] === overlayRef.current
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmost()) return
+      if (event.key === 'Escape') { event.preventDefault(); close(); return }
+      if (event.key !== 'Tab') return
+      const list = focusables()
+      if (list.length === 0) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      const active = document.activeElement as HTMLElement | null
+      if (event.shiftKey) {
+        if (active === first || !panel?.contains(active)) { event.preventDefault(); last.focus() }
+      } else if (active === last || !panel?.contains(active)) {
+        event.preventDefault(); first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(focusTimer)
+      document.removeEventListener('keydown', onKeyDown)
+      if (previouslyFocused && previouslyFocused.isConnected && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
-    <div className="easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={overlayRef} className="mobius-sheet-overlay easy-modal-overlay-in fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        aria-label="关闭 Skill / Memory 弹窗"
-        onClick={onClose}
+        aria-label="关闭记忆和技能弹窗"
+        onClick={close}
       />
       <div
-        className="easy-modal-panel-in relative flex h-[min(680px,calc(100vh-32px))] w-[min(760px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
+        ref={panelRef}
+        className="mobius-sheet-panel easy-modal-panel-in relative flex h-[min(720px,calc(100vh-32px))] w-[min(920px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
         onClick={event => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="flex min-w-0 items-center gap-2">
-            {initialPanel === 'skill'
-              ? <Puzzle className="h-4 w-4 flex-shrink-0 text-blue-400" strokeWidth={1.9} />
-              : initialPanel === 'memory'
-                ? <Brain className="h-4 w-4 flex-shrink-0 text-cyan-400" strokeWidth={1.9} />
-                : <GitBranch className="h-4 w-4 flex-shrink-0 text-amber-400" strokeWidth={1.9} />}
-            <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+        <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex min-w-0 items-start gap-2">
+            {isGit
+              ? <GitBranch className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-400" strokeWidth={1.9} />
+              : <BrainCircuit className="mt-0.5 h-4 w-4 flex-shrink-0 text-violet-400" strokeWidth={1.9} />}
+            <div className="min-w-0">
+              <h3 className="truncate text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+              <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]"
             style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
-            aria-label="关闭 Skill / Memory 弹窗"
+            aria-label="关闭记忆和技能弹窗"
             title="关闭"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col p-3">
+        <div className="flex min-h-0 flex-1 flex-col p-4">
           <SessionSkillMemoryEditor
             key={initialPanel}
             sessionId={sessionId}
             projectId={projectId}
             initialPanel={initialPanel}
+            modalStyle={!isGit}
           />
         </div>
+        <footer className="flex items-center justify-between gap-3 border-t px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
+          {/* 执行页的注入是即时生效的, 与欢迎页的暂存选择语义不同 —— 明确写出来.
+              摘要拆成技能/记忆两项, 让"当前会话带了什么"一眼可见. */}
+          <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
+            {isGit ? '' : '注入即时生效，无需保存'}
+          </span>
+          <button type="button" onClick={close} className="h-11 rounded-lg px-4 text-[length:var(--fs-md)] font-medium btn-primary sm:h-8 sm:text-[length:var(--fs-sm)]">
+            完成
+          </button>
+        </footer>
       </div>
     </div>
   )

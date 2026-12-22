@@ -249,7 +249,7 @@ function zh_add_scheduled_wakeup_info(lines: string[], session: any): void {
   if (!(session && session.session_id && session.session_id !== '(待创建)')) return;
   const sessionId = session.session_id;
   lines.push('## Mobius 定时唤醒');
-  lines.push('当用户要求稍后或周期性继续工作时，使用后台定时唤醒，不要自己 sleep 或轮询等待：');
+  lines.push('当用户要求稍后或周期性继续工作时，使用后台定时唤醒（不要使用CronCreate等ClaudeCode工具，所有定时任务，mobius_schedule_*是唯一可以使用的工具）：');
   lines.push(`- 单次：\`mobius_schedule_wake_me_up ${sessionId} --once --after-time 30m --reminder "检查构建结果"\``);
   lines.push(`- 周期：\`mobius_schedule_wake_me_up ${sessionId} --interval --interval-time 1h --reminder "检查服务状态"\``);
   lines.push('- 查看：`mobius_schedule_list`');

@@ -20,7 +20,22 @@
 
    历史上小于 9px 的字号已强行归入极小档, 大于 15px 的已强行归入超大档。
    例外: 移动端输入框 font-size: max(16px, var(--fs-2xl)) —— 16px 是
-   iOS Safari 防聚焦自动放大的功能下限, 非视觉档位。 */
+   iOS Safari 防聚焦自动放大的功能下限, 非视觉档位。
+
+   用法约定 (以欢迎页为基准, 全站统一):
+     --fs-2xl 15px : 页面主标题 / 欢迎语
+     --fs-xl  14px : 弹窗标题
+     --fs-lg  13px : 输入框 / 主要阅读正文
+     --fs-md  12px : 主要 UI 文案 / 条目名称 (默认正文档)
+     --fs-sm  11px : 次要说明 / 描述 / 控件文字
+     --fs-xs  10px : 元信息 / 徽标 / 图例
+     --fs-2xs  9px : 仅数字计数或装饰性角标, 不用于可读描述
+
+   颜色约定:
+     - 可读文字用 --text-primary / --text-secondary;
+     - --text-muted 只用于非关键标签 (已保证 ≥4.5:1);
+     - 不要用 --text-dimmed 写文字 (仅作分隔线/装饰);
+     - 强调色用 --accent-primary / --accent-secondary, 不要写死 hex. */
 
 :root {
   --fs-2xs: 9px;   /* 极小 */

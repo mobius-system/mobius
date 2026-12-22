@@ -4,8 +4,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
-import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronRight, FileText, Search, Sparkles, Download, FolderTree } from 'lucide-react'
+import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree, BrainCircuit } from 'lucide-react'
 import { useStore, api, HIDDEN_FOLDER_NAME } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 import { stopSessionWithFollowup, postMessageWithResearchGuard } from '../services/session-stop'
 import { timeAgo } from './shell'
 import { AgentStatusDot } from './AgentStatusDot'
@@ -543,7 +544,7 @@ function SessionTitle({ name, theme }: { name?: string | null; theme: string }) 
   return (
     <h2
       className="min-w-0 flex items-baseline gap-1 font-semibold text-[length:var(--fs-xl)]"
-      style={{ color: theme !== 'light' ? '#f1f5f9' : '#1e293b' }}
+      style={{ color: 'var(--text-primary)' }}
       title={full || undefined}
     >
       <span className="min-w-0 truncate">{head}</span>
@@ -739,7 +740,7 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
   const [query, setQuery] = useState('')
   const [copiedEntryKey, setCopiedEntryKey] = useState('')
   const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const textMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
+  const textMuted = theme !== 'light' ? 'var(--text-secondary)' : 'var(--text-muted)'
 
   useEffect(() => {
     let cancelled = false
@@ -789,9 +790,9 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-[720px] max-w-[92vw] max-h-[78vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      <div className="mobius-sheet-panel relative w-[720px] max-w-[92vw] max-h-[78vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="px-5 py-3 border-b flex items-center gap-3 flex-shrink-0" style={{ borderColor: 'var(--border-color)' }}>
@@ -863,7 +864,7 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
                           title={copied ? '已复制' : '复制输入'}
                           aria-label={copied ? '已复制' : '复制输入'}
                           className="h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--bg-card-hover)]"
-                          style={{ color: copied ? '#22c55e' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
+                          style={{ color: copied ? 'var(--text-success)' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
                           {copied ? <Check className="w-3.5 h-3.5" strokeWidth={2} /> : <Copy className="w-3.5 h-3.5" strokeWidth={1.9} />}
                         </button>
                         <button
@@ -894,8 +895,8 @@ function CompactContextConfirmModal({ onConfirm, onClose }: {
   onClose: () => void
 }) {
   const { theme } = useStore()
-  const textPrimary = theme !== 'light' ? '#f1f5f9' : '#1e293b'
-  const textMuted = theme !== 'light' ? '#9ca3af' : '#64748b'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = 'var(--text-secondary)'
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
@@ -964,6 +965,9 @@ function SessionFileChangesModal({ sessionId, onClose }: {
   sessionId: string
   onClose: () => void
 }) {
+  const isMobile = useIsMobile()
+  // 移动端单列交互: 文件列表 / diff 二选一全宽 (与文件底部弹窗同款), 桌面端保持左右分栏
+  const [mobileShowList, setMobileShowList] = useState(true)
   const [files, setFiles] = useState<SessionFileFeature[]>([])
   const [selectedPath, setSelectedPath] = useState('')
   const [loading, setLoading] = useState(true)
@@ -1033,9 +1037,9 @@ function SessionFileChangesModal({ sessionId, onClose }: {
   }, [sessionId, selectedPath])
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex h-[82vh] w-[min(1180px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      <div className="mobius-sheet-panel relative flex h-[82vh] w-[min(1180px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex flex-shrink-0 items-center gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -1066,7 +1070,10 @@ function SessionFileChangesModal({ sessionId, onClose }: {
         )}
 
         <div className="flex min-h-0 flex-1">
-          <div className="flex w-[34%] min-w-[260px] flex-col border-r" style={{ borderColor: 'var(--border-color)' }}>
+          {/* 移动端: 选中文件后隐藏列表, diff 全宽; 桌面端 34% 列表 + diff 分栏 */}
+          <div
+            className={`flex flex-col border-r ${isMobile && !mobileShowList ? 'hidden' : ''} ${isMobile ? 'w-full min-w-0' : 'w-[34%] min-w-[260px]'}`}
+            style={{ borderColor: 'var(--border-color)' }}>
             <div className="border-b px-4 py-2 text-[length:var(--fs-sm)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
               修改文件来自 session JSONL 特征，右侧 diff 来自当前 Git 仓库。
             </div>
@@ -1088,7 +1095,7 @@ function SessionFileChangesModal({ sessionId, onClose }: {
                       <button
                         key={file.path}
                         type="button"
-                        onClick={() => setSelectedPath(file.path)}
+                        onClick={() => { setSelectedPath(file.path); if (isMobile) setMobileShowList(false) }}
                         className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${active ? 'border-blue-500/35 bg-blue-500/10' : 'border-transparent hover:bg-[var(--bg-card-hover)]'}`}>
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--fs-md)]" title={file.display_path} style={{ color: 'var(--text-primary)' }}>
@@ -1109,7 +1116,7 @@ function SessionFileChangesModal({ sessionId, onClose }: {
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className={`flex min-w-0 flex-1 flex-col ${isMobile && mobileShowList ? 'hidden' : ''}`}>
             <div className="min-h-0 flex-1 overflow-auto">
               {!selectedFile && !loading && (
                 <div className="py-16 text-center text-[length:var(--fs-lg)]" style={{ color: 'var(--text-muted)' }}>请选择一个文件</div>
@@ -1118,6 +1125,18 @@ function SessionFileChangesModal({ sessionId, onClose }: {
                 <div className="min-w-0">
                   <div className="sticky top-0 z-10 flex min-w-0 items-center gap-2 border-b px-4 py-2"
                     style={{ background: 'var(--modal-bg)', borderColor: 'var(--border-color)' }}>
+                    {isMobile && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileShowList(true)}
+                        aria-label="返回文件列表"
+                        title="返回文件列表"
+                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-card-hover)]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+                      </button>
+                    )}
                     <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--fs-md)]" title={selectedFile.display_path} style={{ color: 'var(--text-primary)' }}>
                       {selectedFile.display_path}
                     </span>
@@ -1215,9 +1234,9 @@ function SessionBashCommandsModal({ sessionId, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center">
+    <div className="mobius-sheet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} data-tour="session-bash-overlay" />
-      <div className="relative flex h-[80vh] w-[min(920px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      <div className="mobius-sheet-panel relative flex h-[80vh] w-[min(920px,94vw)] flex-col overflow-hidden rounded-2xl shadow-2xl"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}>
         <div className="flex flex-shrink-0 items-center gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
@@ -1292,7 +1311,7 @@ function SessionBashCommandsModal({ sessionId, onClose }: {
                         className="h-8 w-8 flex-shrink-0 rounded-lg border inline-flex items-center justify-center transition-colors hover:bg-[var(--bg-card-hover)]"
                         title={copied ? '已复制' : '复制命令'}
                         aria-label={copied ? '已复制' : '复制命令'}
-                        style={{ color: copied ? '#22c55e' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
+                        style={{ color: copied ? 'var(--text-success)' : 'var(--text-secondary)', borderColor: 'var(--border-color-strong)' }}>
                         {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2} /> : <Copy className="h-3.5 w-3.5" strokeWidth={1.9} />}
                       </button>
                     </div>
@@ -1413,7 +1432,7 @@ function ChatHeaderOverflowMenu({
             color: 'var(--text-primary)',
           }}>
           {/* 移动端: 顶栏终止按钮已隐藏, 终止收纳进此菜单 (md:hidden = 仅移动端显示) */}
-          <button className={`${itemClass} md:hidden`} style={{ color: '#f87171' }}
+          <button className={`${itemClass} md:hidden`} style={{ color: 'var(--text-danger)' }}
             disabled={!canStop}
             onClick={() => { setOpen(false); onStop() }}>
             <span>终止当前操作</span>
@@ -1426,7 +1445,7 @@ function ChatHeaderOverflowMenu({
           <button className={itemClass}
             onClick={() => { setOpen(false); onToggleAutoUrgentOnEnter() }}>
             <span>{autoUrgentOnEnter ? '关闭回车自动加急' : '启动回车自动加急'}</span>
-            {autoUrgentOnEnter && <span className="text-[length:var(--fs-xs)]" style={{ color: '#fbbf24' }}>已开启</span>}
+            {autoUrgentOnEnter && <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-warning)' }}>已开启</span>}
           </button>
           <button className={itemClass} disabled={jsonlCount === 0}
             onClick={() => { setOpen(false); onToggleShowJsonlMeta() }}>
@@ -1679,8 +1698,8 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
   dataTour?: string
 }) {
   const { theme } = useStore()
-  const textPrimary = theme !== 'light' ? '#f1f5f9' : '#1e293b'
-  const textMuted = theme !== 'light' ? '#6b7280' : '#94a3b8'
+  const textPrimary = 'var(--text-primary)'
+  const textMuted = theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)'
   const modelLabel = sessionModelLabel(session.model, session.model_label)
   const proxyLabel = sessionProxyLabel(session.use_proxy, session.model)
   const nameMuted = isSessionNameMuted(session.agent_status)
@@ -1721,7 +1740,7 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
             <span className="flex-shrink-0 rounded px-1.5 py-[1px] text-[length:var(--fs-2xs)] leading-4 border"
               title={`研究角色: ${session.research_role}`}
               style={{
-                color: session.research_role === 'chief_researcher' ? '#34d399' : '#a78bfa',
+                color: session.research_role === 'chief_researcher' ? 'var(--text-success)' : '#a78bfa',
                 background: session.research_role === 'chief_researcher' ? 'rgba(52,211,153,0.10)' : 'rgba(167,139,250,0.10)',
                 borderColor: session.research_role === 'chief_researcher' ? 'rgba(52,211,153,0.24)' : 'rgba(167,139,250,0.24)',
               }}>
@@ -1737,7 +1756,7 @@ export function SessionRow({ session, isSelected, onSelect, onEdit, onDelete, pi
             <svg className="w-3 h-3 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
           </button>}
           {pinnedIds && onTogglePinned && <button onClick={e => { e.stopPropagation(); onTogglePinned(session) }} className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-white/10" title={pinnedIds.has(session.session_id) ? '取消置顶' : '置顶'}>
-            <svg className="w-3 h-3" style={{ color: pinnedIds.has(session.session_id) ? '#f59e0b' : textMuted }} fill={pinnedIds.has(session.session_id) ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+            <svg className="w-3 h-3" style={{ color: pinnedIds.has(session.session_id) ? 'var(--text-warning)' : textMuted }} fill={pinnedIds.has(session.session_id) ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
           </button>}
         </div>
       </div>
@@ -1756,6 +1775,7 @@ type SearchHitTarget = { uuid?: string | null; timestamp?: string | null }
 
 // 简易模式右侧文件编辑栏: 复用代码对话 v2 的 CodeConversationPane (variant='sidebar'),
 // 按需加载避免简易模式首屏背上 CodeMirror 的 bundle.
+const SkillGraphPanel = lazy(() => import('./skill-graph-panel').then(module => ({ default: module.SkillGraphPanel })))
 const EasyFilesPane = lazy(() => import('./workspace/code-conversation-pane').then(module => ({ default: module.CodeConversationPane })))
 
 export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
@@ -2066,6 +2086,41 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [continueModalOpen, setContinueModalOpen] = useState(false)
   const [cooperablePcOpen, setCooperablePcOpen] = useState(false)
   const [skillMemoryModal, setSkillMemoryModal] = useState<null | 'skill' | 'memory' | 'git'>(null)
+  // 入口计数: 与面板「已启用 N/M」同源 (selection snapshot), 让用户不打开弹窗就能看到规模.
+  const [contextCounts, setContextCounts] = useState<null | {
+    skills: [number, number]
+    memories: [number, number]
+  }>(null)
+  useEffect(() => {
+    const sid = currentSession?.session_id || sessionId
+    if (!sid) { setContextCounts(null); return }
+    let cancelled = false
+    const load = () => api(`/api/sessions/${sid}/selection-snapshot`)
+      .then((res: any) => {
+        if (cancelled) return
+        const snap = res?.snapshot
+        if (!snap) { setContextCounts(null); return }
+        const skillTotal = Number(snap?.totals?.skills) || (Array.isArray(snap?.all_skills) ? snap.all_skills.length : 0)
+        const memoryTotal = Number(snap?.totals?.memories) || (Array.isArray(snap?.all_memories) ? snap.all_memories.length : 0)
+        setContextCounts({
+          skills: [Array.isArray(snap?.skills) ? snap.skills.length : 0, skillTotal],
+          memories: [Array.isArray(snap?.memories) ? snap.memories.length : 0, memoryTotal],
+        })
+      })
+      .catch(() => { if (!cancelled) setContextCounts(null) })
+    load()
+    // Quick Palette 注入/强调后广播此事件, 入口计数立刻跟着变 (避免两处显示不一致).
+    const onChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.sessionId && detail.sessionId !== sid) return
+      void load()
+    }
+    window.addEventListener('mobius:session-skills-changed', onChanged)
+    return () => {
+      cancelled = true
+      window.removeEventListener('mobius:session-skills-changed', onChanged)
+    }
+  }, [currentSession?.session_id, sessionId])
   // 会话内 Web 终端弹窗 (issue session / research agent 共用 ChatArea, 一处入口覆盖两类会话).
   const [terminalChoiceOpen, setTerminalChoiceOpen] = useState(false)
   const [terminalOpen, setTerminalOpen] = useState(false)
@@ -2141,6 +2196,24 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     return () => window.removeEventListener('mobius:request-open-file-in-sidebar', openFile)
   }, [currentProjectId, sessionId, setDisplayFilesOpen, blueprintBindPath])
   useEffect(() => { if (easyFilesOpen) setEasyFilesMounted(true) }, [easyFilesOpen])
+  // 文件浏览栏关闭: 简易模式与标准布局各用各的开关, 供右上角关闭按钮/Esc 共用.
+  const closeFilesPane = useCallback(() => {
+    if (layout === 'easy') setEasyFilesOpen(false)
+    else setDisplayFilesOpen(false)
+  }, [layout, setDisplayFilesOpen])
+  // 桌面端覆盖式文件抽屉: Esc 收起。若上层还有模态弹窗, 让弹窗先处理 Esc。
+  useEffect(() => {
+    if (isMobile) return
+    const open = layout === 'easy' ? easyFilesOpen : displayFilesOpen
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      closeFilesPane()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [isMobile, layout, easyFilesOpen, displayFilesOpen, closeFilesPane])
   // 左侧导航抽屉打开时收起文件抽屉 (两个抽屉不能同时开, 否则遮罩互相叠, 点不到东西)
   useEffect(() => {
     if (mobileNavOpen) setEasyFilesOpen(false)
@@ -2934,6 +3007,9 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [editingMsg, setEditingMsg] = useState<any>(null)
   const [runProjectPrompt, setRunProjectPrompt] = useState('')
   const [knowledgeEditorOpen, setKnowledgeEditorOpen] = useState(false)
+  const [skillGraphOpen, setSkillGraphOpen] = useState(false)
+  // 会话子图锚点: selection-snapshot 的技能 id (拉一次, 图谱打开时用)
+  const [skillGraphFocusIds, setSkillGraphFocusIds] = useState<string[] | undefined>(undefined)
   const isNewConversation = messages.length === 0 && (((currentSession as any)?.message_count || 0) === 0)
   const inputPlaceholder = editingMsg
     ? '编辑消息后按 Enter 重新发送...'
@@ -4029,6 +4105,20 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
 
   const isAdminUser = useStore(s => s.user?.role === 'admin')
 
+  // 技能图谱入口 (会话工具菜单 / 输入区按钮组 共用同一个打开逻辑):
+  // 打开图谱 + 拉取会话注入技能作为聚焦锚点 (设计案 §4.4)。
+  const openSkillGraph = useCallback(() => {
+    setSkillGraphOpen(true)
+    if (sessionId && skillGraphFocusIds === undefined) {
+      api(`/api/sessions/${sessionId}/selection-snapshot`)
+        .then((res: any) => {
+          const ids = (res?.snapshot?.skills || []).map((sk: any) => String(sk.id))
+          setSkillGraphFocusIds(ids.length > 0 ? ids : [])
+        })
+        .catch(() => setSkillGraphFocusIds([]))
+    }
+  }, [sessionId, skillGraphFocusIds])
+
   const renderAdvancedSessionActions = (variant: 'default' | 'compact' | 'menu') => (
     // 计数槽: Chat 不订阅快照, 条目计数由小组件自取 (只在计数变化时重渲染这一小块).
     <JsonlCountSlot store={historyStore}>
@@ -4066,6 +4156,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           onOpenSkill={() => setSkillMemoryModal('skill')}
           onOpenMemory={() => setSkillMemoryModal('memory')}
           onOpenGit={() => setSkillMemoryModal('git')}
+          onOpenSkillGraph={openSkillGraph}
         />
       )}
     </JsonlCountSlot>
@@ -4083,7 +4174,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     }),
     [isAdminUser, layout],
   )
-  const renderSessionToolGroup = (opts: { variant: 'default' | 'compact' | 'menu'; className: string; initialPanel: null | 'memory'; persistActivePanel?: boolean }) => (
+  const renderSessionToolGroup = (opts: { variant: 'default' | 'compact' | 'menu'; className: string; initialPanel: null | 'skill' | 'memory' | 'git'; persistActivePanel?: boolean }) => (
     <UnifiedButtonGroup
       className={opts.className}
       aria-label="会话统一按钮组"
@@ -4179,19 +4270,28 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           </div>
         </div>
       )}
+      {skillGraphOpen && sessionId && (
+        <Suspense fallback={null}>
+          <SkillGraphPanel
+            onClose={() => setSkillGraphOpen(false)}
+            focusSkillIds={skillGraphFocusIds}
+            sessionId={sessionId}
+          />
+        </Suspense>
+      )}
       {knowledgeEditorOpen && currentProjectId && currentIssueId && (
         <KnowledgeEditorModal
           projectId={currentProjectId}
           issueId={currentIssueId}
-          onClose={() => setKnowledgeEditorOpen(false)}
+          onClose={() => closeMobileSheet(() => setKnowledgeEditorOpen(false))}
         />
       )}
-      {layout === 'easy' && skillMemoryModal && (
+      {skillMemoryModal && (
         <SessionSkillMemoryModal
           sessionId={currentSession?.session_id || sessionId}
           projectId={currentProjectId || undefined}
           initialPanel={skillMemoryModal}
-          onClose={() => setSkillMemoryModal(null)}
+          onClose={() => closeMobileSheet(() => setSkillMemoryModal(null))}
         />
       )}
       {/* 声明可合作计算机: 勾选 aimux remote → 生成声明文本作为消息发给当前会话 agent (不写 Memory) */}
@@ -4199,8 +4299,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <RemoteComputeMemoryModal
           baseUrl={`/api/projects/${currentProjectId}/memories`}
           mode="announce"
-          onClose={() => setCooperablePcOpen(false)}
-          onAnnounce={(body) => { handleAnnouncePc(body); setCooperablePcOpen(false) }}
+          onClose={() => closeMobileSheet(() => setCooperablePcOpen(false))}
+          onAnnounce={(body) => { handleAnnouncePc(body); closeMobileSheet(() => setCooperablePcOpen(false)) }}
         />
       )}
       {layout === 'easy' && (
@@ -4310,6 +4410,23 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           </div>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* 窄屏/窄中栏: 侧栏被 CSS 隐藏, 这里补一个入口用弹窗管理 Skill/Memory
+              (critique P1: 常规模式移动端此前完全没有入口). */}
+          {(isMobile || chatBodyNarrow) && (
+            <HeaderActionButton
+              tone="neutral"
+              iconOnly
+              title={contextCounts
+                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
+                : '记忆和技能'}
+              aria-label={contextCounts
+                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
+                : '记忆和技能'}
+              disabled={!sessionId}
+              onClick={() => setSkillMemoryModal('skill')}
+              icon={<BrainCircuit className="h-3.5 w-3.5" strokeWidth={1.9} />}
+            />
+          )}
           {/* Stop: 终止当前 turn — 独立于发送按钮, 保持常驻可见.
               去描边只留红底, 上下 padding 补回 1px 边框的占位以保持与相邻按钮等高.
               Borderless red fill only; the extra vertical padding replaces the 1px border so the pill keeps its height. */}
@@ -4435,15 +4552,19 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       {/* body 外层水平壳: chat-body (flex-1) + 简易模式右侧文件编辑栏. 壳常驻渲染
           (default/stacked 下只是多一层等宽包裹, 零视觉变化), 保证 easy↔default 切换布局时
           chat-body 不因父结构变化而重挂. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
       {/* body: 默认横向分栏，JsonlView 与输入/skill-memory 之间可拖拽调宽；初始 68/32。
           窄屏改纵向堆叠 (见 index.css .mobius-chat-body).
           layout='stacked' 时附加 mobius-chat-body--stacked, 与视口无关地强制纵向堆叠 (代码对话模式).
           easy + 文件栏打开时右 padding 收回 (空间让给文件栏, padding 平滑过渡避免内容跳动). */}
       <div
         ref={chatBodyRef}
-        className={`mobius-chat-body flex-1 flex min-h-0 min-w-0${layout === 'stacked' ? ' mobius-chat-body--stacked' : ''}${layout === 'easy' ? ' mobius-chat-body--easy' : ''}${chatBodyNarrow ? ' mobius-chat-body--narrow' : ''}`}
-        style={layout === 'easy' ? { paddingLeft: isMobile ? '12px' : '10%', paddingRight: easyFilesOpen ? '0' : (isMobile ? '12px' : '10%'), transition: 'padding .2s ease' } : undefined}
+        className={`mobius-chat-body relative flex-1 flex min-h-0 min-w-0${layout === 'stacked' ? ' mobius-chat-body--stacked' : ''}${layout === 'easy' ? ' mobius-chat-body--easy' : ''}${chatBodyNarrow ? ' mobius-chat-body--narrow' : ''}`}
+        style={layout === 'easy' ? {
+          paddingLeft: isMobile ? '12px' : '10%',
+          // 文件侧栏在桌面端是覆盖式抽屉, 不再占位; padding 恒定, 开合不重排主内容.
+          paddingRight: isMobile ? '12px' : '10%',
+        } : undefined}
       >
         {/* 左侧: JSONL 视图，自动占满右栏之外的剩余宽度。
             快照订阅在面板内部 (Chat 不随每条数据重渲染); 条目驱动的自动滚底由旁边的 EntriesAutoScroll 承担. */}
@@ -4561,6 +4682,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   }}
                   onInjectSkill={() => setSkillMemoryModal('skill')}
                   onInjectMemory={() => setSkillMemoryModal('memory')}
+                  skillMemoryCounts={contextCounts}
                   onInjectGit={() => setSkillMemoryModal('git')}
                   onOpenFileChanges={() => setFileChangesOpen(true)}
                   onOpenBashCommands={() => setBashCommandsOpen(true)}
@@ -4568,6 +4690,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   onOpenTerminal={() => setTerminalChoiceOpen(true)}
                   onOpenCooperablePc={() => setCooperablePcOpen(true)}
                   onOpenKnowledge={() => setKnowledgeEditorOpen(true)}
+                  onOpenSkillGraph={openSkillGraph}
                   onToggleJsonlMeta={() => setShowJsonlMeta(value => !value)}
                   showJsonlMeta={showJsonlMeta}
                   onSendProjectKnowledge={sendProjectKnowledgePrompt}
@@ -4619,6 +4742,12 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                         setInput(input.slice(0, start) + '\n' + input.slice(end))
                         requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = start + 1 })
                       }
+                      return
+                    }
+                    if (e.metaKey || e.ctrlKey) {
+                      // Ctrl/⌘+Enter = 插队: 打断当前任务并立即执行这句
+                      e.preventDefault()
+                      send(true)
                       return
                     }
                     e.preventDefault()
@@ -4790,7 +4919,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   buttonClassName="h-7 w-7 rounded-full"
                   iconClassName="h-[17px] w-[17px]"
                   style={{
-                    color: theme !== 'light' ? '#d1d5db' : '#374151',
+                    color: 'var(--text-secondary)',
                     border: `1px solid ${inputMenuOpen ? 'rgba(96,165,250,0.38)' : (theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)')}`,
                     background: inputMenuOpen ? 'rgba(59,130,246,0.12)' : undefined,
                   }}
@@ -4840,7 +4969,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 iconClassName="h-[17px] w-[17px]"
                 className={`assistant-session-input__voice assistant-session-input__voice--${voiceState}`}
                 style={{
-                  color: voiceState === 'recording' ? '#f87171' : (voiceState === 'transcribing' ? '#38bdf8' : (theme !== 'light' ? '#d1d5db' : '#374151')),
+                  color: voiceState === 'recording' ? 'var(--text-danger)' : (voiceState === 'transcribing' ? 'var(--accent-primary)' : ('var(--text-secondary)')),
                   border: `1px solid ${voiceState === 'recording' ? 'rgba(248,113,113,0.34)' : (voiceState === 'transcribing' ? 'rgba(56,189,248,0.34)' : (theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'))}`,
                   background: voiceState === 'recording' ? 'rgba(239,68,68,0.13)' : (voiceState === 'transcribing' ? 'rgba(14,165,233,0.12)' : undefined),
                 }}
@@ -4860,7 +4989,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   ? (theme !== 'light' ? '#374151' : '#e5e7eb')
                   : (theme !== 'light' ? '#ffffff' : '#111827')
                 const sendFg = sendDisabled
-                  ? (theme !== 'light' ? '#6b7280' : '#9ca3af')
+                  ? (theme !== 'light' ? 'var(--text-muted)' : 'var(--text-secondary)')
                   : (theme !== 'light' ? '#111827' : '#ffffff')
                 return (
                   <>
@@ -4873,7 +5002,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                       buttonClassName="h-7 w-7 rounded-full"
                       iconClassName="h-[17px] w-[17px]"
                       style={{
-                        color: theme !== 'light' ? '#d1d5db' : '#374151',
+                        color: 'var(--text-secondary)',
                         border: `1px solid ${theme !== 'light' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
                       }}
                       icon={<Zap className="w-[17px] h-[17px]" />}
@@ -4913,7 +5042,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           ) : renderSessionToolGroup({
             variant: 'default',
             className: 'mobius-chat-input-side flex min-h-0 flex-1 flex-col overflow-y-auto p-3 pt-0',
-            initialPanel: 'memory',
+            initialPanel: 'skill',
             persistActivePanel: true,
           }))}
         </div>
@@ -4929,12 +5058,15 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           minWidth={easyFilesSidebarMinWidth}
           maxWidth={easyFilesSidebarMaxWidth}
           side="right"
-          // 移动端右侧栏走抽屉 (覆盖式, 不占位), 开合由 easyFilesOpen 驱动; 桌面端仍靠 hidden 隐藏
+          // 桌面端右栏也改成覆盖式抽屉: 不占文档流, 打开不再压缩聊天区.
+          // 移动端仍走底部抽屉 (由 mobileOpen 控制).
+          overlay
           className={`border-l flex overflow-hidden${layout === 'easy' && !isMobile && !easyFilesOpen ? ' hidden' : ''}`}
           style={{ borderColor: 'var(--border-color)' }}
           data-testid="easy-files-sidebar"
           mobileOpen={isMobile ? easyFilesOpen : undefined}
-          onMobileClose={() => setEasyFilesOpen(false)}
+          onClose={closeFilesPane}
+          onMobileClose={closeFilesPane}
         >
           {(easyFilesBindPath || projectForSession?.bind_path) ? (
             <Suspense
@@ -5049,21 +5181,21 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <SessionInputReplayModal
           sessionId={sessionId}
           onPick={applyReplayedInput}
-          onClose={() => setInputReplayOpen(false)}
+          onClose={() => closeMobileSheet(() => setInputReplayOpen(false))}
         />
       )}
 
       {fileChangesOpen && sessionId && (
         <SessionFileChangesModal
           sessionId={sessionId}
-          onClose={() => setFileChangesOpen(false)}
+          onClose={() => closeMobileSheet(() => setFileChangesOpen(false))}
         />
       )}
 
       {bashCommandsOpen && sessionId && (
         <SessionBashCommandsModal
           sessionId={sessionId}
-          onClose={() => setBashCommandsOpen(false)}
+          onClose={() => closeMobileSheet(() => setBashCommandsOpen(false))}
         />
       )}
 
@@ -5105,15 +5237,15 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
       )}
 
       {terminalChoiceOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div className="mobius-sheet-overlay fixed inset-0 z-[60] flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             aria-label="关闭终端打开方式选择"
-            onClick={() => setTerminalChoiceOpen(false)}
+            onClick={() => closeMobileSheet(() => setTerminalChoiceOpen(false))}
           />
           <div
-            className="relative flex w-[min(420px,calc(100vw-32px))] flex-col gap-3 rounded-2xl p-4 shadow-2xl"
+            className="mobius-sheet-panel relative flex w-[min(420px,calc(100vw-32px))] flex-col gap-3 rounded-2xl p-4 shadow-2xl"
             style={{ background: 'var(--modal-bg)', border: '1px solid var(--border-color)' }}
             onClick={event => event.stopPropagation()}
           >
@@ -5122,7 +5254,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
               <h3 className="min-w-0 flex-1 text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>打开终端</h3>
               <button
                 type="button"
-                onClick={() => setTerminalChoiceOpen(false)}
+                onClick={() => closeMobileSheet(() => setTerminalChoiceOpen(false))}
                 title="关闭"
                 className="flex h-7 w-7 items-center justify-center rounded-xl border transition-colors hover:bg-[var(--bg-card-hover)]"
                 style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
@@ -5135,7 +5267,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 type="button"
                 onClick={() => {
                   setTerminalMode('cwd')
-                  setTerminalChoiceOpen(false)
+                  closeMobileSheet(() => setTerminalChoiceOpen(false))
                   setTerminalOpen(true)
                 }}
                 className="flex min-h-[58px] w-full items-center gap-3 rounded-xl border px-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
@@ -5151,7 +5283,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                 type="button"
                 onClick={() => {
                   setTerminalMode('agent')
-                  setTerminalChoiceOpen(false)
+                  closeMobileSheet(() => setTerminalChoiceOpen(false))
                   setTerminalOpen(true)
                 }}
                 className="flex min-h-[58px] w-full items-center gap-3 rounded-xl border px-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"

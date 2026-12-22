@@ -78,7 +78,7 @@ function PlanRow({ index, step }: { index: number; step: PlanStep }) {
           </div>
         )}
         {depParts.length > 0 && (
-          <div className="mt-0.5 text-[length:var(--fs-2xs)] font-mono text-[var(--text-dimmed)]">{depParts.join(' · ')}</div>
+          <div className="mt-0.5 text-[length:var(--fs-2xs)] font-mono text-[var(--text-muted)]">{depParts.join(' · ')}</div>
         )}
       </div>
     </div>

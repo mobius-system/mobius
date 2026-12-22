@@ -3,7 +3,7 @@
  *
  * 用 playwright 驱动真实浏览器访问测试服前端 (127.0.0.1:33316), 覆盖:
  *   1. 未选择模式时访问用户主页 → 弹出模式选择弹窗
- *   2. 选择简易模式 → 进入 /u/admin/easy_mode
+ *   2. 选择简易模式 → 进入 /u/yiteam-admin/easy_mode
  *   3. 刷新后保持简易模式 (localStorage 持久化 + 路由接管用户主页)
  *   4. 主题菜单关闭简易模式 → 回到专业模式对应页面
  *   5. 专业模式带 session 切到简易模式 → 简易模式直接选中同一会话
@@ -29,7 +29,7 @@ page.setDefaultTimeout(15000)
 
 // 登录: 直接走 API 拿 token 写入 localStorage, 跳过登录页交互
 const loginResp = await page.request.post(`${BASE}/api/auth/login`, {
-  data: { username: 'admin', password: 'admin' },
+  data: { username: 'yiteam-admin', password: 'yiteam-admin' },
 })
 assert.equal(loginResp.status(), 200, 'admin 登录接口应返回 200')
 const { token, user } = await loginResp.json()
@@ -42,17 +42,17 @@ await page.evaluate(() => window.localStorage.removeItem('layout_mode'))
 
 try {
   // --- 1. 未选模式 → 用户主页弹模式选择框 ---
-  await page.goto(`${BASE}/u/admin`)
+  await page.goto(`${BASE}/u/yiteam-admin`)
   await page.waitForSelector('[data-testid="layout-mode-choice"]')
   record('未选择模式时访问用户主页 → 弹出模式选择弹窗', true)
 
   // --- 2. 选择简易模式 ---
   await page.click('[data-testid="choose-easy-mode"]')
   await page.waitForSelector('[data-page="easy-mode"]', { state: 'attached', timeout: 15000 })
-  record('选择简易模式 → 进入 /u/admin/easy_mode', true, page.url())
+  record('选择简易模式 → 进入 /u/yiteam-admin/easy_mode', true, page.url())
 
   // --- 3. 刷新后保持简易模式 (用户主页被接管) ---
-  await page.goto(`${BASE}/u/admin`)
+  await page.goto(`${BASE}/u/yiteam-admin`)
   await page.waitForSelector('[data-page="easy-mode"], [data-testid="easy-recent-sessions"]', { state: 'attached', timeout: 15000 })
   record('简易模式下访问用户主页 → 自动重定向到 easy_mode', true, page.url())
   const stored = await page.evaluate(() => window.localStorage.getItem('layout_mode'))
@@ -76,7 +76,7 @@ try {
   record('layout_mode 更新为 normal_mode', true)
 
   // --- 5. 专业模式访问用户主页不再弹选择框 ---
-  await page.goto(`${BASE}/u/admin`)
+  await page.goto(`${BASE}/u/yiteam-admin`)
   await page.waitForTimeout(1200)
   const modalVisible = await page.locator('[data-testid="layout-mode-choice"]').count()
   assert.equal(modalVisible, 0, '已选专业模式后访问用户主页不应再弹选择框')
@@ -92,7 +92,7 @@ try {
   let issueUrl = null
   if (issuesResp && issuesResp.ok()) {
     const issues = await issuesResp.json()
-    if (Array.isArray(issues) && issues.length > 0) issueUrl = `/u/admin/p/${proj.id}/i/${issues[0].id}`
+    if (Array.isArray(issues) && issues.length > 0) issueUrl = `/u/yiteam-admin/p/${proj.id}/i/${issues[0].id}`
   }
   if (issueUrl) {
     await page.goto(`${BASE}${issueUrl}`)
@@ -100,7 +100,7 @@ try {
     record('未选模式时访问 Issue 会话页 → 也弹模式选择框 (被接管)', true, issueUrl)
     // 从 Issue 页选简易模式 → 应回 easy_mode
     await page.click('[data-testid="choose-easy-mode"]')
-    await page.waitForURL('**/u/admin/easy_mode**')
+    await page.waitForURL('**/u/yiteam-admin/easy_mode**')
     record('Issue 页选择简易模式 → 跳转 easy_mode', true, page.url())
   } else {
     record('Issue 页接管验证 (跳过: 测试服无 Issue 数据)', true)

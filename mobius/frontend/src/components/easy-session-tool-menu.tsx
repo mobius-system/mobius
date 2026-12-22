@@ -2,13 +2,14 @@
 // 简易模式会话页: 输入框左侧的「会话工具」按钮 (issue 2026-10-13 改造).
 // 点击展开小弹窗, 包含 9 类工具 (3 个子菜单 + 6 个直执行):
 //   ▸ 子菜单: 切换会话 / 语言
-//   ▸ 直执行: 文件改动 / Bash 命令 / 终端 / 知识 / 注入 Skill/Memory/Git
+//   ▸ 直执行: 文件改动 / Bash 命令 / 终端 / 知识 / 注入 Git
 // 附件上传 (Paperclip) 已移至输入框右侧独立按钮.
 // =====================================================================
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BookMarked, Database, Eye, FileDiff, GitBranch, Library, MonitorCheck, Puzzle, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
+import { BookMarked, Database, Eye, FileDiff, GitBranch, MonitorCheck, Network, RotateCcw, Server, SquareTerminal, Wrench } from 'lucide-react'
 import { api } from '../store'
+import { closeMobileSheet } from '../services/mobile-sheet'
 
 export type EasySessionLite = {
   session_id: string
@@ -32,9 +33,9 @@ export type EasyToolMenuProps = {
   language?: 'zh' | 'en'
   /** 切换语言回调 */
   onChangeLanguage?: (next: 'zh' | 'en') => void
-  /** 打开 skill 注入弹窗 */
+  /** 打开 skill 注入弹窗 (已由输入区「记忆和技能」单入口承接, 保留字段兼容旧调用方) */
   onInjectSkill?: () => void
-  /** 打开 memory 注入弹窗 */
+  /** 打开 memory 注入弹窗 (同上) */
   onInjectMemory?: () => void
   /** 打开 git 注入弹窗 (查看当前项目 Git 仓库) */
   onInjectGit?: () => void
@@ -50,6 +51,8 @@ export type EasyToolMenuProps = {
   onOpenCooperablePc?: () => void
   /** 打开知识编辑器 */
   onOpenKnowledge?: () => void
+  /** 打开技能关系图谱 (聚焦当前会话注入的技能) */
+  onOpenSkillGraph?: () => void
   /** 切换 JSONL 时间与序号显示 */
   onToggleJsonlMeta?: () => void
   /** 当前是否显示 JSONL 时间与序号 (用于切换图标/文案) */
@@ -105,13 +108,13 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
 
   useLayoutEffect(() => {
     if (!open) return
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') closeMobileSheet(() => setOpen(false)) }
     const onClickOutside = (e: MouseEvent) => {
       const t = e.target as Node | null
       if (!t) return
       if (buttonRef.current?.contains(t)) return
       if (popupRef.current?.contains(t)) return
-      setOpen(false)
+      closeMobileSheet(() => setOpen(false))
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClickOutside)
@@ -223,6 +226,16 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
                 isDark={isDark}
               />
             ) : null}
+            {/* 7.2b 技能图谱: 以当前会话注入技能为锚点看关系 (设计案 §4.4 最有价值入口) */}
+            {props.onOpenSkillGraph ? (
+              <ToolItem
+                icon={<Network className="h-3.5 w-3.5" strokeWidth={2} />}
+                label="技能图谱"
+                tooltip="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
+                onClick={() => { setOpen(false); props.onOpenSkillGraph?.() }}
+                isDark={isDark}
+              />
+            ) : null}
             {/* 7.4 JSONL 时间与序号显示切换 (toggle) */}
             {props.onToggleJsonlMeta ? (
               <ToolItem
@@ -246,28 +259,7 @@ export function EasySessionToolMenu(props: EasyToolMenuProps) {
               />
             ) : null}
             <div className="my-1 border-t" style={{ borderColor: 'var(--border-color)' }} />
-            {/* 8. 注入 Skill — 沿用 AdvancedSessionActions 的禁用规则: !hasSession 禁用 */}
-            {props.onInjectSkill ? (
-              <ToolItem
-                icon={<Puzzle className="h-3.5 w-3.5" strokeWidth={2} />}
-                label="注入 Skill"
-                tooltip={props.hasSession ? '向当前会话注入 Skill' : '需要先打开一个会话'}
-                disabled={!props.hasSession}
-                onClick={() => { setOpen(false); props.onInjectSkill?.() }}
-                isDark={isDark}
-              />
-            ) : null}
-            {/* 6. 注入 Memory — 沿用 AdvancedSessionActions 的禁用规则: !hasSession 禁用 */}
-            {props.onInjectMemory ? (
-              <ToolItem
-                icon={<Library className="h-3.5 w-3.5" strokeWidth={2} />}
-                label="注入 Memory"
-                tooltip={props.hasSession ? '向当前会话注入 Memory' : '需要先打开一个会话'}
-                disabled={!props.hasSession}
-                onClick={() => { setOpen(false); props.onInjectMemory?.() }}
-                isDark={isDark}
-              />
-            ) : null}
+            {/* Skill/Memory 统一走输入区的「记忆和技能」单入口, 工具菜单不再重复放这两项. */}
             {/* 11. 注入 Git — 沿用 AdvancedSessionActions 的禁用规则: !hasSession || !hasProject 禁用 */}
             {props.onInjectGit ? (
               <ToolItem
@@ -307,7 +299,7 @@ function ToolItem({ icon, label, subLabel, onClick, isDark, tooltip, disabled }:
     >
       <span className="flex-shrink-0" style={{ color: isDark ? '#9ca3af' : '#64748b' }}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {subLabel ? <span className="text-[10px] flex-shrink-0 px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>{subLabel}</span> : null}
+      {subLabel ? <span className="text-[length:var(--fs-xs)] flex-shrink-0 px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>{subLabel}</span> : null}
     </button>
   )
 }

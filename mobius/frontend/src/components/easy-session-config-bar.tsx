@@ -9,12 +9,14 @@
 //   记忆和技能: 复用 SkillMemoryPicker 的单入口弹窗形态, 默认排除集取任务级 context-preview
 // =====================================================================
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, FolderKanban, FolderOpen, Languages, ListChecks, Type } from 'lucide-react'
+import { Brain, BrainCircuit, FolderKanban, FolderOpen, Languages, ListChecks, Type } from 'lucide-react'
 import { api } from '../store'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry } from '../services/handle-stale-chunk'
 import { fetchGlobalDefaultModel, resolveDefaultModelKey } from '../services/global-default-model'
 import { EasySessionProjectSelector } from './easy-session-project-selector'
+import { SkillMemoryQuickPicker } from './skill-memory-quick-picker'
+import { useIsMobile } from './resizable-panel'
 
 // 路径选择弹窗只有点"浏览"才出现, 按需加载 — 否则欢迎页配置条会把整个 modals 模块
 // (连带 markdown 渲染栈)算进简易模式首屏.
@@ -123,13 +125,15 @@ export function EasySessionModeTabs({ selection, onChange }: {
   )
 }
 
-export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject }: {
+export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject, onOpenMarket }: {
   selection: EasySessionSelection
   onChange: (next: EasySessionSelection) => void
   projects: ProjectLite[]
   dark: boolean
   /** 打开「新建项目」弹窗 (项目选择器的 + 入口) */
   onCreateProject: () => void
+  /** 打开技能市场 (Skill 弹窗入口) */
+  onOpenMarket?: () => void
 }) {
   const [pathPickerOpen, setPathPickerOpen] = useState(false)
   const [projectIssues, setProjectIssues] = useState<any[]>([])
@@ -143,6 +147,18 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
   // effect 里要读最新 selection / onChange, 但不能把它们放进依赖(会重复触发), 用 ref 兜住
   const latestRef = useRef({ selection, onChange })
   latestRef.current = { selection, onChange }
+
+  // Quick Picker: 桌面端快路径 (与执行页 Quick Palette 对称); 移动端直接开完整弹窗.
+  const [quickPickerOpen, setQuickPickerOpen] = useState(false)
+  const [fullPanelRequest, setFullPanelRequest] = useState<{ kind: 'skill' | 'memory'; seq: number } | null>(null)
+  const skillMemoryEntryRef = useRef<HTMLButtonElement | null>(null)
+  const isMobile = useIsMobile()
+  // 入口计数 (与完整弹窗同源口径: 欢迎页无锁定/互斥, 启用 = 未被排除)
+  const enabledSkillCount = availSkills.filter(s => !selection.excludedSkills.includes(s.id)).length
+  const enabledMemoryCount = availMemories.filter(m => !selection.excludedMemories.includes(m.id)).length
+  const enabledTotal = enabledSkillCount + enabledMemoryCount
+  const availableTotal = availSkills.length + availMemories.length
+  const hasValidValue = enabledTotal > 0
 
   const { createProject, projectId, issueId } = selection
 
@@ -189,7 +205,12 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
       body: JSON.stringify({ name: ' ', description: ' ', excluded_skill_ids: [], excluded_memory_ids: [], include_defaults: true, include_body: false, include_item_bodies: false }),
     }).then((p: any) => {
       if (!alive) return
-      const skills: PickItem[] = (p?.sources?.skills || []).map((s: any) => ({ id: s.id, name: s.name, description: s.description, scope: s.scope || 'project', dirName: s.dirName }))
+      const skills: PickItem[] = (p?.sources?.skills || []).map((s: any) => ({
+        id: s.id, name: s.name, description: s.description,
+        scope: s.scope || 'project', dirName: s.dirName,
+        market: s.market || null,
+        meta: s.meta || null,
+      }))
       const memories: PickItem[] = (p?.sources?.memories || []).map((m: any) => ({ id: m.id, name: m.name, description: m.description, scope: m.scope || 'project' }))
       setAvailSkills(skills)
       setAvailMemories(memories)
@@ -344,9 +365,61 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
         </>
       )}
       {/* 模型选择已移至输入框右下的模型 pill (EasySessionModelPill), 语言默认 zh 不再展示 */}
+      {/* 欢迎页「记忆和技能」单入口: 桌面端 → Quick Picker (搜索即勾选/查看, 快路径),
+          移动端 / 「打开完整面板」→ SkillMemoryPicker 完整弹窗 (套件分组 / scope 筛选 / 批量).
+          用户要求不拆成两个按钮 (issue 2026-11-12). */}
+      <button
+        type="button"
+        ref={skillMemoryEntryRef}
+        onClick={() => {
+          if (isMobile) {
+            setFullPanelRequest({ kind: 'skill', seq: (fullPanelRequest?.seq ?? 0) + 1 })
+            return
+          }
+          setQuickPickerOpen(v => !v)
+        }}
+        title="选择本次会话启用的 Skill 与 Memory"
+        aria-label={`记忆和技能：${enabledTotal}/${availableTotal} 已启用`}
+        aria-haspopup={isMobile ? undefined : 'dialog'}
+        aria-expanded={isMobile ? undefined : quickPickerOpen}
+        data-has-value={hasValidValue ? 'true' : 'false'}
+        className="h-7 min-w-0 max-w-[168px] justify-between gap-1 px-2 rounded-lg border text-[length:var(--fs-sm)] flex items-center transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
+        style={{
+          borderColor: hasValidValue ? 'rgba(59,130,246,0.72)' : 'var(--input-border)',
+          color: hasValidValue ? 'var(--accent-primary)' : 'var(--text-secondary)',
+          boxShadow: hasValidValue ? '0 0 0 1px rgba(59,130,246,0.08)' : undefined,
+        }}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 truncate">
+          <BrainCircuit className="h-[16px] w-[16px] flex-shrink-0" strokeWidth={2} />
+          记忆和技能
+        </span>
+        <span className="shrink-0 tabular-nums text-[length:var(--fs-xs)]" style={{ color: hasValidValue ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
+          {enabledTotal}/{availableTotal}
+        </span>
+      </button>
+      {!isMobile && quickPickerOpen && (
+        <SkillMemoryQuickPicker
+          skills={availSkills}
+          memories={availMemories}
+          excludedSkills={new Set(selection.excludedSkills)}
+          excludedMemories={new Set(selection.excludedMemories)}
+          onToggleSkill={id => toggleExcluded('skill', id)}
+          onToggleMemory={id => toggleExcluded('memory', id)}
+          anchorRef={skillMemoryEntryRef}
+          onClose={() => setQuickPickerOpen(false)}
+          onOpenFullPanel={kind => {
+            setQuickPickerOpen(false)
+            setFullPanelRequest({ kind, seq: (fullPanelRequest?.seq ?? 0) + 1 })
+          }}
+        />
+      )}
       <SkillMemoryPicker
         singleTrigger
+        triggerless
+        openRequest={fullPanelRequest}
         dark={dark}
+        onOpenMarket={onOpenMarket}
         skills={availSkills}
         memories={availMemories}
         excludedSkills={new Set(selection.excludedSkills)}
@@ -354,7 +427,8 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
         onToggleSkill={id => toggleExcluded('skill', id)}
         onToggleMemory={id => toggleExcluded('memory', id)}
         onBulkToggle={bulkExcluded}
-        emptySkillText={issueId ? '该任务未启用 Skill' : '暂无用户级或内置 Skill'}
+        emptySkillText="暂无 Skill"
+        emptyMemoryText="暂无 Memory"
       />
     </>
   )

@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import re
@@ -134,6 +135,15 @@ def build_frontend(
     return staging_public_dir
 
 
+def _rename_path(src: Path, dst: Path) -> None:
+    try:
+        src.rename(dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        shutil.move(str(src), str(dst))
+
+
 def promote_frontend_build(staging_dir: Path, step_label: str = "[2/4]") -> None:
     print()
     print(f"=== {step_label} promote compiled frontend ===", flush=True)
@@ -146,18 +156,18 @@ def promote_frontend_build(staging_dir: Path, step_label: str = "[2/4]") -> None
     moved_current_public = False
     try:
         if PUBLIC_DIR.exists():
-            PUBLIC_DIR.rename(BACKUP_PUBLIC_DIR)
+            _rename_path(PUBLIC_DIR, BACKUP_PUBLIC_DIR)
             moved_current_public = True
-        staging_dir.rename(PUBLIC_DIR)
+        _rename_path(staging_dir, PUBLIC_DIR)
     except Exception:
         if moved_current_public and not PUBLIC_DIR.exists() and BACKUP_PUBLIC_DIR.exists():
-            BACKUP_PUBLIC_DIR.rename(PUBLIC_DIR)
+            _rename_path(BACKUP_PUBLIC_DIR, PUBLIC_DIR)
         raise
 
     _db_src = BACKUP_PUBLIC_DIR / "desktop-builds"
     _db_dst = PUBLIC_DIR / "desktop-builds"
     if _db_src.is_dir() and not _db_dst.exists():
-        _db_src.rename(_db_dst)
+        _rename_path(_db_src, _db_dst)
 
     if BACKUP_PUBLIC_DIR.exists():
         shutil.rmtree(BACKUP_PUBLIC_DIR)
