@@ -144,11 +144,11 @@ migrateUserGroups();
 // Seed the reserved system account only after the default group exists.
 ensureReservedSystemUser();
 
-// ===== users: 外部登录层用到的列 =====
+// ===== users: 外部登录层用到的列 + 本地封禁表 =====
 // auth_subject = 外部账号 id (与 users.id 相同; 管理员和 local 模式下为空);
-// auth_email = 该行绑定的外部登录名 (密码授权首选); externally_banned_at = 外部封禁生效时间 (同时 token_version+1).
+// auth_email = 该行绑定的外部登录名 (密码授权首选). 封禁在外部不存在, 由本地表 user_bans 管理.
 // Columns used by the login layer. auth_subject equals users.id (empty for admins and in local mode);
-// auth_email is the external login; externally_banned_at marks an applied external ban.
+// auth_email is the external login. Bans exist only locally, in the user_bans table.
 function migrateUsersAuthSubject() {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c: any) => c.name);
   const add = (name: string, ddl: string) => {
@@ -156,10 +156,9 @@ function migrateUsersAuthSubject() {
   };
   add('auth_subject', 'TEXT');
   add('auth_email', 'TEXT');
-  add('externally_banned_at', 'TEXT');
-  add('externally_banned_reason', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_subject ON users(auth_subject) WHERE auth_subject IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_email ON users(auth_email) WHERE auth_email IS NOT NULL');
+  require('./backend/repositories/user-bans').ensureUserBansTable();
 }
 migrateUsersAuthSubject();
 

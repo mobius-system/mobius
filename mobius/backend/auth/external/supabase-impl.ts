@@ -2,9 +2,11 @@
  * SupabaseLoginProvider —— 把登录层接口落到 Supabase Auth（GoTrue）上。
  * SupabaseLoginProvider — the login-layer interface backed by Supabase Auth (GoTrue).
  *
- * 只做三件事：校验密码、读两张 meta 表、写自己的那张 meta 表。不建号、不改密、不封禁。
+ * 只做三件事：校验密码、读两张 meta 表、写自己的那张 meta 表。不建号、不改密、不封禁——
+ * 外部没有任何封禁逻辑，封禁完全在本地表 user_bans 里。
  * Does three things only: verify passwords, read the two meta tables, write its own meta table.
- * Never creates accounts, changes passwords or bans anyone.
+ * Never creates accounts, changes passwords or bans anyone — the external side has no ban logic;
+ * bans live entirely in the local user_bans table.
  *
  * GoTrue 对"密码错"和"邮箱不存在"都回同一句 400 invalid_grant，所以 authenticate 分不出来，
  * 统一返回 invalid——正好是 routes/auth.ts 一直以来的响应。
@@ -18,7 +20,6 @@
 import type { AuthenticateResult, ExternalMeta, LoginProvider, UserPrivilege } from '../login-provider';
 import { findOrProvisionFromIdentity, authEmailForUsername } from '../identity-store';
 import { AUTH } from '../../config';
-import { noteExternalStatus } from '../ban-cache';
 
 type Http = { status: number; json: any; text: string };
 
@@ -112,7 +113,6 @@ export class SupabaseLoginProvider implements LoginProvider {
       }
       if (r.status === 200 && r.json?.user) {
         const u = r.json.user;
-        if (u.deleted_at || u.banned_until) { noteExternalStatus(u.id, true, u.deleted_at ? 'deleted' : 'banned'); return { ok: false, reason: 'banned' }; }
         const resolved = findOrProvisionFromIdentity({
           subject: u.id,
           identifier: username,
@@ -120,6 +120,8 @@ export class SupabaseLoginProvider implements LoginProvider {
           email: u.email || email,
           displayName: u.user_metadata?.display_name,
         });
+        /* 本地封禁表命中：403，不建行。Soft-deleted locally: refuse, do not resurrect. */
+        if (resolved.blocked === 'banned') return { ok: false, reason: 'banned' };
         /* 管理员软删的本地行：不放行，也不复活。Locally soft-deleted row: refuse, do not resurrect. */
         if (resolved.blocked === 'deleted') return { ok: false, reason: 'invalid' };
         /* 外部账号绑到了管理员行：配置错误，不放行。External account linked to an admin row: refuse. */
@@ -127,10 +129,8 @@ export class SupabaseLoginProvider implements LoginProvider {
           console.error(`[auth] external subject ${u.id} resolves to admin row "${resolved.user.username}"; refusing (admins never authenticate externally)`);
           return { ok: false, reason: 'invalid' };
         }
-        noteExternalStatus(u.id, false);
         return { ok: true, user: resolved.user, created: resolved.created };
       }
-      if (r.status === 403 || r.json?.error === 'user_banned') return { ok: false, reason: 'banned' };
       if (r.status === 429 || r.status >= 500) return { ok: false, reason: 'unavailable' };
       /* 400 invalid_grant：密码错或邮箱不存在，换下一个候选。Wrong password or unknown email: next candidate. */
     }
@@ -185,23 +185,5 @@ export class SupabaseLoginProvider implements LoginProvider {
     const capabilities: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(meta.data)) if (!META_NON_CAPABILITY.has(k)) capabilities[k] = v;
     return { subject, capabilities, source: 'external-readonly', resolvedAt: new Date().toISOString() };
-  }
-
-  /* ───────────────────────── 封禁缓存用（不在接口里） ───────────────────────── */
-
-  /*
-   * 供 ban-cache 后台刷新用：提供方是否说这个账号被封 / 已删。管理 API 读一次用户。
-   * For ban-cache's background refresh: does the provider report this account banned or gone?
-   * One admin-API read.
-   */
-  async getIdentityBanned(subject: string): Promise<boolean> {
-    const r = await this.http(`/auth/v1/admin/users/${encodeURIComponent(subject)}`);
-    if (r.status === 404) return true; /* 账号在外部已删除 = 视为封禁。Deleted on the external side counts as banned. */
-    if (r.status !== 200) throw new Error(`getIdentityBanned HTTP ${r.status}`);
-    const u = r.json || {};
-    if (u.deleted_at) return true;
-    if (!u.banned_until) return false;
-    const t = Date.parse(u.banned_until);
-    return Number.isFinite(t) && t > Date.now();
   }
 }

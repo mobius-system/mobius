@@ -43,11 +43,13 @@
  *             hand the password to Supabase Auth once; the token that comes back stays in backend
  *             memory and is never sent to a client
  *
- * 本地 users 表上会用到这三列：auth_subject（外部账号 id）、auth_email（外部登录名）、
- * externally_banned_at（被外部封禁的时间）。吊销令牌仍然靠 token_version。
- * Three local users columns are involved: auth_subject (external account id), auth_email
- * (external login name), externally_banned_at (when the external side banned the user).
- * Revoking tokens still goes through token_version.
+ * 本地 users 表上会用到两列：auth_subject（外部账号 id）、auth_email（外部登录名）。
+ * 外部没有封禁逻辑：封禁在本地表 user_bans 里（repositories/user-bans.ts），登录路由和
+ * findAuthById 都查它；吊销令牌仍然靠 token_version。
+ * Two local users columns are involved: auth_subject (external account id) and auth_email
+ * (external login name). The external side has no ban logic: bans live in the local user_bans
+ * table (repositories/user-bans.ts), checked by the login route and findAuthById; revoking
+ * tokens still goes through token_version.
  */
 
 /**
@@ -220,21 +222,3 @@ export declare function canCreateLocalAccount(role: 'admin' | 'user'): { allowed
  * the process exits.
  */
 export declare function bootstrapAuth(): Promise<void>;
-
-/**
- * 把外部的封禁同步到本地。放在 Users.findAuthById 里调，因为所有鉴权入口都经过这个函数，
- * 所以中间件、代理、调度器都不用改。管理员行没有 auth_subject，自然跳过。
- * Propagate an external ban to the local row. Called inside Users.findAuthById because every
- * auth entry point goes through that function, so middlewares, proxies and schedulers need no
- * change. Admin rows have no auth_subject and are skipped naturally.
- *
- * 它是同步的：先看缓存里这个用户有没有被封（缓存每个用户保留 5 分钟），过期了就在后台刷新一次，不阻塞请求。
- * It is synchronous: it reads whether this user is banned from a per-user cache (kept 5 minutes)
- * and, when stale, schedules one background refresh without blocking the request.
- *
- * 返回 true 表示这个用户被外部封了，调用方把他当作不存在。此时 token_version 已经 +1，
- * 他手里所有还没过期的 JWT 也一起作废。
- * Return true when the external side banned this user; the caller then treats the row as missing.
- * token_version has already been bumped, so every unexpired JWT the user holds is dead too.
- */
-export declare function checkExternalBan(user: { id: string; auth_subject?: string | null; externally_banned_at?: string | null }): boolean;

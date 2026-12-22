@@ -6,16 +6,16 @@
  *   bootstrapAuth()               server.js 启动时调一次；启用了外部提供方但不可用就退出
  *   shouldAuthenticateLocally()   管理员永远本地鉴权
  *   canCreateLocalAccount()       启用外部登录后管理中心只能建管理员
- *   checkExternalBan()            外部封禁同步（在 Users.findAuthById 里调）
+ *   封禁不经这里：外部没有封禁逻辑，封禁在本地表 user_bans（repositories/user-bans.ts）
  */
-import { AUTH } from '../config';
+import fs from 'fs';
+import path from 'path';
+import { AUTH, BACKEND_WORKER_LOG_DIR } from '../config';
 import { db } from '../../db';
 import type { LoginProvider } from './login-provider';
 import { LocalLoginProvider } from './local-impl';
 import { SupabaseLoginProvider } from './external/supabase-impl';
-import { noteExternalStatus } from './ban-cache';
 
-export { checkExternalBan, banCacheStats } from './ban-cache';
 export type { AuthenticateResult, AuthenticateFailure, ExternalMeta, LoginProvider, UserPrivilege } from './login-provider';
 
 let provider: LoginProvider | null = null;
@@ -41,7 +41,35 @@ export async function bootstrapAuth(): Promise<void> {
   const p = getLoginProvider();
   const h = await p.health();
   if (!h.ok) {
-    console.error(`[auth] 登录提供方 "${p.kind}" 不可用: ${h.reason} — 拒绝启动（修正配置，或把 USE_CLOUD_USER_DATABASE_ENABLE 设回 false）`);
+    /* 故意不降级：启用了外部登录而它不可用，进程就不该服务。失败原因要让人一眼看懂、知道怎么办，
+       所以同时写三处：stderr（pm2 错误日志）、后端 worker 日志文件、退出码。
+       Deliberately no fallback: with external login enabled and unusable, the process must not
+       serve. Make the failure impossible to miss or misread — written to stderr (pm2 error log),
+       to a worker log file, and reflected in the exit code. */
+    const lines = [
+      '',
+      '==================== [auth] 启动失败：登录提供方不可用 ====================',
+      `时间        : ${new Date().toISOString()}`,
+      `提供方      : ${p.kind}`,
+      `Supabase URL: ${AUTH.supabaseUrl || '(未设置)'}`,
+      `失败原因    : ${h.reason}`,
+      '',
+      '含义: USE_CLOUD_USER_DATABASE_ENABLE=true 要求 Supabase Auth 在启动时可达且 service_key 有效；',
+      '      按设计 Mobius 不降级到本地 bcrypt，本次启动已中止，pm2 会按策略重启并反复打印本消息。',
+      '',
+      '处理: 1) 若 Supabase 正在宕机/维护 → 恢复后 pm2 会自动拉起，无需操作；',
+      '      2) 若是配置问题 → 检查 .env 的 USE_CLOUD_USER_DATABASE_SUPABASE_URL / _SERVICE_KEY（须为 service_role），',
+      '         改完 `pm2 startOrReload ecosystem.config.js --update-env`；',
+      '      3) 若要临时回到本地登录 → .env 设 USE_CLOUD_USER_DATABASE_ENABLE=false 后重启。',
+      '========================================================================',
+      '',
+    ];
+    const text = lines.join('\n');
+    console.error(text);
+    try {
+      fs.mkdirSync(BACKEND_WORKER_LOG_DIR, { recursive: true });
+      fs.appendFileSync(path.join(BACKEND_WORKER_LOG_DIR, 'auth-boot-failure.log'), text);
+    } catch { /* 日志目录不可写也不能吞掉失败 */ }
     process.exit(1);
   }
   console.log(`[auth] 登录提供方 "${p.kind}" 就绪: ${h.detail}`);
@@ -73,9 +101,4 @@ export function canCreateLocalAccount(role: 'admin' | 'user'): { allowed: boolea
     allowed: false,
     message: '已启用外部登录：普通用户不需要在 Mobius 里创建。请让对方在 Supabase 注册，注册完成后直接用那边的账号密码登录 Mobius 即可；这里只能创建管理员账号。',
   };
-}
-
-/* 登录成功后把外部状态记进缓存，让接下来的 5 分钟不用再问外部。Seed the ban cache after a successful login. */
-export function noteLoginExternalStatus(subject: string | null | undefined, banned = false): void {
-  if (subject) noteExternalStatus(subject, banned);
 }

@@ -40,6 +40,7 @@ import { runningFlagPathOf, failedFlagPathOf, readFailedFlag } from '../utils/se
 import { isolationAllowsNormalUsers } from '../services/user-isolation';
 import { isReservedAccount } from '../services/reserved-accounts';
 import { canCreateLocalAccount } from '../auth';
+import { UserBans } from '../repositories/user-bans';
 
 const router = express.Router();
 
@@ -837,6 +838,56 @@ router.delete('/users/:id', adminAuth, (req: express.Request, res: express.Respo
   if ((result.changes ?? 0) <= 0) { res.status(404).json({ error: '员工账号不存在或已删除' }); return; }
   AdminAuditLog.record({ adminId: user.id, action: 'delete-user', resourceType: 'user', resourceId: id });
   res.json({ ok: true });
+});
+
+// 本地封禁：封了就不能登录 (登录 403, 已签发的 JWT 全部作废), 人和数据原地留着.
+// 与软删不同: 软删把人从列表里拿走; 封禁只是挡在门外. 封禁完全在本地, 外部登录层没有封禁.
+// Local ban: the user can no longer log in (403) and every outstanding JWT dies; the person and
+// data stay in place. Unlike soft-delete, which removes the person from the list. Bans are local
+// only — the external login layer has no ban logic.
+router.post('/users/:id/ban', adminAuth, (req: express.Request, res: express.Response) => {
+  const me = adminReqUser(req);
+  const id = String(req.params.id || '').trim();
+  if (isReservedAccount(id)) { res.status(400).json({ error: '系统保留账号不允许封禁' }); return; }
+  if (id === me.id) { res.status(400).json({ error: '不能封禁当前登录账号' }); return; }
+  const target = Users.findAnyById(id);
+  if (!target) { res.status(404).json({ error: '员工账号不存在' }); return; }
+  const reason = String(req.body?.reason ?? '').trim();
+  const { already } = UserBans.banUser(id, me.id, reason || `banned by ${me.id}`);
+  AdminAuditLog.record({ adminId: me.id, action: 'ban-user', resourceType: 'user', resourceId: id });
+  res.json({ ok: true, already, banned: true, user_id: id });
+});
+
+// 预封禁: 按外部账号 uuid 封一个还没有本地行的人 (外部登录时在建行之前就被拦下).
+// Pre-emptive ban by external uuid for someone who has no local row yet (blocked before provisioning).
+router.post('/users/pre-ban', adminAuth, (req: express.Request, res: express.Response) => {
+  const me = adminReqUser(req);
+  const ids = Array.isArray(req.body?.user_ids) ? req.body.user_ids.map((x: unknown) => String(x ?? '').trim()).filter(Boolean) : [];
+  if (!ids.length) { res.status(400).json({ error: '请提供 user_ids 数组' }); return; }
+  if (ids.length > 5000) { res.status(400).json({ error: '单次最多 5000 个' }); return; }
+  const reason = String(req.body?.reason ?? 'pre-banned').trim();
+  let banned = 0, already = 0;
+  for (const id of ids) {
+    if (isReservedAccount(id)) continue;
+    if (UserBans.isBanned(id)) { already++; continue; }
+    UserBans.banUser(id, me.id, reason);
+    banned++;
+  }
+  AdminAuditLog.record({ adminId: me.id, action: 'pre-ban-users', resourceType: 'user', resourceId: `${banned}+${already}` });
+  res.json({ ok: true, banned, already });
+});
+
+router.post('/users/:id/unban', adminAuth, (req: express.Request, res: express.Response) => {
+  const me = adminReqUser(req);
+  const id = String(req.params.id || '').trim();
+  const revoked = UserBans.unbanUser(id, me.id);
+  if (!revoked) { res.status(404).json({ error: '该账号没有生效中的封禁' }); return; }
+  AdminAuditLog.record({ adminId: me.id, action: 'unban-user', resourceType: 'user', resourceId: id });
+  res.json({ ok: true, revoked, user_id: id });
+});
+
+router.get('/users/:id/bans', adminAuth, (req: express.Request, res: express.Response) => {
+  res.json({ ok: true, bans: UserBans.listBans(String(req.params.id || '').trim()) });
 });
 
 router.get('/tasks', adminAuth, (req: express.Request, res: express.Response) => {

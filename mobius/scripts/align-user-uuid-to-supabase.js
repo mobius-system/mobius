@@ -52,9 +52,9 @@ function main() {
   const Database = require(path.resolve(__dirname, '..', 'node_modules', 'better-sqlite3'));
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
-  // 登录层用的四列可能还没加 (db.ts 启动时才加): 这里先补上, 和 db.ts 的迁移完全一致.
-  // The four login-layer columns may not exist yet (db.ts adds them at boot): add them here, same DDL.
-  for (const [name, ddl] of [['auth_subject', 'TEXT'], ['auth_email', 'TEXT'], ['externally_banned_at', 'TEXT'], ['externally_banned_reason', 'TEXT']]) {
+  // 登录层用的两列可能还没加 (db.ts 启动时才加): 这里先补上, 和 db.ts 的迁移完全一致.
+  // The two login-layer columns may not exist yet (db.ts adds them at boot): add them here, same DDL.
+  for (const [name, ddl] of [['auth_subject', 'TEXT'], ['auth_email', 'TEXT']]) {
     if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`);
   }
 
@@ -94,18 +94,18 @@ function main() {
           password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin','user')),
           work_dir TEXT NOT NULL, group_id TEXT DEFAULT 'default', deleted_at TEXT,
           created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), token_version INTEGER NOT NULL DEFAULT 0,
-          auth_subject TEXT, auth_email TEXT, externally_banned_at TEXT, externally_banned_reason TEXT,
+          auth_subject TEXT, auth_email TEXT,
           FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE SET NULL
         )`);
       const map = new Map(toMove.map((p) => [p.oldId, p]));
       const alignStmt = db.prepare(`INSERT INTO users__align
-        (id, username, display_name, password_hash, role, work_dir, group_id, deleted_at, created_at, token_version, auth_subject, auth_email, externally_banned_at, externally_banned_reason)
-        VALUES (@id, @username, @display_name, @password_hash, @role, @work_dir, @group_id, @deleted_at, @created_at, @token_version, @auth_subject, @auth_email, @externally_banned_at, @externally_banned_reason)`);
+        (id, username, display_name, password_hash, role, work_dir, group_id, deleted_at, created_at, token_version, auth_subject, auth_email)
+        VALUES (@id, @username, @display_name, @password_hash, @role, @work_dir, @group_id, @deleted_at, @created_at, @token_version, @auth_subject, @auth_email)`);
       for (const u of db.prepare('SELECT * FROM users').all()) {
         const p = map.get(u.id);
         alignStmt.run(p
           ? { ...u, id: p.newId, token_version: (u.token_version || 0) + 1, auth_subject: p.newId, auth_email: p.email || null }
-          : { ...u, auth_subject: u.auth_subject ?? null, auth_email: u.auth_email ?? null, externally_banned_at: u.externally_banned_at ?? null, externally_banned_reason: u.externally_banned_reason ?? null });
+          : { ...u, auth_subject: u.auth_subject ?? null, auth_email: u.auth_email ?? null });
       }
       db.exec('DROP TABLE users');
       db.exec('ALTER TABLE users__align RENAME TO users');

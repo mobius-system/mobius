@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { Users } from '../repositories/users';
+import { getLoginProvider } from '../auth';
 
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_FAILURES = 5;
@@ -68,11 +69,18 @@ export type SensitivePasswordResult =
   | { ok: true }
   | { ok: false; code: 'password_required' | 'password_invalid' | 'rate_limited'; retry_after_seconds?: number };
 
-export function verifySensitiveActionPassword(args: {
+/*
+ * 敏感操作（硬删项目等）重输密码。管理员和 local 模式比本地 bcrypt；
+ * 外部登录的普通用户把密码交给登录层校验（他们的密码在外部系统，本地 hash 是旧的）。
+ * Password re-entry for sensitive actions (hard-deleting a project, etc.). Admins and local mode
+ * compare local bcrypt; externally linked users are verified through the login layer, because
+ * their password lives on the external side and the local hash is stale.
+ */
+export async function verifySensitiveActionPassword(args: {
   userId: string;
   password: unknown;
   clientAddress: string;
-}): SensitivePasswordResult {
+}): Promise<SensitivePasswordResult> {
   const userId = String(args.userId || '').trim();
   const password = typeof args.password === 'string' ? args.password : '';
   const clientAddress = String(args.clientAddress || 'unknown').trim() || 'unknown';
@@ -85,7 +93,20 @@ export function verifySensitiveActionPassword(args: {
   }
 
   const user = Users.findById(userId);
-  const valid = !!user?.password_hash && bcrypt.compareSync(password, user.password_hash);
+  let valid = false;
+  if (user?.auth_subject) {
+    /* 外部用户：密码在外部系统。Provider 不可达按不通过处理（敏感操作宁可拒绝）。
+     * Externally linked user: the password lives on the external side. An unreachable provider
+     * counts as invalid — for a sensitive action, refusing is the safe default. */
+    try {
+      const outcome = await getLoginProvider().authenticate(user.username, password);
+      valid = outcome.ok;
+    } catch {
+      valid = false;
+    }
+  } else {
+    valid = !!user?.password_hash && bcrypt.compareSync(password, user.password_hash);
+  }
   if (!valid) {
     limiter.recordFailure(key);
     return { ok: false, code: 'password_invalid' };

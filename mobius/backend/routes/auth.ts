@@ -100,6 +100,12 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
     res.status(401).json({ error: 'User not found' });
     return;
   }
+  // 本地封禁表：封了就 403，不管走哪条路校验的。
+  // Local ban table: a banned user gets 403 regardless of which path verified the password.
+  if (Users.isBanned(user.id)) {
+    console.warn(`[auth] rejected login for banned user "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
+    return res.status(403).json({ error: '账号已被封禁', code: 'ACCOUNT_BANNED' });
+  }
   try { assertUserIsolationAvailable(user); } catch (e) {
     return res.status((e as any).status || 503).json({ error: (e as Error).message, code: 'AGENT_SANDBOX_UNAVAILABLE' });
   }

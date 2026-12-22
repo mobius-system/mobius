@@ -2524,7 +2524,14 @@ router.get('/:id/delete-preview', auth, (req: express.Request, res: express.Resp
   });
 });
 
-router.delete('/:id', auth, (req: express.Request, res: express.Response) => {
+router.delete('/:id', auth, (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  // 处理函数是 async 的 (敏感操作密码校验要 await 外部登录层); Express 4 不会接住 rejected promise, 这里手动接住.
+  // The handler is async (the sensitive-action password check awaits the login layer); Express 4
+  // does not catch rejected promises, so route them to the error handler here.
+  void deleteProjectHandler(req, res).catch(next);
+});
+
+async function deleteProjectHandler(req: express.Request, res: express.Response): Promise<any> {
   const user = userOf(req);
   const id = String(req.params.id);
   const project = Projects.findById(id);
@@ -2567,7 +2574,7 @@ router.delete('/:id', auth, (req: express.Request, res: express.Response) => {
     return res.status(400).json({ error: '系统管理员代删他人项目时必须填写原因' });
   }
 
-  const passwordResult = verifySensitiveActionPassword({
+  const passwordResult = await verifySensitiveActionPassword({
     userId: user.id,
     password: body.current_password ?? body.password,
     clientAddress: deletionRequestAddress(req),
@@ -2614,7 +2621,7 @@ router.delete('/:id', auth, (req: express.Request, res: express.Response) => {
     }
     res.status(500).json({ error: (e as Error).message || '删除项目失败' });
   }
-});
+}
 
 // 拓展项目: 每用户隐藏 (隐藏卡片, 不动数据). 可被同一用户自己撤销, 也可被管理员撤销.
 router.post('/:id/hide', auth, (req: express.Request, res: express.Response) => {

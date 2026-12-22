@@ -17,6 +17,7 @@ import { db } from '../../db';
 import { workDirFor } from '../config';
 import { Users } from '../repositories/users';
 import { isReservedAccount } from '../services/reserved-accounts';
+import { UserBans } from '../repositories/user-bans';
 
 const ACTIVE = "(deleted_at IS NULL OR deleted_at = '')";
 
@@ -69,8 +70,11 @@ export function linkAuthSubject(userId: string, subject: string, email?: string)
  * 新建的行 id = subject（两边 uuid 一致），工作目录按用户名派生。New rows take id = subject
  * (same uuid on both sides) and a work dir derived from the username.
  */
-export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string }): { user: any; created: boolean; blocked?: 'deleted' } {
+export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string }): { user: any; created: boolean; blocked?: 'deleted' | 'banned' } {
   if (!identity?.subject) throw new Error('identity.subject is required');
+  /* 封禁按 uuid 查, 建行之前就拦: 预封禁的人不会在本地留下任何行。
+   * Bans are checked by uuid before any row is created, so a pre-banned person leaves no row behind. */
+  if (UserBans.isBanned(identity.subject)) return { user: null, created: false, blocked: 'banned' };
   const existing = db.prepare('SELECT * FROM users WHERE id = ? OR auth_subject = ? ORDER BY (id = ?) DESC LIMIT 1').get(identity.subject, identity.subject, identity.subject) as any;
   if (existing && existing.role === 'admin') return { user: existing, created: false };
   /* 管理员软删的行不在外部登录时复活：要恢复去管理中心显式操作。
@@ -78,10 +82,8 @@ export function findOrProvisionFromIdentity(identity: { subject: string; identif
   if (existing && existing.deleted_at) return { user: existing, created: false, blocked: 'deleted' };
   if (existing) {
     if (!existing.auth_subject || !existing.auth_email) {
-      db.prepare(`UPDATE users SET auth_subject = ?, auth_email = COALESCE(auth_email, ?), externally_banned_at = NULL, externally_banned_reason = NULL WHERE id = ?`)
+      db.prepare(`UPDATE users SET auth_subject = ?, auth_email = COALESCE(auth_email, ?) WHERE id = ?`)
         .run(identity.subject, identity.email || null, existing.id);
-    } else if (existing.externally_banned_at) {
-      db.prepare('UPDATE users SET externally_banned_at = NULL, externally_banned_reason = NULL WHERE id = ?').run(existing.id);
     }
     return { user: Users.ensureUsableWorkDir({ ...existing, auth_subject: identity.subject }), created: false };
   }

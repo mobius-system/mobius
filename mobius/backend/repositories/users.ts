@@ -10,7 +10,7 @@ import {
   workDirFor,
 } from '../config';
 import { isReservedAccount } from '../services/reserved-accounts';
-import { checkExternalBan } from '../auth/ban-cache';
+import { UserBans } from './user-bans';
 import type { UserRow, UserGroupRawRow } from '../types/rows';
 import type * as BetterSqlite3 from 'better-sqlite3';
 
@@ -566,24 +566,20 @@ const Users = {
   `).get(String(username)) as UserRow | undefined),
   // 每请求鉴权用: 带 username, 前端拼 URL 和显示都要它.
   // Per-request auth lookup: carries username for URL building and display.
-  // 每请求鉴权的唯一入口 (12 个鉴权面都走它). 外部封禁在这里生效: 被封的行当作不存在,
+  // 每请求鉴权的唯一入口 (12 个鉴权面都走它). 本地封禁在这里生效: 有未撤销封禁的用户当作不存在,
   // 所有调用方沿用它们现成的 401 逻辑, 一行不用改.
-  // The single per-request lookup every auth surface uses. External bans land here: a banned row
+  // The single per-request lookup every auth surface uses. Local bans land here: a banned user
   // reads as missing, so every caller rejects on its existing path without any change.
-  findAuthById: (id: string) => {
-    const row = db.prepare(`
-      SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name,
-             u.auth_subject, u.auth_email, u.externally_banned_at, u.externally_banned_reason
-      FROM users u
-      LEFT JOIN user_groups g ON g.id = u.group_id
-      WHERE u.id = ? AND u.externally_banned_at IS NULL AND ${ACTIVE_USER_SQL}
-    `).get(id) as any;
-    if (!row) return undefined;
-    // ✨ 外部封禁同步: 看缓存 (TTL 5 分钟), 过期则后台刷新; 命中封禁则 token_version+1 并返回不存在.
-    // ✨ External ban sync: consult the 5-min cache, refresh in background when stale; a hit bumps token_version and reads as missing.
-    if (checkExternalBan(row)) return undefined;
-    return ensureUsableWorkDir(row);
-  },
+  findAuthById: (id: string) => ensureUsableWorkDir(db.prepare(`
+    SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id, u.token_version, g.name AS group_name,
+           u.auth_subject, u.auth_email
+    FROM users u
+    LEFT JOIN user_groups g ON g.id = u.group_id
+    WHERE u.id = ? AND ${ACTIVE_USER_SQL}
+      AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id = u.id AND b.revoked_at IS NULL)
+  `).get(id) as any),
+  // 本地封禁表查询 (登录路由用). Local ban lookup (used by the login route).
+  isBanned: (id: string): boolean => UserBans.isBanned(id),
   findAnyById: (id: string) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any,
   listForAdmin: ({ includeDeleted = false }: { includeDeleted?: boolean } = {}) => {
     ensureDefaultGroup();
@@ -592,7 +588,8 @@ const Users = {
       SELECT u.id, u.username, u.display_name, u.role, u.work_dir, u.group_id,
              COALESCE(g.name, ?) AS group_name,
              COALESCE(g.description, '') AS group_description,
-             u.created_at, u.deleted_at
+             u.created_at, u.deleted_at, u.auth_subject,
+             EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id = u.id AND b.revoked_at IS NULL) AS banned
       FROM users u
       LEFT JOIN user_groups g ON g.id = u.group_id
       ${where}
