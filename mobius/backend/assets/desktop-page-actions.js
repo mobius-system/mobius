@@ -10,7 +10,15 @@
         height: 100%;
         flex: none;
         pointer-events: auto;
-        color: inherit;
+        /* 图标色必须走调用方下发的变量, 不能靠 color: inherit ——
+           宿主页面 body 写死了 text-gray-100 (#f3f4f6, 近白), 浅色模式下相邻的
+           最小化/最大化/关闭按钮都显式用 var(--text-primary), 只有这里继承成近白色,
+           于是「页面操作」按钮在浅色顶栏上几乎看不见。
+           Icon color must come from the caller-supplied variable, never from
+           color: inherit — the host page hardcodes body text-gray-100 (near white),
+           so in light mode this trigger rendered white-on-white while its
+           minimize/maximize/close neighbours use var(--text-primary). */
+        color: var(--mobius-page-actions-color, inherit);
         font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
       * { box-sizing: border-box; }
