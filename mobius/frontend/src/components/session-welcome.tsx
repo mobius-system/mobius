@@ -926,6 +926,8 @@ export function SessionSkillMemoryEditor({
   // Skill 面板按套件分组, 与主技能列表保持一致的层级.
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
   const [contextQuery, setContextQuery] = useState('')
+  // 内联侧栏的搜索框默认收起, 由「添加」行右侧的搜索按钮切换存在状态; 弹窗形态恒显示.
+  const [contextSearchOpen, setContextSearchOpen] = useState(false)
   // 主从双栏 (弹窗形态): 当前选中的技能 + 套件筛选 ('all' | '__standalone__' | slug)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedSuite, setSelectedSuite] = useState('all')
@@ -1320,7 +1322,7 @@ export function SessionSkillMemoryEditor({
     if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
     return true
   }), [memories, normalizedQuery])
-  useEffect(() => { setContextQuery('') }, [activePanel])
+  useEffect(() => { setContextQuery(''); setContextSearchOpen(false) }, [activePanel])
 
   // ── 主从双栏派生值 (弹窗形态): 套件筛选 + 选中项 + 套件介绍 ──
   const listKind: 'skill' | 'memory' = skillActive ? 'skill' : 'memory'
@@ -1559,8 +1561,9 @@ export function SessionSkillMemoryEditor({
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* 搜索栏与下方列表同宽: 内联侧栏的列表容器是 p-2, 这里给搜索框补同样的左右外边距. */}
-            {resourceKind && (
+            {/* 搜索栏与下方列表同宽: 内联侧栏的列表容器是 p-2, 这里给搜索框补同样的左右外边距.
+                内联侧栏的搜索框由「添加」行右侧的搜索按钮切换存在状态; 弹窗形态恒显示. */}
+            {resourceKind && (modalStyle || contextSearchOpen) && (
               <>
               <div className="mb-2 flex items-center gap-2">
               <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', ...(modalStyle ? {} : { marginLeft: '0.5rem', marginRight: '0.5rem' }) }}>
@@ -1793,6 +1796,20 @@ export function SessionSkillMemoryEditor({
                             title="打开技能市场, 导入或更新技能"
                           >
                             市场
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              // 收起时清空关键词, 否则列表会被看不见的搜索词过滤掉.
+                              if (contextSearchOpen) setContextQuery('')
+                              setContextSearchOpen(v => !v)
+                            }}
+                            aria-pressed={contextSearchOpen}
+                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-sky-400 transition-colors hover:bg-sky-500/10"
+                            style={{ borderColor: 'rgba(56,189,248,.3)' }}
+                            title={contextSearchOpen ? '收起搜索框' : '搜索 Skill / Memory 名称或描述'}
+                          >
+                            搜索
                           </button>
                         </>
                       }
