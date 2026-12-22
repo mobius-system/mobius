@@ -14,6 +14,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { performance } from 'node:perf_hooks';
+import { setImmediate as yieldToRequests } from 'node:timers/promises';
 import { db } from '../../db';
 import { BACKEND_WORKER_LOG_DIR } from '../config';
 import {
@@ -25,6 +27,7 @@ const SCAN_INTERVAL_MS = 60 * 1000;          // 活跃集扫描间隔
 
 const TERMINAL_SCAN_TICKS = 60;              // 终态集: 每 60 个 tick (= 3600s) 扫一次
 const FIRST_RUN_DELAY_MS = 20 * 1000;        // 启动先等 backend runtime 恢复
+const SCAN_SLICE_MS = 12;
 
 // 活跃集: 可能随时变化的状态. completed 也在此 (重新发消息会激活).
 const ACTIVE_STATUSES = ['idle', 'running', 'waiting', 'completed'];
@@ -76,6 +79,7 @@ function loadSessions(statuses: string[]): SessionRow[] {
 async function syncBatch(batch: SessionRow[], batchLabel: string): Promise<{ checked: number; changed: number }> {
   let checked = 0;
   let changed = 0;
+  let sliceStartedAt = performance.now();
   for (const session of batch) {
     checked++;
     try {
@@ -93,6 +97,10 @@ async function syncBatch(batch: SessionRow[], batchLabel: string): Promise<{ che
       }
     } catch (e) {
       appendLog(`[${nowIso()}] ${batchLabel} sid=${session.session_id} 计算失败: ${(e as Error).message}\n`);
+    }
+    if (checked < batch.length && performance.now() - sliceStartedAt >= SCAN_SLICE_MS) {
+      await yieldToRequests();
+      sliceStartedAt = performance.now();
     }
   }
   return { checked, changed };
