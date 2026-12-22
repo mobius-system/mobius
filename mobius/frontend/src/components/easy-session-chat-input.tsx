@@ -122,8 +122,6 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   onInjectSkill?: () => void
   /** 工具菜单: 注入 Memory 回调 */
   onInjectMemory?: () => void
-  /** 记忆和技能入口的计数 (enabled/total), 与弹窗面板同源 */
-  skillMemoryCounts?: { skills: [number, number]; memories: [number, number] } | null
   /** 工具菜单: 注入 Git 回调 */
   onInjectGit?: () => void
   /** 工具菜单: 文件改动回调 */
@@ -170,11 +168,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
   // 排队反馈: 运行中发送后按钮短暂显示「已排队」(1.6s), 让用户立刻知道这条已入队
   const [queuedFlash, setQueuedFlash] = useState(false)
   const follow = props.mode === 'follow_session_mode' ? props : null
-  // 入口计数文案: 与打开后的面板计数同源; 无数据时退回不带数字的说明.
-  const smCounts = follow?.skillMemoryCounts
-  const skillMemoryEntryLabel = smCounts
-    ? `记忆和技能（Skill ${smCounts.skills[0]}/${smCounts.skills[1]}，Memory ${smCounts.memories[0]}/${smCounts.memories[1]}）`
-    : '记忆和技能（打开会话 Skill / Memory）'
+  const skillMemoryEntryLabel = '记忆和技能'
   const inputFocused = follow ? follow.inputFocused : standaloneFocused
   const isMobile = useIsMobile()
   // Quick Palette (桌面端快路径): 搜索即注入/强调/查看; 移动端仍走完整底部弹层.
@@ -500,11 +494,6 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
             >
               <BrainCircuit className="h-4 w-4" strokeWidth={1.9} />
               <span className="hidden sm:inline">记忆和技能</span>
-              {smCounts && (
-                <span className="hidden tabular-nums text-[length:var(--fs-2xs)] sm:inline" style={{ color: 'var(--text-muted)' }}>
-                  {smCounts.skills[0]}/{smCounts.skills[1]}
-                </span>
-              )}
             </button>
           )}
           {/* Quick Palette: 桌面端快路径. 移动端不渲染 (底部弹层才是对的形态). */}

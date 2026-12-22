@@ -2086,41 +2086,6 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [continueModalOpen, setContinueModalOpen] = useState(false)
   const [cooperablePcOpen, setCooperablePcOpen] = useState(false)
   const [skillMemoryModal, setSkillMemoryModal] = useState<null | 'skill' | 'memory' | 'git'>(null)
-  // 入口计数: 与面板「已启用 N/M」同源 (selection snapshot), 让用户不打开弹窗就能看到规模.
-  const [contextCounts, setContextCounts] = useState<null | {
-    skills: [number, number]
-    memories: [number, number]
-  }>(null)
-  useEffect(() => {
-    const sid = currentSession?.session_id || sessionId
-    if (!sid) { setContextCounts(null); return }
-    let cancelled = false
-    const load = () => api(`/api/sessions/${sid}/selection-snapshot`)
-      .then((res: any) => {
-        if (cancelled) return
-        const snap = res?.snapshot
-        if (!snap) { setContextCounts(null); return }
-        const skillTotal = Number(snap?.totals?.skills) || (Array.isArray(snap?.all_skills) ? snap.all_skills.length : 0)
-        const memoryTotal = Number(snap?.totals?.memories) || (Array.isArray(snap?.all_memories) ? snap.all_memories.length : 0)
-        setContextCounts({
-          skills: [Array.isArray(snap?.skills) ? snap.skills.length : 0, skillTotal],
-          memories: [Array.isArray(snap?.memories) ? snap.memories.length : 0, memoryTotal],
-        })
-      })
-      .catch(() => { if (!cancelled) setContextCounts(null) })
-    load()
-    // Quick Palette 注入/强调后广播此事件, 入口计数立刻跟着变 (避免两处显示不一致).
-    const onChanged = (event: Event) => {
-      const detail = (event as CustomEvent).detail
-      if (detail?.sessionId && detail.sessionId !== sid) return
-      void load()
-    }
-    window.addEventListener('mobius:session-skills-changed', onChanged)
-    return () => {
-      cancelled = true
-      window.removeEventListener('mobius:session-skills-changed', onChanged)
-    }
-  }, [currentSession?.session_id, sessionId])
   // 会话内 Web 终端弹窗 (issue session / research agent 共用 ChatArea, 一处入口覆盖两类会话).
   const [terminalChoiceOpen, setTerminalChoiceOpen] = useState(false)
   const [terminalOpen, setTerminalOpen] = useState(false)
@@ -4416,12 +4381,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
             <HeaderActionButton
               tone="neutral"
               iconOnly
-              title={contextCounts
-                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
-                : '记忆和技能'}
-              aria-label={contextCounts
-                ? `记忆和技能（Skill ${contextCounts.skills[0]}/${contextCounts.skills[1]}，Memory ${contextCounts.memories[0]}/${contextCounts.memories[1]}）`
-                : '记忆和技能'}
+              title="记忆和技能"
+              aria-label="记忆和技能"
               disabled={!sessionId}
               onClick={() => setSkillMemoryModal('skill')}
               icon={<BrainCircuit className="h-3.5 w-3.5" strokeWidth={1.9} />}
@@ -4682,7 +4643,6 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   }}
                   onInjectSkill={() => setSkillMemoryModal('skill')}
                   onInjectMemory={() => setSkillMemoryModal('memory')}
-                  skillMemoryCounts={contextCounts}
                   onInjectGit={() => setSkillMemoryModal('git')}
                   onOpenFileChanges={() => setFileChangesOpen(true)}
                   onOpenBashCommands={() => setBashCommandsOpen(true)}

@@ -66,12 +66,9 @@ assert.match(editor, /\{resourceKind && \(\n\s*<>\n\s*<div className="mb-2 flex 
 assert.match(editor, /setContextMarketOpen\(true\)/, '弹窗应有技能市场入口')
 assert.match(chat, /\(isMobile \|\| chatBodyNarrow\) && \(/, '窄屏常规模式应有记忆和技能入口')
 assert.match(chat, /\{skillMemoryModal && \(\n\s*<SessionSkillMemoryModal/, '弹窗不应只在 easy 布局渲染')
-assert.match(chat, /skillMemoryCounts=\{contextCounts\}/, '执行页入口应拿到计数')
-assert.match(chat, /selection-snapshot/, '入口计数与面板应同源于 selection snapshot')
 
 // ── 5. 一致性 ──
-assert.match(input, /skillMemoryCounts\?:/, '输入区入口应接受计数')
-assert.match(input, /smCounts\.skills\[0\]\}\/\{smCounts\.skills\[1\]/, '执行页入口应显示计数')
+assert.doesNotMatch(input, /skillMemoryCounts/, '输入区入口不再要求计数')
 assert.match(configBar, /emptySkillText="暂无 Skill"/, '欢迎页空态应与执行页一致')
 assert.match(chat, /initialPanel: 'skill'/, '默认 Tab 应统一为 Skill')
 assert.match(picker, /将启用 \{enabledSkillCount\} 技能 · \{enabledMemoryCount\} 记忆 · 创建会话时生效/, '欢迎页应说明暂存语义并拆分摘要')
