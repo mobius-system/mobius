@@ -60,10 +60,10 @@ assert.match(editor, /data-testid="session-inject-feedback"/, '应有独立反�
 assert.match(editor, /role=\{actionError \? 'alert' : 'status'\}/, '反馈条应有正确的 ARIA role')
 
 // ── 4. 常规布局内联侧栏 + 窄屏入口 ──
-assert.match(editor, /data-testid="session-context-summary"/, '内联侧栏应有计数摘要')
+// 内联侧栏的计数摘要 / 技能图谱 / 市场入口已按用户要求移除 (2026-12-22), 不再断言其存在.
 assert.match(editor, /\{resourceKind && \(\n\s*<>\n\s*<div className="mb-2 flex items-center gap-2">/,
   '内联侧栏也应有搜索框')
-assert.match(editor, /setContextMarketOpen\(true\)/, '内联侧栏应有技能市场入口')
+assert.match(editor, /setContextMarketOpen\(true\)/, '弹窗应有技能市场入口')
 assert.match(chat, /\(isMobile \|\| chatBodyNarrow\) && \(/, '窄屏常规模式应有记忆和技能入口')
 assert.match(chat, /\{skillMemoryModal && \(\n\s*<SessionSkillMemoryModal/, '弹窗不应只在 easy 布局渲染')
 assert.match(chat, /skillMemoryCounts=\{contextCounts\}/, '执行页入口应拿到计数')

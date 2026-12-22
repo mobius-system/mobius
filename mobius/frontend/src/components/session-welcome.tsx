@@ -388,7 +388,7 @@ function ensureSkillFrontmatter(name: string, body: string): string {
 // 成功后调 onAdded() 触发外层重新拉取 selection-snapshot, 新条目立刻出现在下方列表,
 // 用户再点"追加/强调"即可注入当前会话 (对后续对话回合生效).
 // =====================================================================
-function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memory'; projectId?: string; onAdded: () => void }) {
+function AddSkillMemoryBar({ kind, projectId, onAdded, inlineActions }: { kind: 'skill' | 'memory'; projectId?: string; onAdded: () => void; inlineActions?: ReactNode }) {
   const isSkill = kind === 'skill'
   // 有项目上下文时走项目级路由, 否则回退用户级
   // Prefer the project-scoped route when a project is in context, else user scope
@@ -458,7 +458,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
   }
 
   if (!open) {
-    return (
+    const collapsed = (
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -469,6 +469,14 @@ function AddSkillMemoryBar({ kind, projectId, onAdded }: { kind: 'skill' | 'memo
         <Plus className="h-3.5 w-3.5" strokeWidth={2} />
         添加 {isSkill ? 'Skill' : 'Memory'}
       </button>
+    )
+    // 收起态可与外部按钮(技能图谱 / 市场)并排成一行; 展开态仍是整行表单.
+    if (!inlineActions) return collapsed
+    return (
+      <div className="flex items-stretch gap-1">
+        <div className="min-w-0 flex-1 [&>button]:h-full">{collapsed}</div>
+        {inlineActions}
+      </div>
     )
   }
 
@@ -1471,46 +1479,6 @@ export function SessionSkillMemoryEditor({
           )}
           </>
         )}
-        {/* 常规布局内联侧栏 (critique P1): 补齐与弹窗一致的计数/图谱/市场/说明,
-            不再是一个只有图标 tab 的阉割版. */}
-        {!modalStyle && resourceKind && (
-          <>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1" data-testid="session-context-summary">
-              <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
-                Skill <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledSkills}/{skillTotal}</span>
-              </span>
-              <span className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-secondary)' }}>
-                Memory <span className="font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>{enabledMemories}/{memoryTotal}</span>
-              </span>
-              <div className="ml-auto flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setContextGraphOpen(true)}
-                  className="h-7 rounded-md border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
-                  style={{ borderColor: 'rgba(168,85,247,.3)' }}
-                  title="查看技能关系图谱: 目录归属 / 套件成员 / 市场来源"
-                >
-                  技能图谱
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setContextMarketOpen(true)}
-                  className="h-7 rounded-md border px-2 text-[length:var(--fs-xs)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
-                  style={{ borderColor: 'rgba(16,185,129,.3)' }}
-                  title="打开技能市场, 导入或更新技能"
-                >
-                  市场
-                </button>
-              </div>
-            </div>
-            {((skillActive && skills.length > enabledSkills) || (memActive && memories.length > enabledMemories)) && (
-              <p className="px-1 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                当前会话已注入 {skillActive ? `${enabledSkills}/${skills.length}` : `${enabledMemories}/${memories.length}`}；
-                其余 {skillActive ? skills.length - enabledSkills : memories.length - enabledMemories} 个为会话创建后新增，未自动注入，点「追加」加入。
-              </p>
-            )}
-          </>
-        )}
         {/* 所有会话操作共用一个流式按钮带。隐藏按钮或侧栏变窄时，浏览器按真实可用空间自动回填与换行。 */}
         {/* 按钮间隔 0.3rem = 4.8px (原 gap-1.5 的 6px 减 20%); 改这里必须同步改 index.css 里
             .session-resource-tabs--balanced > button 的列宽算式, 否则列宽与真实间距不匹配. */}
@@ -1618,11 +1586,14 @@ export function SessionSkillMemoryEditor({
                   <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-secondary)' }}>清除</button>
                 )}
               </div>
+              {!modalStyle && (
               <button type="button" onClick={() => { void reload() }} disabled={loading} className="h-9 flex-shrink-0 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
                 刷新
               </button>
+              )}
               </div>
               {/* 筛选行: scope + 只看已注入 —— 20+ 条时快速复核"当前会话已注入什么" */}
+              {!modalStyle && (
               <div className="mb-2 flex flex-wrap items-center gap-1" data-testid="session-context-filters">
                 {resourceKind === 'skill' && contextScopeOptions.map(key => (
                   <button
@@ -1650,6 +1621,7 @@ export function SessionSkillMemoryEditor({
                   只看已注入
                 </button>
               </div>
+              )}
               </>
             )}
             {/* 操作反馈: 成功=绿色 status, 失败=红色 alert. 两者都不替换列表. */}
@@ -1841,7 +1813,35 @@ export function SessionSkillMemoryEditor({
                 </div>
               ) : (
                 <div className="h-full space-y-1 overflow-y-auto p-2">
-                  {resourceKind && !modalStyle && <AddSkillMemoryBar kind={resourceKind} projectId={projectId} onAdded={reload} />}
+                  {resourceKind && !modalStyle && (
+                    <AddSkillMemoryBar
+                      kind={resourceKind}
+                      projectId={projectId}
+                      onAdded={reload}
+                      inlineActions={
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setContextGraphOpen(true)}
+                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
+                            style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                            title="查看技能关系图谱: 目录归属 / 套件成员 / 市场来源"
+                          >
+                            技能图谱
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setContextMarketOpen(true)}
+                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                            style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                            title="打开技能市场, 导入或更新技能"
+                          >
+                            市场
+                          </button>
+                        </>
+                      }
+                    />
+                  )}
               {memActive && onOpenKnowledge && (
                 <button
                   type="button"
