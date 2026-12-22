@@ -1806,13 +1806,13 @@ export function SessionSkillMemoryEditor({
                           {memActive && onOpenKnowledge && (
                           <button
                             type="button"
-                            aria-label="查看当前项目知识/任务知识"
+                            aria-label="查看任务知识"
                             onClick={onOpenKnowledge}
                             className="flex flex-shrink-0 items-center gap-1 rounded-lg border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-cyan-500/10"
                             style={{ borderColor: 'var(--border-color-strong)', color: '#22d3ee' }}
                           >
                             <BookOpen className="h-3.5 w-3.5" strokeWidth={1.9} />
-                            查看当前项目知识/任务知识
+                            查看任务知识
                           </button>
                           )}
                           <button

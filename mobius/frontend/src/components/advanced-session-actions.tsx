@@ -176,8 +176,8 @@ export function AdvancedSessionActions({
           buttonId="knowledge"
           onClick={onOpenKnowledge}
           disabled={!canOpenKnowledge}
-          label="查看当前项目知识/任务知识"
-          tooltip="查看当前项目知识/任务知识"
+          label="查看任务知识"
+          tooltip="查看任务知识"
           accent="cyan"
           displayLabel={displayLabel}
           className={controlClassName}

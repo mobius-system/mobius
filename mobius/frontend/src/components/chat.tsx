@@ -80,7 +80,7 @@ const SESSION_TOOL_VISIBILITY_OPTIONS: VisibilityOption[] = [
   { id: 'jsonl-meta', label: '显示时间与序号' },
   { id: 'terminal', label: '打开终端' },
   { id: 'cooperable-pc', label: '可合作计算机' },
-  { id: 'knowledge', label: '查看当前项目知识/任务知识' },
+  { id: 'knowledge', label: '查看任务知识' },
   { id: 'send-knowledge', label: '项目知识沉淀到记忆' },
   { id: 'continue-model', label: '修改模型并继续' },
   { id: 'skill', label: 'Skill' },
