@@ -1532,7 +1532,6 @@ export function SessionSkillMemoryEditor({
               activeClass="border-blue-400/60 bg-blue-500/15 text-blue-200 shadow-sm"
               idleClass="border-transparent"
               onClick={() => setActivePanelAndPersist(activePanel === 'skill' ? null : 'skill')}
-              badge={<span className="tabular-nums">{enabledSkills}/{skillTotal}</span>}
             />
           )}
           {!modalStyle && (
@@ -1545,7 +1544,6 @@ export function SessionSkillMemoryEditor({
               idleClass="border-transparent"
               onClick={() => setActivePanelAndPersist(activePanel === 'memory' ? null : 'memory')}
               dataTour="session-memory-toggle"
-              badge={<span className="tabular-nums">{enabledMemories}/{memoryTotal}</span>}
             />
           )}
           <ResourceTabButton
