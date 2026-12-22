@@ -3245,7 +3245,7 @@ export function DesktopDownloadModal({ onClose }: { onClose: () => void }) {
   const subMuted = theme !== 'light' ? '#94a3b8' : '#64748b'
   const subtitle = tab === 'github'
     ? 'GitHub 上的 Release 由 CI 自动构建, 始终为最新版本'
-    : (manifest ? `Mobius Desktop v${manifest.version} · 登录后自动把本机注册为可调度节点 (aimux 反连)` : '正在获取本服务器版本信息…')
+    : (manifest ? `Mobius Desktop v${manifest.version} · 登录后自动把本机注册为可调度节点` : '正在获取本服务器版本信息…')
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />

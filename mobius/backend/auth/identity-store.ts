@@ -93,12 +93,15 @@ export function findOrProvisionFromIdentity(identity: { subject: string; identif
   if (!requestCloudUserAccess(identity.subject, identity.verifiedPhone)) return { user: null, created: false, blocked: 'not_allowed' };
   if (identity.claimedUsername && !cloudUsernameAvailable(identity.subject, identity.claimedUsername)) throw new UsernameConflictError(identity.claimedUsername);
   if (existing) {
-    if (identity.claimedUsername && existing.username !== identity.claimedUsername) {
+    if (identity.claimedUsername && (existing.username !== identity.claimedUsername || existing.display_name !== identity.claimedUsername)) {
       db.transaction(() => {
-        db.prepare('INSERT OR IGNORE INTO user_username_aliases (username, user_id) VALUES (?, ?)').run(existing.username, existing.id);
-        db.prepare('UPDATE users SET username = ? WHERE id = ?').run(identity.claimedUsername, existing.id);
+        if (existing.username !== identity.claimedUsername) {
+          db.prepare('INSERT OR IGNORE INTO user_username_aliases (username, user_id) VALUES (?, ?)').run(existing.username, existing.id);
+        }
+        db.prepare('UPDATE users SET username = ?, display_name = ? WHERE id = ?').run(identity.claimedUsername, identity.claimedUsername, existing.id);
       })();
       existing.username = identity.claimedUsername;
+      existing.display_name = identity.claimedUsername;
     }
     if (!existing.auth_subject || !existing.auth_email) {
       db.prepare(`UPDATE users SET auth_subject = ?, auth_email = COALESCE(auth_email, ?) WHERE id = ?`)
@@ -110,7 +113,7 @@ export function findOrProvisionFromIdentity(identity: { subject: string; identif
   db.transaction(() => {
     db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id, auth_subject, auth_email)
                 VALUES (?, ?, ?, '', 'user', ?, 'default', ?, ?)`)
-      .run(identity.subject, username, identity.displayName || identity.username || username, workDirFor(username), identity.subject, identity.email || null);
+      .run(identity.subject, username, identity.claimedUsername || identity.displayName || identity.username || username, workDirFor(username), identity.subject, identity.email || null);
     db.prepare(`INSERT OR IGNORE INTO user_preferences (user_id, response_style, language, tone, personal_prompt) VALUES (?, 'detailed', 'auto', 'professional', '')`).run(identity.subject);
   })();
   console.log(`[auth] first login from external subject ${identity.subject}: provisioned local user "${username}"`);

@@ -31,10 +31,15 @@ if (AUTH.mode === 'whitelist') {
   assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name' }).user.username, 'short_name');
   assert.equal(Users.findAuthById(subject).work_dir, oldWorkDir);
   assert.equal(Users.canonicalUsernameForAlias('CLOUD-EXAMPLE'), 'short_name');
+  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(`medbuddy-${subject}`, subject);
 } else {
-  assert.equal(findOrProvisionFromIdentity(identity).created, true);
+  assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `medbuddy-${subject}` }).created, true);
+  assert.equal(Users.findAuthById(subject).display_name, 'short_name');
   assert.deepEqual(pendingCloudUserAccess(), []);
 }
+const login = findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `medbuddy-${subject}` });
+assert.equal(login.user.display_name, 'short_name');
+assert.equal(Users.findAuthById(subject).display_name, 'short_name');
 assert.equal(Users.findAuthById(subject).id, subject);
 UserBans.banUser(subject, 'admin-example', 'test');
 assert.equal(findOrProvisionFromIdentity(identity).blocked, 'banned');
