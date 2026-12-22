@@ -32,14 +32,29 @@ export function getLoginProvider(): LoginProvider {
 /* 测试用：换配置后重建单例。Tests only: rebuild the singleton after changing config. */
 export function _resetLoginProvider() { provider = null; }
 
+/* 失败路径里只为拿到 kind 打日志, 不再构造。Kind for the failure log; never constructs. */
+function getLoginProviderSilently(): LoginProvider {
+  return provider || ({ kind: AUTH.provider } as LoginProvider);
+}
+
 /*
  * server.js 启动时调一次。启用了外部提供方但它不可用，进程直接退出，不降级。
  * Called once from server.js at startup. If an external provider is enabled but unusable, the
  * process exits instead of falling back.
  */
 export async function bootstrapAuth(): Promise<void> {
-  const p = getLoginProvider();
-  const h = await p.health();
+  /* 构造也可能抛 (配置缺失), 统一走同一条失败路径, 绝不让异常逃出去把进程留在"在线但不监听"的状态.
+   * Construction can throw too (missing config): funnel every failure through the same path so an
+   * escaped exception can never leave the process "online but never listening". */
+  let p: LoginProvider;
+  let h: { ok: true; detail: string } | { ok: false; reason: string };
+  try {
+    p = getLoginProvider();
+    h = await p.health();
+  } catch (e: any) {
+    p = getLoginProviderSilently();
+    h = { ok: false, reason: e?.message || String(e) };
+  }
   if (!h.ok) {
     /* 故意不降级：启用了外部登录而它不可用，进程就不该服务。失败原因要让人一眼看懂、知道怎么办，
        所以同时写三处：stderr（pm2 错误日志）、后端 worker 日志文件、退出码。
