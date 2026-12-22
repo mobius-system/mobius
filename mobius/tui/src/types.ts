@@ -12,6 +12,7 @@
 
 // ── Auth / user ──────────────────────────────────────────────────────────────
 export interface User {
+  username?: string
   id: string
   display_name: string
   role: string
@@ -25,6 +26,7 @@ export interface LoginResponse {
 
 export interface AuthConfig {
   password_required: boolean
+  external_login_provider?: string
 }
 
 // ── Projects ─────────────────────────────────────────────────────────────────

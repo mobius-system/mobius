@@ -56,7 +56,7 @@
  * authenticate 为什么失败。登录路由据此返回它一直以来的那几种响应。
  * Why authenticate failed. The login route maps these onto the responses it has always returned.
  */
-export type AuthenticateFailure = 'invalid' | 'banned' | 'unavailable';
+export type AuthenticateFailure = 'invalid' | 'banned' | 'not_allowed' | 'unavailable';
 
 export type AuthenticateResult =
   | { ok: true; user: any; created: boolean }

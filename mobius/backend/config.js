@@ -175,12 +175,15 @@ module.exports = {
   // ordinary users' passwords while admins always stay local; tables and the Mobius JWT never change.
   AUTH: (() => {
     const provider = process.env.USE_CLOUD_USER_DATABASE_ENABLE === 'true' ? 'supabase' : 'local';
+    const rawMode = (process.env.USE_CLOUD_USER_DATABASE_MODE || 'whitelist').trim().toLowerCase();
+    const mode = rawMode === 'blacklist' || rawMode === 'backlist' ? 'blacklist' : 'whitelist';
     const num = (name, fallback) => {
       const n = Number.parseInt(process.env[name] || '', 10);
       return Number.isFinite(n) && n >= 0 ? n : fallback;
     };
     return {
       provider,
+      mode,
       supabaseUrl: String(process.env.USE_CLOUD_USER_DATABASE_SUPABASE_URL || '').replace(/\/+$/, ''),
       // 后端专用 service_role: 密码授权 + 管理 API 读取. 永不下发前端.
       // Backend-only service_role for the password grant and admin-API reads; never sent to browsers.

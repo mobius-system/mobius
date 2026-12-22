@@ -567,6 +567,7 @@ function AdminSandboxesPanel() {
 function AdminUsersPanel() {
   const { showError, errorToast } = useErrorToast()
   const [users, setUsers] = useState<AdminUserRow[]>([])
+  const [cloudAccess, setCloudAccess] = useState<{ enabled: boolean; pending: { subject: string; phone_suffix: string | null }[] }>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -587,7 +588,11 @@ function AdminUsersPanel() {
   const refresh = async (quiet = false, signal?: AbortSignal) => {
     if (!quiet) setLoading(true)
     try {
-      const userData = await api('/api/admin/users', { signal })
+      const [userData, access] = await Promise.all([
+        api('/api/admin/users', { signal }),
+        api('/api/admin/cloud-user-access', { signal }),
+      ])
+      setCloudAccess(access)
       setUsers(Array.isArray(userData) ? userData : [])
       setError('')
     } catch (e: any) {
@@ -932,6 +937,23 @@ function AdminUsersPanel() {
           </div>
         </div>
 
+        {cloudAccess?.enabled && (
+          <div className="mb-4 rounded-lg border border-[var(--border-color)] p-3">
+            <h4 className="font-semibold">云账号待放行</h4>
+            {cloudAccess.pending.length === 0 && <p>没有待处理请求</p>}
+            {cloudAccess.pending.map(row => (
+              <div key={row.subject} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{row.phone_suffix ? `手机尾号 ${row.phone_suffix} · ` : ''}{row.subject}</span>
+                <button type="button" className="rounded border px-2 py-1" onClick={async () => {
+                  try {
+                    await api(`/api/admin/cloud-user-access/${encodeURIComponent(row.subject)}/approve`, { method: 'POST' })
+                    await refresh(true)
+                  } catch (error) { showError(friendlyApiError(error, '放行失败')) }
+                }}>放行</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="grid items-stretch gap-3 xl:grid-cols-2">
           {/* 输入区落在卡片面上 (bg-tertiary), 字段用 input-bg 浮在其上, 双层背景都有对比 */}
           {/* The forms sit on a card surface (bg-tertiary) so the input-bg fields stand out */}

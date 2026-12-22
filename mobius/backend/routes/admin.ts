@@ -41,6 +41,7 @@ import { isolationAllowsNormalUsers } from '../services/user-isolation';
 import { isReservedAccount } from '../services/reserved-accounts';
 import { canCreateLocalAccount } from '../auth';
 import { UserBans } from '../repositories/user-bans';
+import { approveCloudUserAccess, cloudSubjectPattern, cloudWhitelistEnabled, pendingCloudUserAccess } from '../repositories/cloud-user-access';
 
 const router = express.Router();
 
@@ -612,6 +613,20 @@ router.put('/user-groups/:id/project-visibility', adminAuth, (req: express.Reque
     const err = e as RepoError;
     res.status(err.status || 400).json({ error: err.message || String(e) });
   }
+});
+
+router.get('/cloud-user-access', adminAuth, (_req, res) => {
+  res.json({ enabled: cloudWhitelistEnabled, pending: cloudWhitelistEnabled ? pendingCloudUserAccess() : [] });
+});
+
+router.post('/cloud-user-access/:subject/approve', adminAuth, (req, res) => {
+  if (!cloudWhitelistEnabled) return res.sendStatus(404);
+  const subject = String(req.params.subject);
+  if (!cloudSubjectPattern.test(subject)) return res.sendStatus(400);
+  const adminId = adminReqUser(req).id;
+  if (!approveCloudUserAccess(subject, adminId)) return res.sendStatus(404);
+  AdminAuditLog.record({ adminId, action: 'approve-cloud-user', resourceType: 'user', resourceId: subject });
+  return res.json({ ok: true });
 });
 
 router.get('/users', adminAuth, (req: express.Request, res: express.Response) => {

@@ -60,6 +60,7 @@ export function App() {
       server: rec.server,
       token: rec.token,
       refreshToken: async () => {
+        if (rec.method === 'medbuddy') return null
         const refreshed = await login(rec.server, rec.username, rec.password)
         if (generation !== aimuxAuthGeneration.current) return null
         const updated: LoginRecord = { ...rec, token: refreshed.token, user: refreshed.user }
@@ -120,6 +121,7 @@ export function App() {
       bootAimux(rec, c)
     } catch {
       // token expired — try to re-login with stored creds
+      if (rec.method === 'medbuddy') { setRoute('login'); return }
       try {
         setBootMsg('登录态已过期，重新登录…')
         const r = await login(rec.server, rec.username, rec.password)

@@ -55,7 +55,17 @@ export async function login(server: string, username: string, password?: string)
 export async function getAuthConfig(server: string): Promise<AuthConfig> {
   const res = await fetch(`${trimSlash(server)}/api/auth/config`)
   const data: any = await res.json().catch(() => ({}))
-  return { password_required: data?.password_required ?? true }
+  return { password_required: data?.password_required ?? true, external_login_provider: data?.external_login_provider }
+}
+
+export async function exchangeExternalLogin(server: string, code: string, state: string, verifier: string): Promise<LoginResponse> {
+  const res = await fetch(`${trimSlash(server)}/api/auth/external/exchange`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, state, code_verifier: verifier }),
+  })
+  const data = await res.json().catch(() => null) as (Partial<LoginResponse> & { error?: string }) | null
+  if (!res.ok || !data?.token || !data.user) throw new ApiError(data?.error || `登录失败 (${res.status})`, res.status, data)
+  return { token: data.token, user: data.user }
 }
 
 /** GET /api/auth/me → current user (validates the token). */

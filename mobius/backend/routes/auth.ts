@@ -9,8 +9,10 @@ import { searchDirectory, resolveDirectoryIds } from '../services/user-directory
 import { isReservedAccount } from '../services/reserved-accounts';
 import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
 import { getLoginProvider, shouldAuthenticateLocally } from '../auth';
-import { UsernameConflictError } from '../auth/identity-store';
+import { findOrProvisionFromIdentity, UsernameConflictError } from '../auth/identity-store';
 import { AUTH } from '../config';
+import { medBuddyEnabled, medBuddyOrigin, medBuddyPartnerKey, medBuddyUrl } from '../auth/medbuddy-config';
+import { cloudSubjectPattern } from '../repositories/cloud-user-access';
 
 const router = express.Router();
 
@@ -19,8 +21,83 @@ router.get('/config', (_req: express.Request, res: express.Response) => {
   // The browser shows a "注册" button when external_login is true (ordinary users register on the
   // external side and then log in by themselves).
   const externalLogin = AUTH.provider !== 'local';
-  res.json({ password_required: ENABLE_PASSWORD_LOGIN, external_login: externalLogin, register_enabled: externalLogin });
+  res.json({ password_required: ENABLE_PASSWORD_LOGIN || medBuddyEnabled, external_login: externalLogin, external_login_mode: externalLogin ? AUTH.mode : null, register_enabled: externalLogin && !medBuddyEnabled, external_login_provider: medBuddyEnabled ? 'medbuddy' : null });
 });
+
+const statePattern = /^[A-Za-z0-9_-]{32,128}$/;
+const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
+const codePattern = /^[A-Za-z0-9_-]{43}$/;
+const webCallback = `${medBuddyOrigin}/api/auth/external/callback`;
+
+router.get('/external/start', (req, res) => {
+  if (!medBuddyEnabled) return res.sendStatus(404);
+  const { client, state, code_challenge: challenge, redirect_uri: redirect, mode } = req.query;
+  if (typeof state !== 'string' || !statePattern.test(state) || typeof challenge !== 'string' || !codePattern.test(challenge)) {
+    return res.status(400).json({ error: '无效的登录请求' });
+  }
+  let callback: string;
+  if (client === 'web' && !redirect && !mode) callback = webCallback;
+  else if (client === 'tui' && mode === 'manual' && !redirect) callback = '';
+  else if (client === 'tui' && !mode && typeof redirect === 'string' && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/callback$/.test(redirect) && Number(redirect.split(':')[2].split('/')[0]) <= 65535) callback = redirect;
+  else return res.status(400).json({ error: '无效的回调地址' });
+  const params = new URLSearchParams({ client_id: 'mobius', state, code_challenge: challenge });
+  if (callback) params.set('redirect_uri', callback);
+  else params.set('mode', 'manual');
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  return res.redirect(`${medBuddyUrl}/login?${params}`);
+});
+
+router.get('/external/callback', (req, res) => {
+  if (!medBuddyEnabled) return res.sendStatus(404);
+  const { code, state } = req.query;
+  if (typeof code !== 'string' || !codePattern.test(code) || typeof state !== 'string' || !statePattern.test(state)) return res.sendStatus(400);
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  return res.redirect(`${medBuddyOrigin}/#${new URLSearchParams({ medbuddy_code: code, state })}`);
+});
+
+router.post('/external/exchange', async (req, res, next) => {
+  if (!medBuddyEnabled) return res.sendStatus(404);
+  res.set('Cache-Control', 'no-store');
+  const { code, code_verifier: verifier, state } = req.body || {};
+  if (typeof code !== 'string' || !codePattern.test(code) || typeof verifier !== 'string' || !verifierPattern.test(verifier) || typeof state !== 'string' || !statePattern.test(state)) return res.sendStatus(400);
+  let identity: Record<string, unknown> | null;
+  try {
+    const upstream = await fetch(`${medBuddyUrl}/auth/v1/token`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Bearer ${medBuddyPartnerKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ code, code_verifier: verifier, state, client_id: 'mobius' }),
+    });
+    if (upstream.status === 400) return res.status(401).json({ error: '登录凭据已失效，请重新登录', code: 'EXTERNAL_CODE_INVALID' });
+    if (!upstream.ok) throw new Error('Provider rejected the request');
+    identity = await upstream.json() as Record<string, unknown> | null;
+  } catch {
+    return res.status(503).json({ error: 'MedBuddy 登录暂不可用' });
+  }
+  if (identity?.ok !== true || identity.client_id !== 'mobius' || identity.state !== state ||
+      typeof identity.subject !== 'string' || !cloudSubjectPattern.test(identity.subject) ||
+      typeof identity.phone !== 'string' || !/^\+86\d{11}$/.test(identity.phone)) return res.sendStatus(401);
+  try {
+    const existing = Users.findAnyById(identity.subject);
+    if (existing?.role === 'admin' || isReservedAccount(identity.subject)) return res.sendStatus(403);
+    const outcome = findOrProvisionFromIdentity({
+      subject: identity.subject, identifier: `medbuddy-${identity.subject}`, username: existing?.username || `medbuddy-${identity.subject}`,
+      displayName: typeof identity.display_name === 'string' ? identity.display_name.slice(0, 100) : undefined,
+      verifiedPhone: identity.phone,
+    });
+    if (outcome.blocked === 'not_allowed') return notAllowed(res);
+    if (!outcome.user || outcome.blocked || outcome.user.role !== 'user') {
+      return res.status(403).json({ error: '此账号已封禁或删除，请联系 Mobius 管理员', code: 'ACCOUNT_BANNED' });
+    }
+    return finishLogin(req, res, outcome.user);
+  } catch (error) {
+    if (error instanceof UsernameConflictError) return res.status(409).json({ error: error.message, code: 'USERNAME_CONFLICT' });
+    return next(error);
+  }
+});
+
+function notAllowed(res: express.Response) {
+  return res.status(403).json({ error: '此账号尚未放行，请联系 Mobius 管理员', code: 'EXTERNAL_NOT_ALLOWED' });
+}
 
 // 全站品牌显示配置 (顶部 Logo / 系统名称 / Tab 标题). 由 .env 注入, 任何客户端
 // (含未登录的登录页) 都可读取, 用于首屏渲染前同步注入避免闪烁. 不接受 PUT.
@@ -42,11 +119,11 @@ router.get('/branding', (_req: express.Request, res: express.Response) => {
 
 router.post('/login', async (req: express.Request, res: express.Response) => {
   const { username, password } = (req.body || {}) as { username?: string; password?: string };
-  if (!username) {
+  if (typeof username !== 'string' || !username) {
     res.status(400).json({ error: 'Missing credentials' });
     return;
   }
-  if (ENABLE_PASSWORD_LOGIN && !password) {
+  if (((ENABLE_PASSWORD_LOGIN || medBuddyEnabled) && !password) || (password !== undefined && typeof password !== 'string')) {
     res.status(400).json({ error: 'Missing credentials' });
     return;
   }
@@ -55,6 +132,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
   // Two paths: admins always authenticate locally (bcrypt, never external); ordinary users go
   // through the login layer (local or supabase).
   const localOnly = await shouldAuthenticateLocally(username);
+  if (medBuddyEnabled && !localOnly) return res.status(401).json({ error: '请使用 MedBuddy 登录' });
   let user: any;
   if (localOnly) {
     // 用户名大小写不敏感: 前端会把用户名 toLowerCase(), 而账号 username 可能含大写 (如 Xiang).
@@ -69,7 +147,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
       res.status(401).json({ error: 'User not found' });
       return;
     }
-    if (ENABLE_PASSWORD_LOGIN && !bcrypt.compareSync(password || '', row.password_hash)) {
+    if ((ENABLE_PASSWORD_LOGIN || medBuddyEnabled) && !bcrypt.compareSync(password || '', row.password_hash)) {
       res.status(401).json({ error: 'Wrong password' });
       return;
     }
@@ -87,6 +165,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
       return res.status(503).json({ error: '登录服务暂不可用，请稍后重试', code: 'AUTH_PROVIDER_UNAVAILABLE' });
     }
     if (!outcome.ok) {
+      if (outcome.reason === 'not_allowed') return notAllowed(res);
       if (outcome.reason === 'banned') return res.status(403).json({ error: '账号已停用', code: 'ACCOUNT_BANNED' });
       if (outcome.reason === 'unavailable') return res.status(503).json({ error: '登录服务暂不可用，请稍后重试', code: 'AUTH_PROVIDER_UNAVAILABLE' });
       res.status(401).json({ error: 'Wrong password' });
@@ -94,6 +173,10 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
     }
     user = outcome.user;
   }
+  return finishLogin(req, res, user);
+});
+
+function finishLogin(req: express.Request, res: express.Response, user: any) {
   // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
   if (isReservedAccount(user.id)) {
     console.warn(`[auth] rejected login for reserved account "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
@@ -132,7 +215,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
     { expiresIn: '7d' },
   );
   res.json({ token, user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir } });
-});
+}
 
 router.get('/me', auth, (req: express.Request, res: express.Response) => {
   res.json((req as any).user);

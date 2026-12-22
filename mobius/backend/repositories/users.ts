@@ -11,6 +11,7 @@ import {
 } from '../config';
 import { isReservedAccount } from '../services/reserved-accounts';
 import { UserBans } from './user-bans';
+import { cloudWhitelistEnabled } from './cloud-user-access';
 import type { UserRow, UserGroupRawRow } from '../types/rows';
 import type * as BetterSqlite3 from 'better-sqlite3';
 
@@ -577,6 +578,9 @@ const Users = {
     LEFT JOIN user_groups g ON g.id = u.group_id
     WHERE u.id = ? AND ${ACTIVE_USER_SQL}
       AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id = u.id AND b.revoked_at IS NULL)
+      ${cloudWhitelistEnabled ? `AND (u.role = 'admin' OR EXISTS (
+        SELECT 1 FROM cloud_user_access m WHERE m.subject = u.id AND m.approved_at IS NOT NULL
+      ))` : ''}
   `).get(id) as any),
   // 本地封禁表查询 (登录路由用). Local ban lookup (used by the login route).
   isBanned: (id: string): boolean => UserBans.isBanned(id),

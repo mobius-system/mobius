@@ -159,6 +159,13 @@ function migrateUsersAuthSubject() {
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_subject ON users(auth_subject) WHERE auth_subject IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_email ON users(auth_email) WHERE auth_email IS NOT NULL');
   require('./backend/repositories/user-bans').ensureUserBansTable();
+  db.exec(`CREATE TABLE IF NOT EXISTS cloud_user_access (
+    subject TEXT PRIMARY KEY,
+    phone_suffix TEXT,
+    requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    approved_at TEXT,
+    approved_by TEXT
+  )`);
 }
 migrateUsersAuthSubject();
 

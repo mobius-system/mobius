@@ -26,6 +26,7 @@ export default function Login() {
   const [passwordRequired, setPasswordRequired] = useState(false)
   // 外部登录开启时显示"注册"按钮 (暂为 dummy). Shown when external login is on (dummy for now).
   const [registerEnabled, setRegisterEnabled] = useState(false)
+  const [medBuddy, setMedBuddy] = useState(false)
   const { setAuth, theme, backgroundFlowEnabled, branding } = useStore()
   const usernameRef = useRef<HTMLInputElement>(null)
 
@@ -33,12 +34,52 @@ export default function Login() {
     setMounted(true)
     setTimeout(() => usernameRef.current?.focus(), 400)
     api('/api/auth/config')
-      .then((r: { password_required?: boolean; register_enabled?: boolean }) => {
+      .then((r: { password_required?: boolean; register_enabled?: boolean; external_login_provider?: string }) => {
         setPasswordRequired(!!r.password_required)
         setRegisterEnabled(!!r.register_enabled)
+        setMedBuddy(r.external_login_provider === 'medbuddy')
       })
       .catch(() => { setPasswordRequired(false); setRegisterEnabled(false) })
   }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const code = params.get('medbuddy_code')
+    if (!code) return
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    const pending = sessionStorage.getItem('mobius-medbuddy-login')
+    sessionStorage.removeItem('mobius-medbuddy-login')
+    if (!pending) { setErr('登录请求已失效，请重试'); return }
+    let login
+    try { login = JSON.parse(pending) } catch { setErr('登录请求已失效，请重试'); return }
+    if (!login || typeof login.state !== 'string' || typeof login.verifier !== 'string') return
+    const { state, verifier, next } = login
+    if (params.get('state') !== state) { setErr('登录请求不匹配，请重试'); return }
+    setLoading(true)
+    api('/api/auth/external/exchange', { method: 'POST', body: JSON.stringify({ code, state, code_verifier: verifier }) })
+      .then(result => {
+        setAuth(result.token, result.user)
+        if (typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) window.location.assign(next)
+      })
+      .catch(error => setErr(error instanceof Error ? error.message : 'MedBuddy 登录失败'))
+      .finally(() => setLoading(false))
+  }, [setAuth])
+
+  async function startMedBuddy() {
+    setLoading(true)
+    setErr('')
+    const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    try {
+      const state = encode(crypto.getRandomValues(new Uint8Array(32)))
+      const verifier = encode(crypto.getRandomValues(new Uint8Array(32)))
+      const challenge = encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+      sessionStorage.setItem('mobius-medbuddy-login', JSON.stringify({ state, verifier, next: readSafeNextPath() }))
+      window.location.assign(`/api/auth/external/start?${new URLSearchParams({ client: 'web', state, code_challenge: challenge })}`)
+    } catch {
+      setErr('无法发起 MedBuddy 登录，请使用 HTTPS 并重试')
+      setLoading(false)
+    }
+  }
 
   // Apply theme to document
   useEffect(() => {
@@ -204,11 +245,11 @@ export default function Login() {
 
         {/* 注册 — 仅在外部登录开启时显示; 目前是占位, 点击只提示. Registration — only with external
             login enabled; a placeholder for now, clicking only shows a note. */}
-        {registerEnabled && (
-          <button type="button" onClick={() => setErr('注册功能即将开放：普通用户将由外部登录系统（Supabase）注册后直接登录')}
+        {(medBuddy || registerEnabled) && (
+          <button type="button" disabled={loading} onClick={medBuddy ? startMedBuddy : () => setErr('普通用户请在外部系统注册后登录')}
             className="w-full h-[48px] rounded-full text-[length:var(--fs-lg)] font-medium mt-3 transition-colors"
             style={{ border: '1px solid ' + (theme !== 'light' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)'), color: theme !== 'light' ? '#e5e7eb' : '#374151', background: 'transparent' }}>
-            注册
+            {medBuddy ? '使用 MedBuddy 登录' : '注册'}
           </button>
         )}
 

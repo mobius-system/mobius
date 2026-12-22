@@ -122,6 +122,7 @@ export class SupabaseLoginProvider implements LoginProvider {
         });
         /* 本地封禁表命中：403，不建行。Soft-deleted locally: refuse, do not resurrect. */
         if (resolved.blocked === 'banned') return { ok: false, reason: 'banned' };
+        if (resolved.blocked === 'not_allowed') return { ok: false, reason: 'not_allowed' };
         /* 管理员软删的本地行：不放行，也不复活。Locally soft-deleted row: refuse, do not resurrect. */
         if (resolved.blocked === 'deleted') return { ok: false, reason: 'invalid' };
         /* 外部账号绑到了管理员行：配置错误，不放行。External account linked to an admin row: refuse. */
