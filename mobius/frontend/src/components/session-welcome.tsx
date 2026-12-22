@@ -1322,7 +1322,7 @@ export function SessionSkillMemoryEditor({
     if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
     return true
   }), [memories, normalizedQuery])
-  useEffect(() => { setContextQuery(''); setContextSearchOpen(false); setContextMarketOpen(false) }, [activePanel])
+  useEffect(() => { setContextQuery(''); setContextSearchOpen(false); setContextMarketOpen(false); setContextGraphOpen(false) }, [activePanel])
   // 搜索框: 弹窗形态常驻面板顶部; 内联侧栏放在列表容器 (p-2) 里、「添加」那一行下面,
   // 由「添加」行右侧的搜索按钮切换存在状态 —— 这样它与列表同宽, 也随列表一起滚动.
   const contextSearchRow = (
@@ -1453,6 +1453,8 @@ export function SessionSkillMemoryEditor({
               </button>
             </div>
             <div className="ml-auto flex items-center gap-1">
+              {/* 图谱与市场都只属于 Skill: Memory 面板两者都不出现 */}
+              {skillActive && (
               <button
                 type="button"
                 onClick={() => setContextGraphOpen(true)}
@@ -1463,6 +1465,7 @@ export function SessionSkillMemoryEditor({
               >
                 技能图谱
               </button>
+              )}
               {/* 市场只属于 Skill: Memory 面板不出现任何市场入口 */}
               {skillActive && (
               <button
@@ -1728,7 +1731,7 @@ export function SessionSkillMemoryEditor({
                       </div>
                     ) : selectedItem ? (
                       <div>
-                        {selectedItem?.market?.suite?.slug && (
+                        {listKind === 'skill' && selectedItem?.market?.suite?.slug && (
                           <button type="button" onClick={() => { setSelectedSuite(selectedItem.market?.suite?.slug || 'all'); setSelectedId(null) }} className="mb-3 inline-flex items-center gap-1 text-[length:var(--fs-sm)] transition-colors hover:underline" style={{ color: 'var(--accent-suite)' }}>
                             ← 返回套件介绍
                           </button>
@@ -1782,6 +1785,8 @@ export function SessionSkillMemoryEditor({
                       onAdded={reload}
                       inlineActions={
                         <>
+                          {/* 图谱只属于 Skill: Memory 面板不出现 */}
+                          {resourceKind === 'skill' && (
                           <button
                             type="button"
                             onClick={() => setContextGraphOpen(true)}
@@ -1791,6 +1796,7 @@ export function SessionSkillMemoryEditor({
                           >
                             技能图谱
                           </button>
+                          )}
                           {/* 市场只属于 Skill: Memory 没有任何市场机制, 面板里彻底不出现 */}
                           {resourceKind === 'skill' && (
                           <button
@@ -1978,7 +1984,7 @@ export function SessionSkillMemoryEditor({
           </div>
         </div>
       )}
-      {contextGraphOpen && (
+      {skillActive && contextGraphOpen && (
         <Suspense fallback={null}>
           <SkillGraphPanel
             onClose={() => setContextGraphOpen(false)}

@@ -930,7 +930,7 @@ export function SkillMemoryPicker({
 
       {/* 走 portal: 调用方可能位于 backdrop-filter/overflow:hidden 的容器内 (简易模式输入框),
           那种祖先会成为 fixed 定位的包含块并把浮层裁掉. */}
-      {graphOpen && createPortal(
+      {panel === 'skill' && graphOpen && createPortal(
         <Suspense fallback={null}>
           {/* 新建会话流程: 把「本次将启用的技能」传给图谱, 「本次会话」模式就有意义了 */}
           <SkillGraphPanel
@@ -1024,7 +1024,8 @@ export function SkillMemoryPicker({
                   </div>
                 )}
                 <div className="ml-auto flex flex-shrink-0 items-center gap-1">
-                  {/* 技能图谱放在技能市场左侧, 与执行页 Skill/Memory 面板的头部顺序一致 */}
+                  {/* 图谱与市场都只属于 Skill: Memory 面板两者都不出现 */}
+                  {panel === 'skill' && (
                   <button
                     type="button"
                     onClick={() => setGraphOpen(true)}
@@ -1035,6 +1036,7 @@ export function SkillMemoryPicker({
                   >
                     技能图谱
                   </button>
+                  )}
                   {/* 市场只属于 Skill: Memory 面板不出现任何市场入口 */}
                   {onOpenMarket && panel === 'skill' && (
                     <button type="button" onClick={() => { close(); onOpenMarket() }}
