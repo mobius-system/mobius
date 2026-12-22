@@ -26,6 +26,11 @@ if (AUTH.mode === 'whitelist') {
   assert.deepEqual(pendingCloudUserAccess().map(row => row.subject), [subject]);
   assert.equal(approveCloudUserAccess(subject, 'admin-example'), true);
   assert.equal(findOrProvisionFromIdentity(identity).user.id, subject);
+  const oldWorkDir = Users.findAuthById(subject).work_dir;
+  assert.throws(() => findOrProvisionFromIdentity({ ...identity, claimedUsername: 'admin-example' }), /已存在/);
+  assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name' }).user.username, 'short_name');
+  assert.equal(Users.findAuthById(subject).work_dir, oldWorkDir);
+  assert.equal(Users.canonicalUsernameForAlias('CLOUD-EXAMPLE'), 'short_name');
 } else {
   assert.equal(findOrProvisionFromIdentity(identity).created, true);
   assert.deepEqual(pendingCloudUserAccess(), []);

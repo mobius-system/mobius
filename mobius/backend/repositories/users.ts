@@ -336,6 +336,7 @@ const createOrRestoreUser = db.transaction((params: CreateUserParams): { ok: boo
   ensureDefaultGroup();
   const username = String(params.username ?? '').trim();
   if (!username) throw repoError('员工 ID 不能为空');
+  if (db.prepare('SELECT 1 FROM user_username_aliases WHERE username = ?').get(username)) throw repoError('用户名已被历史链接保留', 409);
   const userParams = {
     ...params,
     username,
@@ -585,6 +586,8 @@ const Users = {
   // 本地封禁表查询 (登录路由用). Local ban lookup (used by the login route).
   isBanned: (id: string): boolean => UserBans.isBanned(id),
   findAnyById: (id: string) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any,
+  canonicalUsernameForAlias: (alias: string): string | undefined => (db.prepare(`SELECT u.username FROM user_username_aliases a
+    JOIN users u ON u.id = a.user_id WHERE a.username = ? AND ${ACTIVE_USER_SQL}`).get(alias) as { username: string } | undefined)?.username,
   listForAdmin: ({ includeDeleted = false }: { includeDeleted?: boolean } = {}) => {
     ensureDefaultGroup();
     const where = includeDeleted ? '' : `WHERE ${ACTIVE_USER_SQL}`;

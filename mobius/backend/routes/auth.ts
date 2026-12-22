@@ -1,6 +1,7 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { timingSafeEqual } from 'node:crypto';
 import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR, AIMUX_VERSION, TUI_INSTALLER_VERSION } from '../config';
 import { auth } from '../middleware/auth';
 import { Users } from '../repositories/users';
@@ -9,10 +10,10 @@ import { searchDirectory, resolveDirectoryIds } from '../services/user-directory
 import { isReservedAccount } from '../services/reserved-accounts';
 import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
 import { getLoginProvider, shouldAuthenticateLocally } from '../auth';
-import { findOrProvisionFromIdentity, UsernameConflictError } from '../auth/identity-store';
+import { cloudUsernameAvailable, cloudUsernamePattern, findOrProvisionFromIdentity, UsernameConflictError } from '../auth/identity-store';
 import { AUTH } from '../config';
 import { medBuddyEnabled, medBuddyOrigin, medBuddyPartnerKey, medBuddyUrl } from '../auth/medbuddy-config';
-import { cloudSubjectPattern } from '../repositories/cloud-user-access';
+import { cloudSubjectPattern, requestCloudUserAccess } from '../repositories/cloud-user-access';
 
 const router = express.Router();
 
@@ -28,6 +29,21 @@ const statePattern = /^[A-Za-z0-9_-]{32,128}$/;
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
 const codePattern = /^[A-Za-z0-9_-]{43}$/;
 const webCallback = `${medBuddyOrigin}/api/auth/external/callback`;
+
+router.post('/external/username-check', (req, res) => {
+  if (!medBuddyEnabled) return res.sendStatus(404);
+  const key = Buffer.from(`Bearer ${medBuddyPartnerKey}`);
+  const provided = Buffer.from(req.get('authorization') || '');
+  if (provided.length !== key.length || !timingSafeEqual(provided, key)) return res.sendStatus(401);
+  const { subject, phone, username } = req.body || {};
+  if (typeof subject !== 'string' || !cloudSubjectPattern.test(subject) || typeof phone !== 'string' || !/^\+86\d{11}$/.test(phone) ||
+      (username !== undefined && (typeof username !== 'string' || !cloudUsernamePattern.test(username)))) return res.sendStatus(400);
+  const existing = Users.findAnyById(subject);
+  if (isReservedAccount(subject) || Users.isBanned(subject) || existing?.role === 'admin' || existing?.deleted_at) return res.sendStatus(403);
+  if (!requestCloudUserAccess(subject, phone)) return notAllowed(res);
+  if (username !== undefined && !cloudUsernameAvailable(subject, username)) return res.status(409).json({ code: 'USERNAME_CONFLICT' });
+  return res.json({ ok: true });
+});
 
 router.get('/external/start', (req, res) => {
   if (!medBuddyEnabled) return res.sendStatus(404);
@@ -79,8 +95,13 @@ router.post('/external/exchange', async (req, res, next) => {
   try {
     const existing = Users.findAnyById(identity.subject);
     if (existing?.role === 'admin' || isReservedAccount(identity.subject)) return res.sendStatus(403);
+    const metadata = await getLoginProvider().getUserReadWriteExternalMeta(identity.subject);
+    const username = metadata?.data.username;
+    if (typeof username !== 'string' || !cloudUsernamePattern.test(username)) {
+      return res.status(409).json({ error: '请返回 MedBuddy 认证页设置用户名', code: 'USERNAME_REQUIRED' });
+    }
     const outcome = findOrProvisionFromIdentity({
-      subject: identity.subject, identifier: `medbuddy-${identity.subject}`, username: existing?.username || `medbuddy-${identity.subject}`,
+      subject: identity.subject, identifier: username, claimedUsername: username,
       displayName: typeof identity.display_name === 'string' ? identity.display_name.slice(0, 100) : undefined,
       verifiedPhone: identity.phone,
     });

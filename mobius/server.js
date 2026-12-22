@@ -326,6 +326,13 @@ app.get('*', (req, res, next) => {
     return res.send('404 Not Found\n');
   }
   if (!fs.existsSync(PUBLIC_INDEX)) return next();
+  const legacy = /^\/u\/([A-Za-z0-9_-]+)(?=\/|$)/.exec(p);
+  if (legacy) {
+    const canonical = require('./backend/repositories/users').Users.canonicalUsernameForAlias(legacy[1]);
+    if (canonical && canonical.toLowerCase() !== legacy[1].toLowerCase()) {
+      return res.redirect(302, `/u/${encodeURIComponent(canonical)}${req.originalUrl.slice(legacy[0].length)}`);
+    }
+  }
   // SPA 路由回退到 index.html, 同样 no-cache 以便拿到新部署 (ETag 不变则 304).
   return res.sendFile(PUBLIC_INDEX, {
     lastModified: true,

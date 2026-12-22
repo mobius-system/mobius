@@ -32,6 +32,14 @@ export class UsernameConflictError extends Error {
   }
 }
 
+export const cloudUsernamePattern = /^[a-z0-9_-]{8,24}$/;
+
+export function cloudUsernameAvailable(subject: string, username: string): boolean {
+  return cloudUsernamePattern.test(username) && !isReservedAccount(username) &&
+    !db.prepare(`SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND id <> ?
+      UNION ALL SELECT 1 FROM user_username_aliases WHERE username = ? AND user_id <> ?`).get(username, subject, username, subject);
+}
+
 /*
  * 把外部资料里的用户名变成合法的 Mobius 用户名（只留 [A-Za-z0-9._@-]），然后检查它必须是空闲的：
  * 已被任何本地行占用、或是保留名（system），就抛 UsernameConflictError。不自动加后缀。
@@ -46,6 +54,7 @@ export function requireAvailableUsername(identity: { username?: string; identifi
   if (isReservedAccount(name)) throw new UsernameConflictError(name);
   const clash = db.prepare(`SELECT username, deleted_at FROM users WHERE lower(username) = lower(?)`).get(name) as { username: string; deleted_at?: string | null } | undefined;
   if (clash) throw new UsernameConflictError(clash.username);
+  if (db.prepare('SELECT 1 FROM user_username_aliases WHERE username = ? AND user_id <> ?').get(name, identity.subject)) throw new UsernameConflictError(name);
   return name;
 }
 
@@ -71,7 +80,7 @@ export function linkAuthSubject(userId: string, subject: string, email?: string)
  * 新建的行 id = subject（两边 uuid 一致），工作目录按用户名派生。New rows take id = subject
  * (same uuid on both sides) and a work dir derived from the username.
  */
-export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string; verifiedPhone?: string }): { user: any; created: boolean; blocked?: 'deleted' | 'banned' | 'not_allowed' } {
+export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string; verifiedPhone?: string; claimedUsername?: string }): { user: any; created: boolean; blocked?: 'deleted' | 'banned' | 'not_allowed' } {
   if (!identity?.subject) throw new Error('identity.subject is required');
   /* 封禁按 uuid 查, 建行之前就拦: 预封禁的人不会在本地留下任何行。
    * Bans are checked by uuid before any row is created, so a pre-banned person leaves no row behind. */
@@ -82,14 +91,22 @@ export function findOrProvisionFromIdentity(identity: { subject: string; identif
    * A row soft-deleted by an admin is not resurrected by an external login; restore it explicitly. */
   if (existing && existing.deleted_at) return { user: existing, created: false, blocked: 'deleted' };
   if (!requestCloudUserAccess(identity.subject, identity.verifiedPhone)) return { user: null, created: false, blocked: 'not_allowed' };
+  if (identity.claimedUsername && !cloudUsernameAvailable(identity.subject, identity.claimedUsername)) throw new UsernameConflictError(identity.claimedUsername);
   if (existing) {
+    if (identity.claimedUsername && existing.username !== identity.claimedUsername) {
+      db.transaction(() => {
+        db.prepare('INSERT OR IGNORE INTO user_username_aliases (username, user_id) VALUES (?, ?)').run(existing.username, existing.id);
+        db.prepare('UPDATE users SET username = ? WHERE id = ?').run(identity.claimedUsername, existing.id);
+      })();
+      existing.username = identity.claimedUsername;
+    }
     if (!existing.auth_subject || !existing.auth_email) {
       db.prepare(`UPDATE users SET auth_subject = ?, auth_email = COALESCE(auth_email, ?) WHERE id = ?`)
         .run(identity.subject, identity.email || null, existing.id);
     }
     return { user: Users.ensureUsableWorkDir({ ...existing, auth_subject: identity.subject }), created: false };
   }
-  const username = requireAvailableUsername(identity);
+  const username = identity.claimedUsername ?? requireAvailableUsername(identity);
   db.transaction(() => {
     db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir, group_id, auth_subject, auth_email)
                 VALUES (?, ?, ?, '', 'user', ?, 'default', ?, ?)`)

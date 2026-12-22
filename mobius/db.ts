@@ -166,6 +166,10 @@ function migrateUsersAuthSubject() {
     approved_at TEXT,
     approved_by TEXT
   )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS user_username_aliases (
+    username TEXT PRIMARY KEY COLLATE NOCASE,
+    user_id TEXT NOT NULL REFERENCES users(id)
+  )`);
 }
 migrateUsersAuthSubject();
 
