@@ -467,7 +467,13 @@ server.listen(PORT, () => {
   startResearchBlackboardDeliveryScanner();
   // 拓展通用定时器: 扫描 protected_data/extension/<name>/schedules/*.json,
   // 到点后以对应用户身份触发该拓展 handler.
-  startExtensionScheduler();
+  // 已按需求禁用 (self-cognition / arxiv 等扩展会按 schedule 自动建会话);
+  // 恢复方式: 环境变量 EXTENSION_SCHEDULER_ENABLED=true.
+  if (process.env.EXTENSION_SCHEDULER_ENABLED === 'true') {
+    startExtensionScheduler();
+  } else {
+    console.log('[mobius] extension scheduler disabled (EXTENSION_SCHEDULER_ENABLED!=true)');
+  }
   // Mobius 定时唤醒: 扫描 SQLite 中到期任务，通过标准 Session 消息链路投递提醒
   // Mobius scheduled wake-ups scan durable SQLite tasks and deliver through the normal Session message path
   startScheduledWakeupScheduler();
