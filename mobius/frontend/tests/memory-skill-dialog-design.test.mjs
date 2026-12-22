@@ -52,10 +52,10 @@ assert.match(editor, /data-testid="session-context-mode-bar"/, '执行页应有�
 assert.match(editor, /当前会话 · 操作即时注入/, '执行页模式条文案应说明即时注入')
 
 // ── 5. 筛选 ──
+// 执行页(会话内 Skill/Memory 面板)的 scope / 只看已注入 筛选栏已按用户要求整体删除 (2026-12-22).
 assert.match(picker, /只看已选/, '欢迎页应有"只看已选"筛选')
 assert.match(picker, /scopeFilter/, '欢迎页应有 scope 筛选')
-assert.match(editor, /只看已注入/, '执行页应有"只看已注入"筛选')
-assert.match(editor, /contextScopeFilter/, '执行页应有 scope 筛选')
+assert.doesNotMatch(editor, /session-context-filters/, '执行页不应再有筛选栏')
 
 // ── 6. 不显示「未发布」 ──
 assert.doesNotMatch(picker, />未发布</, '欢迎页选择列表不应显示"未发布"')

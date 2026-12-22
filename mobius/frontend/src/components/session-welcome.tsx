@@ -926,9 +926,6 @@ export function SessionSkillMemoryEditor({
   // Skill 面板按套件分组, 与主技能列表保持一致的层级.
   const [collapsedSuites, setCollapsedSuites] = useState<Set<string>>(new Set())
   const [contextQuery, setContextQuery] = useState('')
-  // 列表筛选: 只看已注入 / 按 scope 看 (20+ 条时快速复核"已注入了什么")
-  const [onlyInjected, setOnlyInjected] = useState(false)
-  const [contextScopeFilter, setContextScopeFilter] = useState<'all' | 'user' | 'project' | 'builtin'>('all')
   // 主从双栏 (弹窗形态): 当前选中的技能 + 套件筛选 ('all' | '__standalone__' | slug)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedSuite, setSelectedSuite] = useState('all')
@@ -1315,21 +1312,14 @@ export function SessionSkillMemoryEditor({
   const displaySettingsActive = activePanel === 'display-settings'
   const resourceKind: 'skill' | 'memory' | null = skillActive ? 'skill' : memActive ? 'memory' : null
   const normalizedQuery = contextQuery.trim().toLowerCase()
-  const contextScopeOptions = useMemo(() => {
-    const set = new Set(skills.map(item => item.scope))
-    return (['all', 'user', 'project', 'builtin'] as const).filter(key => key === 'all' || set.has(key))
-  }, [skills])
   const visibleSkills = useMemo(() => skills.filter(item => {
     if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
-    if (contextScopeFilter !== 'all' && item.scope !== contextScopeFilter) return false
-    if (onlyInjected && item.enabled === false) return false
     return true
-  }), [skills, normalizedQuery, contextScopeFilter, onlyInjected])
+  }), [skills, normalizedQuery])
   const visibleMemories = useMemo(() => memories.filter(item => {
     if (normalizedQuery && !`${item.name} ${item.description || ''}`.toLowerCase().includes(normalizedQuery)) return false
-    if (onlyInjected && item.enabled === false) return false
     return true
-  }), [memories, normalizedQuery, onlyInjected])
+  }), [memories, normalizedQuery])
   useEffect(() => { setContextQuery('') }, [activePanel])
 
   // ── 主从双栏派生值 (弹窗形态): 套件筛选 + 选中项 + 套件介绍 ──
@@ -1592,36 +1582,6 @@ export function SessionSkillMemoryEditor({
               </button>
               )}
               </div>
-              {/* 筛选行: scope + 只看已注入 —— 20+ 条时快速复核"当前会话已注入什么" */}
-              {!modalStyle && (
-              <div className="mb-2 flex flex-wrap items-center gap-1" data-testid="session-context-filters">
-                {resourceKind === 'skill' && contextScopeOptions.map(key => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setContextScopeFilter(key)}
-                    aria-pressed={contextScopeFilter === key}
-                    className="h-8 rounded-full px-2.5 text-[length:var(--fs-xs)] transition-colors"
-                    style={contextScopeFilter === key
-                      ? { background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)', color: 'var(--accent-primary)' }
-                      : { color: 'var(--text-muted)' }}
-                  >
-                    {key === 'all' ? '全部' : SCOPE_STYLE[key as 'user' | 'project' | 'builtin']?.label || key}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setOnlyInjected(v => !v)}
-                  aria-pressed={onlyInjected}
-                  className="h-8 rounded-full px-2.5 text-[length:var(--fs-xs)] transition-colors"
-                  style={onlyInjected
-                    ? { background: 'color-mix(in srgb, var(--text-success) 16%, transparent)', color: 'var(--text-success)' }
-                    : { color: 'var(--text-muted)' }}
-                >
-                  只看已注入
-                </button>
-              </div>
-              )}
               </>
             )}
             {/* 操作反馈: 成功=绿色 status, 失败=红色 alert. 两者都不替换列表. */}
