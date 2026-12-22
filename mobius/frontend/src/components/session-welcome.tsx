@@ -1559,10 +1559,11 @@ export function SessionSkillMemoryEditor({
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
+            {/* 搜索栏与下方列表同宽: 内联侧栏的列表容器是 p-2, 这里给搜索框补同样的左右外边距. */}
             {resourceKind && (
               <>
               <div className="mb-2 flex items-center gap-2">
-              <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+              <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', ...(modalStyle ? {} : { marginLeft: '0.5rem', marginRight: '0.5rem' }) }}>
                 <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                 <input
                   value={contextQuery}
@@ -1576,11 +1577,6 @@ export function SessionSkillMemoryEditor({
                   <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-secondary)' }}>清除</button>
                 )}
               </div>
-              {!modalStyle && (
-              <button type="button" onClick={() => { void reload() }} disabled={loading} className="h-9 flex-shrink-0 rounded-lg border px-2.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)] disabled:opacity-50" style={{ borderColor: 'var(--input-border)', color: 'var(--text-secondary)' }}>
-                刷新
-              </button>
-              )}
               </div>
               </>
             )}
