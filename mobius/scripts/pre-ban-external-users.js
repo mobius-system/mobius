@@ -56,7 +56,7 @@ function readEnv() {
 }
 
 async function listSupabaseUsers(env) {
-  const url = env.USE_CLOUD_USER_DATABASE_SUPABASE_URL, key = env.USE_CLOUD_USER_DATABASE_SERVICE_KEY;
+  const url = env.USE_CLOUD_USER_DATABASE_SUPABASE_URL, key = env.USE_CLOUD_USER_DATABASE_SUPABASE_SERVICE_KEY;
   if (!url || !key) throw new Error('USE_CLOUD_USER_DATABASE_SUPABASE_URL / _SERVICE_KEY missing in .env');
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const out = []; let page = 1;
