@@ -11,6 +11,7 @@ const path = require('path')
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-skill-graph-'))
 process.env.CORE_DATA_PATH = tempRoot
+process.env.DB_PATH = path.join(tempRoot, 'mobius.db')
 
 const skillsFs = require('../backend/services/skills-fs')
 const { buildSkillGraph } = require('../backend/services/skill-graph')
@@ -29,7 +30,7 @@ fs.writeFileSync(
   '---\nname: alpha-skill\ndescription: 把想法变成可执行计划\nresearch_role: planner\n---\n\n# Alpha\n\nStep 1. Plan.\n',
 )
 
-const user = { id: userId, role: 'user' }
+const user = { id: 'graph-account-id', username: userId, role: 'user' }
 const graph = buildSkillGraph(user)
 
 // ── 1. 元数据落到节点上 ──

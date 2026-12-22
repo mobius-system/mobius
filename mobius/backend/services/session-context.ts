@@ -337,7 +337,7 @@ function listUserProjectContextSkills(user: any, projectId: any): any {
   const readable = filterReadableContextItems(
     user,
     'skill',
-    user && projectId ? Skills.listForIssue(user.id, projectId) : [],
+    user && projectId ? Skills.listForIssue(user.username, projectId) : [],
   );
   return filterUserLevelByWhitelist(readable, userWhitelist.skill_ids);
 }
@@ -421,7 +421,7 @@ function gatherIssueSources(user: any, issue: any, sessionExclusions: any): any 
   let effectiveMemories: any[] = [];
   try {
     const userMemories = filterUserLevelByWhitelist(
-      user ? Memories.listForUser(user.id) : [],
+      user ? Memories.listForUser(user.username) : [],
       userWhitelist.memory_ids,
     );
     const projectMemories = projectId ? filterReadableContextItems(user, 'memory', Memories.listForProject(projectId)) : [];
@@ -488,7 +488,7 @@ function gatherResearchSources(user: any, research: any, sessionExclusions: any)
   let effectiveMemories: any[] = [];
   try {
     const userMemories = filterUserLevelByWhitelist(
-      user ? Memories.listForUser(user.id) : [],
+      user ? Memories.listForUser(user.username) : [],
       userWhitelist.memory_ids,
     );
     const projectMemories = projectId ? filterReadableContextItems(user, 'memory', Memories.listForProject(projectId)) : [];

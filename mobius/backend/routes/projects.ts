@@ -1713,11 +1713,11 @@ interface UserContextWhitelistPayload {
   updated_at: string | null;
 }
 
-function buildUserContextWhitelistPayload(projectId: string, userId: string): UserContextWhitelistPayload {
-  const whitelist = Projects.getUserContextWhitelist(projectId, userId);
-  const availableSkills = Skills.listForUser(userId).map(shapeContextItem);
+function buildUserContextWhitelistPayload(projectId: string, user: { id: string; username: string }): UserContextWhitelistPayload {
+  const whitelist = Projects.getUserContextWhitelist(projectId, user.id);
+  const availableSkills = Skills.listForUser(user.username).map(shapeContextItem);
   const availableBuiltinSkills = Skills.listBuiltin().map(shapeContextItem);
-  const availableMemories = Memories.listForUser(userId).map(shapeContextItem);
+  const availableMemories = Memories.listForUser(user.username).map(shapeContextItem);
   const skillIds = Array.isArray(whitelist.skill_ids)
     ? idsAllowedByAvailable(whitelist.skill_ids, availableSkills)
     : [];
@@ -3387,7 +3387,7 @@ router.get('/:id/user-context-whitelist', auth, (req: express.Request, res: expr
   const id = String(req.params.id);
   const project = loadReadableProject(req, res, id);
   if (!project) return;
-  res.json(buildUserContextWhitelistPayload(id, user.id));
+  res.json(buildUserContextWhitelistPayload(id, user));
 });
 
 router.patch('/:id/user-context-whitelist', auth, (req: express.Request, res: express.Response) => {
@@ -3396,9 +3396,9 @@ router.patch('/:id/user-context-whitelist', auth, (req: express.Request, res: ex
   const project = loadReadableProject(req, res, id);
   if (!project) return;
 
-  const availableSkills = Skills.listForUser(user.id).map(shapeContextItem);
+  const availableSkills = Skills.listForUser(user.username).map(shapeContextItem);
   const availableBuiltinSkills = Skills.listBuiltin().map(shapeContextItem);
-  const availableMemories = Memories.listForUser(user.id).map(shapeContextItem);
+  const availableMemories = Memories.listForUser(user.username).map(shapeContextItem);
   const skillEnabled = !!req.body?.skill_whitelist_enabled;
   const builtinSkillEnabled = !!req.body?.builtin_skill_whitelist_enabled;
   const memoryEnabled = !!req.body?.memory_whitelist_enabled;
@@ -3407,7 +3407,7 @@ router.patch('/:id/user-context-whitelist', auth, (req: express.Request, res: ex
   const memoryIds = memoryEnabled ? idsAllowedByAvailable(req.body?.memory_ids, availableMemories) : null;
 
   Projects.setUserContextWhitelist(id, user.id, { skillIds, builtinSkillIds, memoryIds });
-  res.json(buildUserContextWhitelistPayload(id, user.id));
+  res.json(buildUserContextWhitelistPayload(id, user));
 });
 
 router.post('/:id/guided-demo/import/clear-upload-sample', auth, (req: express.Request, res: express.Response) => {

@@ -93,7 +93,7 @@ export function buildSkillGraph(user: AnyUser, options: SkillGraphOptions = {}):
   const rows: Row[] = [];
 
   // 用户级
-  for (const sk of Skills.listForUser(user.id) as any[]) rows.push(sk);
+  for (const sk of Skills.listForUser(user.username) as any[]) rows.push(sk);
   // 可读项目级 (项目名同时入 scope 节点)
   const projectNames = new Map<string, string>();
   for (const project of (Projects.listAll(user.id) as any[]).filter(p => p && canReadProject(user, p))) {

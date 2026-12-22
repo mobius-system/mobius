@@ -87,6 +87,38 @@ const mProjBob = memoriesFs.create({ userId: 'bob', projectId: 'p_bob', name: 'B
 writeSkill('alice', null, 's-alice', 'alice-skill')
 writeSkill('bob', null, 's-bob', 'bob-skill')
 
+{
+  const assert = require('node:assert/strict')
+  const { buildLiveSessionSelectionSnapshot, resolveSessionContextItem } = require('../backend/services/session-context')
+  const accountId = 'f2bfa2f2-c676-494b-bca9-bfc85a037fa1'
+  const username = 'context-user'
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, role, work_dir) VALUES (?, ?, ?, 'hash', 'user', ?)")
+    .run(accountId, username, username, path.join(tempRoot, 'workspace', username))
+  insertMembership('p_bob', accountId, 'viewer')
+  db.prepare("INSERT INTO issues (id, project_id, title, created_by) VALUES ('context-issue', 'p_bob', 'Context test', 'bob')").run()
+  db.prepare("INSERT INTO researches (id, project_id, title, created_by) VALUES ('context-research', 'p_bob', 'Context test', 'bob')").run()
+  writeSkill(username, null, 'context-personal', 'context-personal')
+  writeSkill('bob', 'p_bob', 'context-project', 'context-project')
+  const personalMemory = memoriesFs.create({ userId: username, name: 'Context personal memory', body: 'personal' }).memory
+  const user = { id: accountId, username, role: 'user' }
+  for (const session of [{ scope_type: 'issue', issue_id: 'context-issue' }, { scope_type: 'research', research_id: 'context-research' }]) {
+    const snapshot = buildLiveSessionSelectionSnapshot(user, session)
+    for (const [kind, scope, id] of [
+      ['skill', 'user', `user:${username}:context-personal`],
+      ['skill', 'project', skillsFs.listForProject('p_bob').find(skill => skill.name === 'context-project').id],
+      ['memory', 'user', personalMemory.id],
+      ['memory', 'project', mProjBob.id],
+    ]) {
+      const items = kind === 'skill' ? snapshot.all_skills : snapshot.all_memories
+      assert.ok(items.some(item => item.id === id && item.scope === scope), `${session.scope_type}: ${scope} ${kind} is listed`)
+      assert.ok(resolveSessionContextItem(user, session, kind, id)?.body, `${session.scope_type}: ${scope} ${kind} opens`)
+    }
+    assert.ok(!snapshot.all_skills.some(item => item.id === 'user:bob:s-bob'))
+    assert.ok(!snapshot.all_memories.some(item => item.id === mBob.id))
+  }
+  pass('任务和研究会话显示四类条目，且不显示他人个人条目')
+}
+
 const projects = [
   { id: 'p_alice', name: 'Alice 的项目', created_by: 'alice' },
   { id: 'p_bob', name: 'Bob 的项目', created_by: 'bob' },

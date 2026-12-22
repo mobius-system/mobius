@@ -244,7 +244,7 @@ router.get('/:id/skills', auth, (req: express.Request, res: express.Response) =>
   if (!issue) { res.status(404).json({ error: '未找到' }); return; }
   if (!canReadIssue(user, issue)) { res.status(404).json({ error: '未找到' }); return; }
   auditIssueAccess(user, 'read_issue_skills', issue);
-  const all = filterReadableContextItems(user, 'skill', Skills.listForIssue(user.id, issue.project_id));
+  const all = filterReadableContextItems(user, 'skill', Skills.listForIssue(user.username, issue.project_id));
   const { selected, excluded } = parseSkillArrays(issue);
   res.json({
     available: all.map((s: any) => ({
