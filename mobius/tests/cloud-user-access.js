@@ -41,10 +41,14 @@ const login = findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short
 assert.equal(login.user.display_name, 'short_name');
 assert.equal(Users.findAuthById(subject).display_name, 'short_name');
 assert.equal(Users.findAuthById(subject).id, subject);
+assert.equal(Users.canonicalUsernameForRoute(subject), 'short_name');
+assert.equal(Users.canonicalUsernameForRoute('SHORT_NAME'), 'short_name');
+assert.equal(Users.canonicalUsernameForRoute('missing-account'), undefined);
 UserBans.banUser(subject, 'admin-example', 'test');
 assert.equal(findOrProvisionFromIdentity(identity).blocked, 'banned');
 assert.equal(Users.findAuthById(subject), undefined);
 UserBans.unbanUser(subject, 'admin-example');
 Users.softDelete(subject);
+assert.equal(Users.canonicalUsernameForRoute(subject), undefined);
 assert.equal(findOrProvisionFromIdentity(identity).blocked, 'deleted');
 console.log(`Cloud user access (${AUTH.mode}) passed`);

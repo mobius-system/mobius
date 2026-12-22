@@ -15,6 +15,7 @@ import { buildEasyModeUrlFromContext } from './services/easy-route-state'
 import { LayoutModeChoiceModal } from './components/layout-mode-choice-modal'
 import { assistantAllowedFor } from './services/assistant-availability'
 import { RemoteDeviceNamesProvider } from './services/remote-device-names'
+import { canonicalOwnUserPath } from './services/user-route'
 
 const Login = lazyWithRetry(() => import('./pages/Login'))
 const Welcome = lazyWithRetry(() => import('./pages/Welcome'))
@@ -353,7 +354,7 @@ function AssistantTaskDoneToast() {
   const openUrl = layoutMode === 'easy_mode'
     ? (entry.sessionId
         ? buildEasyModeUrlFromContext({
-            user: user.id,
+            user: user.username,
             projectId: entry.projectId,
             sessionId: entry.sessionId,
             researchId: entry.researchId,
@@ -432,6 +433,8 @@ function AuthenticatedApp() {
   useEffect(() => startTextRedactionRuntime(), [])
 
   if (!user) return null
+  const canonicalPath = canonicalOwnUserPath(location.pathname, user)
+  if (canonicalPath) return <Navigate to={`${canonicalPath}${location.search}${location.hash}`} replace />
   // 兼容旧链接：根路径或未匹配路由 → 默认进我的项目页
   if (location.pathname === '/' || location.pathname === '') {
     return <Navigate to={`/u/${user.username}`} replace />

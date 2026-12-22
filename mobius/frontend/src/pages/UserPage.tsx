@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { closeMobileSheet } from '../services/mobile-sheet'
+import { matchesUserRoute } from '../services/user-route'
 import { useStore, api } from '../store'
 import { TopNav, timeAgo } from '../components/shell'
 import { usePagination, PaginationControls } from '../components/pagination'
@@ -212,18 +213,20 @@ export default function UserPage() {
     mutedProjectIds, setMutedProjectIds,
   } = useStore()
   const userParam = params.user || user?.id || ''
+  const isOwnPage = matchesUserRoute(userParam, user)
 
   const [showNew, setShowNew] = useState(false)
   // 用户主页改为「左侧导航 + 右侧单视图」: 项目 / 纵观 / 记忆 / 技能 / 数据 / 监控 / 配置. 记忆/技能源自原 Z3 右栏.
   type UserView = 'projects' | 'overview' | 'memory' | 'skills' | 'data' | 'monitor' | 'config'
   const USER_VIEWS: UserView[] = ['projects', 'overview', 'memory', 'skills', 'data', 'monitor', 'config']
-  const [activeView, setActiveView] = useState<UserView>(() => {
+  const [preferredView, setActiveView] = useState<UserView>(() => {
     try {
       const v = localStorage.getItem('mobius:ui:user-page:view')
       return (USER_VIEWS as string[]).includes(v as string) ? (v as UserView) : 'projects'
     } catch { return 'projects' }
   })
-  useEffect(() => { try { localStorage.setItem('mobius:ui:user-page:view', activeView) } catch {} }, [activeView])
+  const activeView = isOwnPage ? preferredView : 'projects'
+  useEffect(() => { try { localStorage.setItem('mobius:ui:user-page:view', preferredView) } catch {} }, [preferredView])
   const [search, setSearch] = useState('')
   const [projectSearchMode, setProjectSearchMode] = useState<SearchMode>('quick')
   const [hierarchySearch, setHierarchySearch] = useState<ProjectHierarchySearchResponse>(EMPTY_PROJECT_HIERARCHY_SEARCH)
@@ -313,9 +316,9 @@ export default function UserPage() {
 
   // 进入页面时拉取已屏蔽项目 ID
   useEffect(() => {
-    if (userParam !== user?.id) return
+    if (!isOwnPage) return
     api('/api/projects/muted').then((arr: any[]) => setMutedProjectIds((arr || []).map((p: any) => p.id))).catch(() => {})
-  }, [userParam, user?.id, setMutedProjectIds])
+  }, [isOwnPage, user?.id, setMutedProjectIds])
 
   const refresh = (opts: { showAll?: boolean } = {}) => {
     // 全部模式 (projectFilters 为空): 跳过 user_view_prefs.hide_others_projects,
@@ -331,7 +334,7 @@ export default function UserPage() {
   }
 
   const refreshMutedProjects = () => {
-    if (userParam !== user?.id) return Promise.resolve()
+    if (!isOwnPage) return Promise.resolve()
     setMutedProjectsLoading(true)
     return api('/api/projects/muted')
       .then((arr: any[]) => {
@@ -376,7 +379,7 @@ export default function UserPage() {
 
   useEffect(() => {
     if (showMutedPanel) refreshMutedProjects()
-  }, [showMutedPanel, userParam, user?.id])
+  }, [showMutedPanel, isOwnPage, user?.id])
 
   useEffect(() => {
     if (!openProjectMenuId) return
@@ -458,21 +461,21 @@ export default function UserPage() {
     return Array.from(byId.values())
   }, [activeHierarchySearch.projects, normalizedSearch, sortedProjects])
   const projectIsInView = (project: any) => (
-    (isViewingOwnAsAll || userParam === user?.id || project.kind === 'extension' || project.created_by === userParam)
+    (isViewingOwnAsAll || isOwnPage || project.kind === 'extension' || matchesUserRoute(userParam, { id: project.created_by, username: project.created_by_username }))
     && !project.hidden
     && matchesProjectFilters(project, projectFilters, user?.id || '')
   )
   const projectIsMuted = (project: any) => mutedIdSet.has(project.id) || !!project.muted
   const myProjects = useMemo(
     () => searchProjectCandidates.filter((project: any) => projectIsInView(project) && !projectIsMuted(project)),
-    [searchProjectCandidates, userParam, user?.id, mutedIdSet, projectFilters, isViewingOwnAsAll]
+    [searchProjectCandidates, userParam, user?.id, isOwnPage, mutedIdSet, projectFilters, isViewingOwnAsAll]
   )
   // 搜索时: 已 mute 的项目也展示, 但带角标; 后端层级搜索同样保留它们.
   const searchMutedProjects = useMemo(
     () => normalizedSearch
       ? searchProjectCandidates.filter((project: any) => projectIsInView(project) && projectIsMuted(project))
       : [],
-    [searchProjectCandidates, normalizedSearch, userParam, mutedIdSet, projectFilters, user?.id, isViewingOwnAsAll]
+    [searchProjectCandidates, normalizedSearch, userParam, mutedIdSet, projectFilters, user?.id, isOwnPage, isViewingOwnAsAll]
   )
   const visibleProjectCount = myProjects.length + (normalizedSearch ? searchMutedProjects.length : 0)
   const visibleSearchMatchCount = useMemo(() => (
@@ -611,7 +614,7 @@ export default function UserPage() {
       m[key].push(p)
     }
     return m
-  }, [sortedProjects, normalizedSearch, searchProjectCandidates, mutedIdSet, userParam, user?.id, projectFilters, isViewingOwnAsAll])
+  }, [sortedProjects, normalizedSearch, searchProjectCandidates, mutedIdSet, userParam, user?.id, isOwnPage, projectFilters, isViewingOwnAsAll])
 
   const emptyProjectText = normalizedSearch
     ? '未找到匹配项目'
@@ -637,7 +640,7 @@ export default function UserPage() {
           <div className="flex h-full min-h-0 flex-col gap-1 overflow-y-auto p-2">
             {[
               { key: 'projects', label: '项目', icon: <Folder className="w-4 h-4" strokeWidth={1.8} /> },
-              ...(userParam === user?.id ? [
+              ...(isOwnPage ? [
                 // 原简易模式侧栏的「全局纵观」并入本项目导航, 直接排在「项目」下面, 标签简化为「纵观」.
                 // The easy-mode sidebar entry「全局纵观」now lives here right under「项目」, labeled「纵观」.
                 { key: 'overview', label: '纵观', icon: <Network className="w-4 h-4" strokeWidth={1.8} /> },
@@ -669,7 +672,7 @@ export default function UserPage() {
 
         {/* 右侧主区 */}
         <main data-tour="user-projects-main" className={`flex-1 min-w-0 ${activeView === 'overview' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4 sm:p-6 lg:p-8'}`} style={{ background: 'var(--bg-secondary)' }}>
-          {userParam === user?.id && activeView === 'overview' && (
+          {isOwnPage && activeView === 'overview' && (
             // 纵观与简易模式同款: 撑满高度的整块面板, 加载期间保持高度不变
             // Same as easy mode: a full-height panel so the lazy fallback keeps the layout stable
             <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>正在加载纵观…</div>}>
@@ -874,7 +877,7 @@ export default function UserPage() {
                                 <Settings className="w-3.5 h-3.5" strokeWidth={1.8} />
                               </button>
                             )}
-                            {userParam === user?.id && (
+                            {isOwnPage && (
                               <div className="relative">
                                 <button
                                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenProjectMenuId((current) => current === p.id ? null : p.id) }}
@@ -1099,7 +1102,7 @@ export default function UserPage() {
             )}
           </div>
           )}
-          {userParam === user?.id && activeView === 'memory' && (
+          {isOwnPage && activeView === 'memory' && (
             <div className="max-w-4xl mx-auto">
               <div className="mb-4">
                 <h1 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>个人 Memory</h1>
@@ -1108,7 +1111,7 @@ export default function UserPage() {
               <MemoriesManager scope="user" />
             </div>
           )}
-          {userParam === user?.id && activeView === 'skills' && (
+          {isOwnPage && activeView === 'skills' && (
             <div className="max-w-4xl mx-auto">
               <div className="mb-4">
                 <h1 className="text-[length:var(--fs-2xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>个人 Skill</h1>
@@ -1117,13 +1120,13 @@ export default function UserPage() {
               <SkillsManager scope="user" />
             </div>
           )}
-          {userParam === user?.id && activeView === 'data' && (
+          {isOwnPage && activeView === 'data' && (
             <PlaceholderView icon={<Database className="w-6 h-6" strokeWidth={1.5} />} title="数据" desc="项目与系统数据视图。后续将在此汇总项目资料、执行数据与导出内容。" />
           )}
-          {userParam === user?.id && activeView === 'monitor' && (
+          {isOwnPage && activeView === 'monitor' && (
             <PlaceholderView icon={<Activity className="w-6 h-6" strokeWidth={1.5} />} title="监控" desc="系统与服务运行监控。后续将在此展示服务状态、负载与告警。" />
           )}
-          {userParam === user?.id && activeView === 'config' && (
+          {isOwnPage && activeView === 'config' && (
             <PlaceholderView icon={<Settings className="w-6 h-6" strokeWidth={1.5} />} title="配置" desc="用户偏好与系统配置。后续将在此提供个性化与系统设置入口。" />
           )}
 

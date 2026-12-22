@@ -330,7 +330,7 @@ app.get('*', (req, res, next) => {
   if (!fs.existsSync(PUBLIC_INDEX)) return next();
   const legacy = /^\/u\/([A-Za-z0-9_-]+)(?=\/|$)/.exec(p);
   if (legacy) {
-    const canonical = require('./backend/repositories/users').Users.canonicalUsernameForAlias(legacy[1]);
+    const canonical = require('./backend/repositories/users').Users.canonicalUsernameForRoute(legacy[1]);
     if (canonical && canonical.toLowerCase() !== legacy[1].toLowerCase()) {
       return res.redirect(302, `/u/${encodeURIComponent(canonical)}${req.originalUrl.slice(legacy[0].length)}`);
     }

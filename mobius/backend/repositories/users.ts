@@ -588,6 +588,12 @@ const Users = {
   findAnyById: (id: string) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any,
   canonicalUsernameForAlias: (alias: string): string | undefined => (db.prepare(`SELECT u.username FROM user_username_aliases a
     JOIN users u ON u.id = a.user_id WHERE a.username = ? AND ${ACTIVE_USER_SQL}`).get(alias) as { username: string } | undefined)?.username,
+  canonicalUsernameForRoute: (value: string): string | undefined => {
+    const current = db.prepare(`SELECT username FROM users WHERE username = ? AND ${ACTIVE_USER_SQL}`).get(value) as { username: string } | undefined;
+    if (current) return current.username;
+    const account = db.prepare(`SELECT username FROM users WHERE id = ? AND ${ACTIVE_USER_SQL}`).get(value) as { username: string } | undefined;
+    return account?.username ?? Users.canonicalUsernameForAlias(value);
+  },
   listForAdmin: ({ includeDeleted = false }: { includeDeleted?: boolean } = {}) => {
     ensureDefaultGroup();
     const where = includeDeleted ? '' : `WHERE ${ACTIVE_USER_SQL}`;
