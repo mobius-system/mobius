@@ -29,6 +29,8 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { performance } from 'node:perf_hooks';
+import { setImmediate as yieldToRequests } from 'node:timers/promises';
 
 import { db } from '../../db';
 import {
@@ -72,6 +74,7 @@ import {
 import agents from '../agents';
 
 const SCAN_INTERVAL_MS = 60 * 1000;           // 每 60 秒一轮
+const SCAN_SLICE_MS = 12;
 const FIRST_RUN_DELAY_MS = 20 * 1000;         // 启动后先等 20s, 让 backend runtime 恢复完
 const ASSISTANT_CALLBACK_ACTIVE_MS = 48 * 60 * 60 * 1000;
 const SCANNER_STARTED_AT_MS = Date.now();
@@ -732,7 +735,12 @@ async function scanOnce(): Promise<void> {
     let assistantExempt = 0; // 小莫会话不参与提醒 (有独立生命周期), 跳过
 
     // 主循环: 逐 session 判断"是否被遗忘 flag".
+    let sliceStartedAt = performance.now();
     for (const s of sessions) {
+      if (performance.now() - sliceStartedAt >= SCAN_SLICE_MS) {
+        await yieldToRequests();
+        sliceStartedAt = performance.now();
+      }
       // 项目仓库路径; 没绑路径就推不出 flag 文件位置, 必须跳过.
       const bindPath = (s.bind_path || '').trim();
       if (!bindPath) { noBindPath++; continue; }   // 没绑路径无从定位 flag
