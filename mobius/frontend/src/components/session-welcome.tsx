@@ -1323,6 +1323,26 @@ export function SessionSkillMemoryEditor({
     return true
   }), [memories, normalizedQuery])
   useEffect(() => { setContextQuery(''); setContextSearchOpen(false) }, [activePanel])
+  // 搜索框: 弹窗形态常驻面板顶部; 内联侧栏放在列表容器 (p-2) 里、「添加」那一行下面,
+  // 由「添加」行右侧的搜索按钮切换存在状态 —— 这样它与列表同宽, 也随列表一起滚动.
+  const contextSearchRow = (
+    <div className="flex items-center gap-2">
+      <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)' }}>
+        <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+        <input
+          value={contextQuery}
+          onChange={event => setContextQuery(event.target.value)}
+          placeholder={`搜索 ${resourceKind === 'skill' ? 'Skill' : 'Memory'} 名称或描述…`}
+          className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-sm)] focus:outline-none"
+          style={{ color: 'var(--text-primary)' }}
+          data-testid="session-context-search"
+        />
+        {contextQuery && (
+          <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-secondary)' }}>清除</button>
+        )}
+      </div>
+    </div>
+  )
 
   // ── 主从双栏派生值 (弹窗形态): 套件筛选 + 选中项 + 套件介绍 ──
   const listKind: 'skill' | 'memory' = skillActive ? 'skill' : 'memory'
@@ -1561,28 +1581,8 @@ export function SessionSkillMemoryEditor({
         {/* 内联菜单: 直接占据 tab 下方剩余空间, 无独立背景/边框/圆角, 无缝融入侧栏 */}
         {activePanel && (
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* 搜索栏与下方列表同宽: 内联侧栏的列表容器是 p-2, 这里给搜索框补同样的左右外边距.
-                内联侧栏的搜索框由「添加」行右侧的搜索按钮切换存在状态; 弹窗形态恒显示. */}
-            {resourceKind && (modalStyle || contextSearchOpen) && (
-              <>
-              <div className="mb-2 flex items-center gap-2">
-              <div className="flex h-9 flex-1 items-center gap-1.5 rounded-lg border px-2.5" style={{ borderColor: 'var(--input-border)', background: 'var(--input-bg)', ...(modalStyle ? {} : { marginLeft: '0.5rem', marginRight: '0.5rem' }) }}>
-                <Search className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
-                <input
-                  value={contextQuery}
-                  onChange={event => setContextQuery(event.target.value)}
-                  placeholder={`搜索 ${resourceKind === 'skill' ? 'Skill' : 'Memory'} 名称或描述…`}
-                  className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-sm)] focus:outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                  data-testid="session-context-search"
-                />
-                {contextQuery && (
-                  <button type="button" onClick={() => setContextQuery('')} className="flex-shrink-0 text-[length:var(--fs-xs)] hover:underline" style={{ color: 'var(--text-secondary)' }}>清除</button>
-                )}
-              </div>
-              </div>
-              </>
-            )}
+            {/* 弹窗形态的搜索框常驻面板顶部; 内联侧栏的搜索框在列表容器内, 由搜索按钮切换. */}
+            {resourceKind && modalStyle && <div className="mb-2">{contextSearchRow}</div>}
             {/* 操作反馈: 成功=绿色 status, 失败=红色 alert. 两者都不替换列表. */}
             {resourceKind && (actionError || notice) && (
               <div
@@ -1815,6 +1815,8 @@ export function SessionSkillMemoryEditor({
                       }
                     />
                   )}
+                  {/* 搜索框属于列表容器, 就在「添加 / 技能图谱 / 市场 / 搜索」那一行下面 */}
+                  {resourceKind && !modalStyle && contextSearchOpen && contextSearchRow}
               {memActive && onOpenKnowledge && (
                 <button
                   type="button"
