@@ -120,7 +120,7 @@ function proxyRequest(req: express.Request, res: express.Response): void {
   try {
     // docker 隔离: 普通用户路由到其沙箱容器内的 broker (懒启动), 其余走宿主全局 broker
     if ((req as any).user?.id) {
-      try { ensureBroker(String((req as any).user.id)); } catch { /* broker 启动失败按 BRIDGE_DOWN 走 */ }
+      ensureBroker(String((req as any).user.id));
       target = bridgeTargetFor(String((req as any).user.id));
     } else {
       target = readBridgeTarget();

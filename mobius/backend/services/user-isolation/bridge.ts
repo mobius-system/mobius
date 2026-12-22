@@ -12,7 +12,7 @@ import url from 'url';
 import { spawnSync } from 'child_process';
 import { db } from '../../../db';
 import { isDockerIsolation } from './config';
-import { isolationActiveFor, ensureSandbox, sbxHomeFor, containerAlive } from './docker-sandbox';
+import { isolationActiveFor, ensureSandbox, sbxHomeFor, containerAlive, sandboxIp } from './docker-sandbox';
 import { containerNameFor } from './config';
 import * as registry from './registry';
 
@@ -60,7 +60,7 @@ export function ensureBroker(userId: string): void {
 }
 
 // 代理目标解析 (aimux-bridge-proxy 调用): 隔离用户 → 容器内 runtime.json,
-// url 的 host 改写为容器静态 IP (broker 写的是 0.0.0.0).
+// url 的 host 改写为 Docker 实际分配的 IP (broker 写的是 0.0.0.0).
 export function bridgeTargetFor(userId: string | null | undefined): BridgeTarget {
   if (!bridgeRoutedFor(userId)) {
     return readRuntime(GLOBAL_RUNTIME_PATH, null);
@@ -68,7 +68,8 @@ export function bridgeTargetFor(userId: string | null | undefined): BridgeTarget
   const u = String(userId);
   const workDir = (db.prepare('SELECT work_dir FROM users WHERE id = ?').get(u) as { work_dir?: string })?.work_dir || '';
   const runtimePath = path.join(sbxHomeFor(workDir), '.aimux', 'bridge', 'runtime.json');
-  const ip = registry.getEntry(u)?.ip || null;
+  const ip = sandboxIp(u);
+  if (!ip) throw Object.assign(new Error('用户沙箱没有可用的 IPv4 地址'), { code: 'BRIDGE_DOWN' });
   return readRuntime(runtimePath, ip);
 }
 

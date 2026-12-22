@@ -13,7 +13,7 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { db } from '../../../db';
 import {
-  SBX_NETWORK, SBX_SUBNET, SBX_GATEWAY_IP, SBX_MEMORY, SBX_CPUS, SBX_PIDS_LIMIT,
+  SBX_GATEWAY_IP, SBX_MEMORY, SBX_CPUS, SBX_PIDS_LIMIT,
   SBX_HOME_DIRNAME, SBX_IDLE_DESTROY_MS, isDockerIsolation, dockerSandboxAvailable, sandboxImageRef,
   containerNameFor,
 } from './config';
@@ -21,6 +21,7 @@ import { exceptionPathsFor } from '../agent-sandbox';
 import { ensureTempRoot } from '../file-access';
 import { APP_DIR } from '../../config';
 import * as registry from './registry';
+import { sandboxEndpoint, startWithSandboxAddress, withSandboxAddress } from './network';
 
 const HOME = os.homedir();
 const CS_DATA_ROOT = process.env.CODE_SERVER_DATA_ROOT || '/data/code_server';
@@ -186,16 +187,21 @@ export function refreshSbxHomeInputs(userId: string): void {
 }
 
 // ── 网络 (幂等) ─────────────────────────────────────────────────────────────
-let networkReady = false;
-export function ensureNetwork(): void {
-  if (networkReady) return;
-  const probe = docker(['network', 'inspect', SBX_NETWORK]);
-  if (probe.status !== 0) {
-    const create = docker(['network', 'create', '--subnet', SBX_SUBNET,
-      '--opt', 'com.docker.network.bridge.enable_icc=false', SBX_NETWORK]);
-    if (create.status !== 0) throw new Error(`沙箱网络创建失败: ${create.stderr || create.error?.message}`);
+function inspectSandbox(userId: string) {
+  const result = docker(['container', 'inspect', containerNameFor(userId), '--format',
+    '{{json .Id}}\t{{json .State.Running}}\t{{json .NetworkSettings.Networks}}\t{{json .Config.Labels}}']);
+  if (result.status !== 0) {
+    if (/no such (container|object)/i.test(result.stderr)) return null;
+    throw new Error(`无法检查用户沙箱: ${result.stderr || result.error?.message}`);
   }
-  networkReady = true;
+  const [id, running, networks, labels] = result.stdout.trim().split('\t').map((part) => JSON.parse(part));
+  if (labels?.['mobius.sandbox.user'] !== String(userId)) throw new Error('沙箱容器标签不匹配');
+  return { id: id as string, running: running as boolean, networks, endpoint: sandboxEndpoint(networks) };
+}
+
+export function sandboxIp(userId: string): string | null {
+  const current = inspectSandbox(userId);
+  return current?.running ? current.endpoint?.ip || null : null;
 }
 
 // ── 容器存在性 / 期望挂载集比对 ─────────────────────────────────────────────
@@ -207,24 +213,20 @@ export function containerAlive(userId: string): boolean {
   return r.status === 0 && r.stdout.trim() === 'true';
 }
 
-function containerExists(userId: string): boolean {
-  return docker(['inspect', containerNameFor(userId), '--format', '{{.Id}}']).status === 0;
-}
-
 // 从实际容器收编 registry 条目 (后端重启/条目丢失时). 挂载集取 inspect 实际值,
 // 避免空 mounts 触发挂载集比对误判而白白重建.
-function adoptEntry(userId: string): void {
+function adoptEntry(userId: string, current: NonNullable<ReturnType<typeof inspectSandbox>>): void {
   const name = containerNameFor(String(userId));
   const prev = registry.getEntry(String(userId));
   registry.putEntry({
     user: String(userId), containerName: name,
-    containerId: (docker(['inspect', name, '--format', '{{.Id}}']).stdout.trim() || '').slice(0, 12),
-    ip: docker(['inspect', name, '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}']).stdout.trim(),
+    containerId: current.id.slice(0, 12),
+    ip: current.endpoint?.ip || '',
     image: sandboxImageRef(),
     mounts: inspectMounts(String(userId)),
     createdAt: prev?.createdAt || Date.now(),
     lastActiveAt: Date.now(),
-    services: prev?.services || {},
+    services: prev?.containerId === current.id.slice(0, 12) ? prev.services : {},
     refs: prev?.refs || { agents: 0, codeServer: 0, terminals: 0, bridgeClients: 0 },
   });
 }
@@ -253,25 +255,24 @@ export function ensureSandbox(userId: string): void {
     e.status = 503;
     throw e;
   }
-  ensureNetwork();
   const name = containerNameFor(userId);
-  // 自愈: 容器存在但不在运行 (runc 间歇性失败留下的 Created / 宿主 docker 重启后的
-  // Exited) → docker start 按原配置拉起 (配置未变, 不构成脏容器); start 失败则抛错,
-  // 保留容器本体待下次请求重试 (daemon 恢复后即收敛).
-  if (!containerAlive(userId) && containerExists(userId)) {
-    const st = docker(['start', name], 60000);
+  let current = inspectSandbox(userId);
+  if (current && !current.running) {
+    const st = startSandbox(current);
     if (st.status !== 0) {
       const e = new Error(`沙箱容器无法启动 (docker start ${name}): ${st.stderr || st.error?.message || 'unknown'}`) as Error & { status?: number };
       e.status = 503;
       throw e;
     }
     console.log(`[user-isolation] ${name} 此前处于非运行状态, 已重新拉起`);
+    current = inspectSandbox(userId);
   }
-  if (containerAlive(userId)) {
+  if (current) {
+    if (!current.running || !current.endpoint) throw new Error(`沙箱 ${name} 未取得网络地址`);
     knownAlive.add(String(userId));
     // registry 条目丢失/不完整 (后端重启、历史事故) → 从实际容器收编
     const entry = registry.getEntry(String(userId));
-    if (!entry || entry.mounts.length === 0) adoptEntry(userId);
+    if (!entry || entry.mounts.length === 0 || entry.ip !== current.endpoint.ip || entry.containerId !== current.id.slice(0, 12)) adoptEntry(userId, current);
     else registry.touchEntry(userId);
     // 脏容器兜底: 期望挂载集与实际不一致 → 立即换容器 (权限变更钩子的兜底路径)
     if (!mountsMatch(userId)) {
@@ -287,12 +288,10 @@ export function ensureSandbox(userId: string): void {
   seedSbxHome(workDir);
 
   const mounts = mountsFor(String(userId));
-  const ip = registry.allocateIp();
   const args = [
-    'run', '-d', '--name', name,
+    'create', '--name', name,
     // 默认 seccomp profile 生效 (2026-10-13 曾因 runc 1.3.4 bug 临时 seccomp=unconfined,
     // docker daemon 重启后已恢复, 绕过行已移除).
-    '--network', SBX_NETWORK, '--ip', ip,
     '--memory', SBX_MEMORY, '--cpus', SBX_CPUS, '--pids-limit', String(SBX_PIDS_LIMIT),
     '--init', '--stop-timeout', '30',
     '--label', `mobius.sandbox.user=${userId}`,
@@ -305,17 +304,21 @@ export function ensureSandbox(userId: string): void {
   for (const m of mounts) args.push('-v', `${m.host}:${m.host}:${m.mode}`);
   args.push(sandboxImageRef(), 'sleep', 'infinity');
 
-  const r = docker(args, 120000);
-  if (r.status !== 0) throw new Error(`沙箱容器启动失败: ${r.stderr || r.error?.message || 'unknown'}`);
-  const id = docker(['inspect', name, '--format', '{{.Id}}']).stdout.trim();
-  registry.putEntry({
-    user: String(userId), containerName: name, containerId: id.slice(0, 12), ip,
-    image: sandboxImageRef(), mounts: mounts.map((m) => m.host),
-    createdAt: Date.now(), lastActiveAt: Date.now(), services: {},
-    refs: { agents: 0, codeServer: 0, terminals: 0, bridgeClients: 0 },
-  });
+  const created = withSandboxAddress(docker, (network) => docker([...args.slice(0, 1), '--network', network, ...args.slice(1)], 120000));
+  if (created.status !== 0) throw new Error(`沙箱容器创建失败: ${created.stderr || created.error?.message || 'unknown'}`);
+  current = inspectSandbox(userId);
+  if (!current) throw new Error(`未找到刚创建的沙箱 ${name}`);
+  const started = startSandbox(current);
+  if (started.status !== 0) throw new Error(`沙箱容器启动失败: ${started.stderr || started.error?.message || 'unknown'}`);
+  current = inspectSandbox(userId);
+  if (!current?.running || !current.endpoint) throw new Error(`沙箱 ${name} 未取得网络地址`);
+  adoptEntry(userId, current);
   knownAlive.add(String(userId));
-  console.log(`[user-isolation] started ${name} ip=${ip} mounts=${mounts.length}`);
+  console.log(`[user-isolation] started ${name} ip=${current.endpoint.ip} mounts=${mounts.length}`);
+}
+
+function startSandbox(current: NonNullable<ReturnType<typeof inspectSandbox>>) {
+  return startWithSandboxAddress(docker, current.id, current.networks);
 }
 
 export function destroySandbox(userId: string): void {
@@ -388,8 +391,11 @@ export function reconcileSandboxes(): void {
   for (const line of r.stdout.split('\n')) {
     const [name, , userId] = line.trim().split('\t');
     if (!name || !userId) continue;
-    if (!registry.getEntry(userId)) {
-      adoptEntry(userId);
+    const current = inspectSandbox(userId);
+    if (!current?.running || !current.endpoint) continue;
+    const entry = registry.getEntry(userId);
+    if (!entry || entry.ip !== current.endpoint.ip || entry.containerId !== current.id.slice(0, 12)) {
+      adoptEntry(userId, current);
       console.log(`[user-isolation] reconcile 收编 ${name}`);
     }
   }

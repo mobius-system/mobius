@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { isDockerIsolation } from './config';
-import { isolationActiveFor, ensureSandbox } from './docker-sandbox';
+import { isolationActiveFor, ensureSandbox, sandboxIp } from './docker-sandbox';
 import { containerNameFor } from './config';
 import * as registry from './registry';
 
@@ -27,19 +27,10 @@ export function dockerCodeServerActive(userId: string): boolean {
   return isDockerIsolation() && isolationActiveFor(userId);
 }
 
-function containerIp(userId: string): string | null {
-  const entry = registry.getEntry(userId);
-  if (entry?.ip) return entry.ip;
-  const r = spawnSync('docker', ['inspect', containerNameFor(userId),
-    '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'], { encoding: 'utf8', timeout: 15000 });
-  const ip = (r.stdout || '').trim();
-  return ip || null;
-}
-
 // 反代目标 (code-server-proxy 调用): 隔离用户 → 容器 IP, 其余 → 127.0.0.1.
-export function proxyTargetHost(userId: string): string {
+export function proxyTargetHost(userId: string): string | null {
   if (!dockerCodeServerActive(userId)) return '127.0.0.1';
-  return containerIp(userId) || '127.0.0.1';
+  try { return sandboxIp(userId); } catch { return null; }
 }
 
 function portBusyInContainer(name: string, port: number): boolean {
@@ -121,7 +112,7 @@ export async function ensureDocker(
   ], { encoding: 'utf8', timeout: 30000 });
   if (r.status !== 0) throw new Error(`沙箱内 code-server 启动失败: ${r.stderr || r.error?.message}`);
 
-  const ip = containerIp(String(user.id));
+  const ip = sandboxIp(String(user.id));
   if (!ip) throw new Error('沙箱容器 IP 未知');
   const ready = await waitForReady(ip, port, READY_TIMEOUT_MS);
   if (!ready) throw new Error(`沙箱内 code-server ${READY_TIMEOUT_MS}ms 未就绪 (port ${port})`);

@@ -24,9 +24,10 @@ export function isDockerIsolation(): boolean {
 export const SBX_NETWORK = 'mobius-sbx-net';
 export const SBX_SUBNET = '172.28.0.0/24';
 export const SBX_GATEWAY_IP = '172.28.0.1';     // 容器回连宿主服务 (token-proxy) 的固定地址
-export const SBX_IP_BASE = '172.28.0';            // 172.28.0.<n>, n ∈ [2, 254]
-export const SBX_IP_FIRST = 2;
-export const SBX_IP_LAST = 254;
+export const SBX_NETWORKS = [
+  { name: SBX_NETWORK, subnet: SBX_SUBNET, gateway: SBX_GATEWAY_IP, capacity: 253 },
+  { name: `${SBX_NETWORK}-expanded`, subnet: '172.28.4.0/22', gateway: '172.28.4.1', capacity: 1021 },
+];
 export const SBX_MEMORY = '2g';
 export const SBX_CPUS = '4';
 export const SBX_PIDS_LIMIT = 512;

@@ -259,7 +259,9 @@ router.use(async (req: express.Request, res: express.Response, next: express.Nex
       `$1${encodeURIComponent(workspace.workspacePath)}`,
     );
   }
-  proxy.web(req, res, { target: `http://${proxyTargetHost(parsed.userId)}:${entry.port}` });
+  const host = proxyTargetHost(parsed.userId);
+  if (!host) { res.status(503).send('沙箱没有可用的 IPv4 地址'); return; }
+  proxy.web(req, res, { target: `http://${host}:${entry.port}` });
 });
 
 async function handleUpgrade(req: any, socket: any, head: Buffer): Promise<void> {
@@ -291,7 +293,9 @@ async function handleUpgrade(req: any, socket: any, head: Buffer): Promise<void>
   pool.touch(parsed.key);
 
   req.url = parsed.rest + (req.url.includes('?') ? '?' + req.url.split('?').slice(1).join('?') : '');
-  proxy.ws(req, socket, head, { target: `ws://${proxyTargetHost(parsed.userId)}:${entry.port}` });
+  const host = proxyTargetHost(parsed.userId);
+  if (!host) { socket.destroy(); return; }
+  proxy.ws(req, socket, head, { target: `ws://${host}:${entry.port}` });
 }
 
 const adminRouter = express.Router();

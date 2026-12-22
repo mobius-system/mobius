@@ -15,7 +15,8 @@ import os from 'os';
 import path from 'path';
 import net from 'net';
 import { spawnSync } from 'child_process';
-import { isDockerIsolation, USER_ISOLATION_DOCKER_IMAGE, SBX_NETWORK, SBX_SUBNET } from './config';
+import { isDockerIsolation, USER_ISOLATION_DOCKER_IMAGE } from './config';
+import { withSandboxAddress } from './network';
 
 export interface SelfCheckStep {
   name: string;
@@ -41,14 +42,6 @@ function docker(args: string[], timeoutMs = 60000) {
   return spawnSync('docker', args, { encoding: 'utf8', timeout: timeoutMs });
 }
 
-function ensureSbxNetwork(): void {
-  const probe = docker(['network', 'inspect', SBX_NETWORK]);
-  if (probe.status !== 0) {
-    docker(['network', 'create', '--subnet', SBX_SUBNET,
-      '--opt', 'com.docker.network.bridge.enable_icc=false', SBX_NETWORK]);
-  }
-}
-
 function tcpProbe(ip: string, port: number, timeoutMs = 15000): boolean {
   const r = spawnSync('node', ['-e', `
     const net = require('net');
@@ -65,12 +58,15 @@ function probeContainerSteps(steps: SelfCheckStep[]): void {
   const tag = `sbx-selfcheck-${Date.now()}`;
   const hostDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbx-selfcheck-'));
   try {
-    ensureSbxNetwork();
-    const run = docker(['run', '-d', '--name', tag, '--network', SBX_NETWORK,
+    const run = withSandboxAddress(docker, (network) => {
+      const result = docker(['run', '-d', '--name', tag, '--network', network,
       '--memory', '512m', '--cpus', '1', '--pids-limit', '64',
       '--label', 'mobius.sandbox.selfcheck=1',
       '-v', `${hostDir}:/mnt-probe`,
-      USER_ISOLATION_DOCKER_IMAGE, 'sleep', 'infinity'], 60000);
+        USER_ISOLATION_DOCKER_IMAGE, 'sleep', 'infinity'], 60000);
+      if (result.status !== 0) docker(['rm', '-f', tag], 30000);
+      return result;
+    });
     if (run.status !== 0) {
       steps.push({ name: '创建容器', ok: false, detail: (run.stderr || '').trim().slice(0, 200), ms: 0 });
       return;
@@ -111,6 +107,8 @@ function probeContainerSteps(steps: SelfCheckStep[]): void {
       detail: `code-server(45798)=${csOk ? '通' : '不通'} · bridge(33316)=${bridgeOk ? '通' : '不通'} · 容器IP=${ip || '?'}`,
       ms: Date.now() - t1,
     });
+  } catch (error) {
+    steps.push({ name: '沙箱网络与容器', ok: false, detail: (error as Error).message, ms: 0 });
   } finally {
     docker(['rm', '-f', tag], 30000);
     try { fs.rmSync(hostDir, { recursive: true, force: true }); } catch { /* best-effort */ }
