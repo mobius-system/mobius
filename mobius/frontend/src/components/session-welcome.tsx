@@ -463,7 +463,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded, inlineActions }: { kind: 
         type="button"
         onClick={() => setOpen(true)}
         data-tour={isSkill ? 'session-skill-add' : 'session-memory-add'}
-        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+        className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
         style={{ borderColor: 'var(--border-color-strong)', color: accent }}
       >
         +{isSkill ? '技能' : '记忆'}
@@ -1456,8 +1456,8 @@ export function SessionSkillMemoryEditor({
               <button
                 type="button"
                 onClick={() => setContextGraphOpen(true)}
-                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-violet-400 transition-colors hover:bg-violet-500/10"
-                style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                style={{ borderColor: 'var(--border-color-strong)', color: '#60a5fa' }}
                 data-testid="session-context-graph-entry"
                 title="查看当前会话技能的关系: 目录归属 / 套件成员 / 市场来源"
               >
@@ -1469,8 +1469,8 @@ export function SessionSkillMemoryEditor({
               <button
                 type="button"
                 onClick={() => setContextMarketOpen(true)}
-                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
-                style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                className="h-7 rounded-lg border px-2 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                style={{ borderColor: 'var(--border-color-strong)', color: '#60a5fa' }}
                 data-testid="session-context-market-entry"
               >
                 技能市场
@@ -1788,8 +1788,8 @@ export function SessionSkillMemoryEditor({
                           <button
                             type="button"
                             onClick={() => setContextGraphOpen(true)}
-                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-violet-400 transition-colors hover:bg-violet-500/10"
-                            style={{ borderColor: 'rgba(168,85,247,.3)' }}
+                            className="flex flex-shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                            style={{ borderColor: 'var(--border-color-strong)', color: '#60a5fa' }}
                             title="查看技能关系图谱: 目录归属 / 套件成员 / 市场来源"
                           >
                             技能图谱
@@ -1800,8 +1800,8 @@ export function SessionSkillMemoryEditor({
                           <button
                             type="button"
                             onClick={() => setContextMarketOpen(true)}
-                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-emerald-400 transition-colors hover:bg-emerald-500/10"
-                            style={{ borderColor: 'rgba(16,185,129,.3)' }}
+                            className="flex flex-shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                            style={{ borderColor: 'var(--border-color-strong)', color: '#60a5fa' }}
                             title="打开技能市场, 导入或更新技能"
                           >
                             市场
@@ -1812,10 +1812,9 @@ export function SessionSkillMemoryEditor({
                             type="button"
                             aria-label="查看任务知识"
                             onClick={onOpenKnowledge}
-                            className="flex flex-shrink-0 items-center gap-1 rounded-lg border px-2 text-[length:var(--fs-xs)] transition-colors hover:bg-cyan-500/10"
+                            className="flex flex-shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
                             style={{ borderColor: 'var(--border-color-strong)', color: '#22d3ee' }}
                           >
-                            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.9} />
                             查看任务知识
                           </button>
                           )}
@@ -1827,8 +1826,8 @@ export function SessionSkillMemoryEditor({
                               setContextSearchOpen(v => !v)
                             }}
                             aria-pressed={contextSearchOpen}
-                            className="flex-shrink-0 rounded-lg border px-2 text-[length:var(--fs-xs)] text-sky-400 transition-colors hover:bg-sky-500/10"
-                            style={{ borderColor: 'rgba(56,189,248,.3)' }}
+                            className="flex flex-shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
+                            style={{ borderColor: 'var(--border-color-strong)', color: resourceKind === 'skill' ? '#60a5fa' : '#22d3ee' }}
                             title={contextSearchOpen ? '收起搜索框' : '搜索 Skill / Memory 名称或描述'}
                           >
                             搜索

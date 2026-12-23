@@ -78,8 +78,9 @@ const apiGzip = require('./backend/middleware/api-gzip').apiGzip;
 app.use(apiGzip);
 const { isExtensionGuestRequest } = require('./backend/services/extension-guest-agent');
 app.use((req, res, next) => {
-  if (isExtensionGuestRequest(req) && !req.path.startsWith('/api/ext/') &&
-      !req.path.startsWith('/extension/') && !req.path.startsWith('/extension-guest/')) {
+  const extensionApi = req.path.startsWith('/api/ext/');
+  const extensionStatic = ['GET', 'HEAD'].includes(req.method) && req.path.startsWith('/extension/');
+  if (!extensionApi && !extensionStatic && isExtensionGuestRequest(req)) {
     return res.status(403).json({ error: '访客只能访问拓展接口', code: 'EXTENSION_GUEST_ONLY' });
   }
   next();

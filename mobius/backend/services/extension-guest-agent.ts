@@ -25,7 +25,7 @@ import {
   virtualUsernameFor, GUEST_UUID_RE,
 } from './extension-guest-config';
 import { getGateDecision } from './extension-guest-billing';
-import { isReservedAccount } from './reserved-accounts';
+import { authenticatedUserForToken } from '../middleware/auth';
 import { assertGuestContainerAvailable } from './user-isolation-for-ext/container';
 import { runSessionMessage } from './session-message-runner';
 import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
@@ -74,21 +74,7 @@ function verifyGuestToken(token: string): { guest_uuid: string; project_id: stri
 
 /* Optionally resolve the logged-in Mobius user from the Authorization header. */
 function optionalAuthUser(req: any): any | null {
-  try {
-    const header = String(req?.headers?.authorization || '');
-    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    if (!token) return null;
-    const payload = jwt.verify(token, JWT_SECRET) as any;
-    const id = typeof payload === 'string' ? '' : String(payload.id || '');
-    if (!id) return null;
-    const user = Users.findAuthById(id) as any;
-    if (!user) return null;
-    if (isReservedAccount(user)) return null;
-    if (Number(payload.tv ?? 0) !== Number(user.token_version ?? 0)) return null;
-    return user;
-  } catch {
-    return null;
-  }
+  return authenticatedUserForToken(String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim());
 }
 
 /* Read the guest token from the x-guest-token header or request body. */
@@ -105,8 +91,24 @@ export function isExtensionGuestRequest(req: any): boolean {
   const header = req?.headers?.['x-guest-token'];
   if (typeof header === 'string' && header.length > 0) return true;
   const bearer = String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '');
-  const queryToken = new URL(req.originalUrl || req.url || '/', 'http://localhost').searchParams.get('token');
-  return !!(verifyGuestToken(bearer) || (queryToken && verifyGuestToken(queryToken)));
+  const tokens = [bearer];
+  try {
+    const query = new URL(req.originalUrl || req.url || '/', 'http://localhost').searchParams;
+    tokens.push(...query.getAll('token'));
+  } catch { /* malformed URL */ }
+  for (const match of String(req.headers?.cookie || '').matchAll(/(?:^|;\s*)cc-token=([^;]+)/g)) {
+    try { tokens.push(decodeURIComponent(match[1])); } catch { /* malformed cookie */ }
+  }
+  return tokens.some(token => {
+    if (!token) return false;
+    if (verifyGuestToken(token)) return true;
+    const user = authenticatedUserForToken(token);
+    if (!user || user.role === 'admin') return false;
+    return !!db.prepare(`SELECT 1 FROM project_memberships AS membership
+      JOIN projects AS project ON project.id = membership.project_id
+      WHERE membership.user_id = ? AND membership.role = 'none' AND project.kind = 'extension'
+        AND project.disabled = 0 AND project.created_by <> membership.user_id LIMIT 1`).get(user.id);
+  });
 }
 
 /* Find or create the reserved virtual-user-<projectId> account for a project. */

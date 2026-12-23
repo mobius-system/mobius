@@ -190,7 +190,13 @@ function authOrQuery(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-export { auth, adminAuth, downloadAuth, authOrQuery };
+function authenticatedUserForToken(token: string | null | undefined): any | null {
+  if (!token) return null;
+  const result = inspectToken(token);
+  return result.ok ? result.user : null;
+}
+
+export { auth, adminAuth, downloadAuth, authOrQuery, authenticatedUserForToken };
 
 // 触发 RequestHandler 类型推导 (供外部按需标注时取用)
 export type { RequestHandler };

@@ -61,6 +61,13 @@ bootstrapRouter.get('/config', (req: express.Request, res: express.Response) => 
   }
 });
 
+router.get('/guest_session/config', (req, res) => {
+  try {
+    const { project } = requireExtensionAccess(req, req.query.extension_name);
+    res.json({ ok: true, ...getPublicGuestConfig(project.extension_name, req) });
+  } catch (error) { sendError(res, error); }
+});
+
 bootstrapRouter.post('/login', (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String((req.body || {}).extension_name || req.query.extension_name || '').trim();
