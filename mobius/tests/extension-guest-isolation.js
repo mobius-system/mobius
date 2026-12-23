@@ -31,7 +31,7 @@ const { tmux } = require('../backend/agents/tmux-operation-log');
 const { containerNameFor, SBX_GATEWAY_IP } = require('../backend/services/user-isolation/config');
 const { sessionSettingsPath, sessionShellEnvironment, prepareSessionWindow } = require('../backend/services/session-execution');
 const { resolveTmuxCommand, tmuxContainerForWindow } = require('../backend/services/tmux-routing');
-const { buildSessionContext } = require('../backend/services/session-context');
+const { buildSessionContext, guestContextItems } = require('../backend/services/session-context');
 const { normalizeAgentMentions } = require('../backend/services/mention-context');
 const { isReservedAccount } = require('../backend/services/reserved-accounts');
 const { Memories } = require('../backend/repositories/memories');
@@ -56,6 +56,7 @@ async function main() {
   const project = guestConfig.getExtensionProject(projectId);
   const selectedMemory = Memories.create({ userId: owner, projectId, name: '数学答题约定', body: '先说明定义域' }).memory;
   const otherMemory = Memories.create({ userId: owner, projectId, name: '不能下发的记忆', body: 'internal-only' }).memory;
+  const personalMemory = Memories.create({ userId: owner, name: '个人记忆', body: 'personal-only' }).memory;
   const { Skills } = require('../backend/repositories/skills');
   const { importFromLocalPath } = require('../backend/services/skills-fs');
   const skillSource = path.join(root, 'vertex-skill');
@@ -64,6 +65,16 @@ async function main() {
   const imported = importFromLocalPath({ userId: owner, projectId, sourcePath: skillSource });
   assert.equal(imported.ok, true, imported.error);
   const [skill] = Skills.listForProject(projectId);
+  assert.equal(importFromLocalPath({ userId: owner, sourcePath: skillSource }).ok, true);
+  const [personalSkill] = Skills.listForUser(owner);
+  const options = guestContextItems(projectId);
+  const builtinSkill = options.skills.find(item => item.id === 'builtin:mobius-extension');
+  const builtinMemory = options.memories.find(item => item.id === 'builtin:display-files');
+  assert.ok(builtinSkill?.description && builtinMemory?.description);
+  assert.ok(options.skills.some(item => item.id === skill.id && item.scope === 'project' && item.description === '二次函数顶点'));
+  assert.ok(options.memories.some(item => item.id === selectedMemory.id && item.scope === 'project'));
+  assert.ok(!options.skills.some(item => item.id === personalSkill.id));
+  assert.ok(!options.memories.some(item => item.id === personalMemory.id));
   const config = guestConfig.saveGuestConfig(project, { model: 'claude-example', skill_ids: [skill.id], memory_ids: [selectedMemory.id] }, owner);
   assert.equal(guestConfig.getGuestConfig(project).model, config.model);
   const settings = path.join(root, 'claude-settings.json');
@@ -106,6 +117,17 @@ async function main() {
   assert.deepEqual(guestContext.sources.memories.map(item => item.id), [selectedMemory.id]);
   assert.match(guestContext.body, /先说明定义域/);
   assert.doesNotMatch(guestContext.body, /internal-only|高中教学辅助/);
+  guestConfig.saveGuestConfig(project, {
+    ...config,
+    skill_ids: [builtinSkill.id, personalSkill.id],
+    memory_ids: [builtinMemory.id, personalMemory.id],
+  }, owner);
+  const builtinContext = buildSessionContext({ id: owner }, 'math-a1');
+  assert.deepEqual(builtinContext.sources.skills.map(item => item.id), [builtinSkill.id]);
+  assert.deepEqual(builtinContext.sources.memories.map(item => item.id), [builtinMemory.id]);
+  assert.match(builtinContext.body, /display_files/);
+  assert.doesNotMatch(builtinContext.body, /personal-only|先说明定义域/);
+  guestConfig.saveGuestConfig(project, config, owner);
   assert.notEqual(otherMemory.id, selectedMemory.id);
   const mention = sessionId => ({ kind: 'agent', session_id: sessionId, mode: 'bidirectional' });
   assert.deepEqual(normalizeAgentMentions([mention('normal-1')], '', 'math-a1'), []);

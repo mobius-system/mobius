@@ -776,7 +776,7 @@ export function ProjectSettingsPanel({
     arr.push({ key: 'members', label: '项目成员', active: activePane === 'members' })
     // 拓展项目专属: 访客 Agent 配置 (owner/developer 可编辑, 其他只读)
     // Extension-only: guest Agent config tab (owner/developer edit, others read-only)
-    if (project.kind === 'extension') arr.push({ key: 'guest', label: '访客 Agent', active: activePane === 'guest' })
+    if (project.kind === 'extension') arr.push({ key: 'guest', label: '拓展属性', active: activePane === 'guest' })
     arr.push(
       { key: 'versions', label: '版本追踪', active: activePane === 'versions', disabled: !gitTrackingAvailable, title: gitTrackingTitle },
       { key: 'blueprints', label: '项目蓝图', active: activePane === 'blueprints' },

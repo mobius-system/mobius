@@ -275,6 +275,13 @@ const ExtensionGuestRepo = {
     return db.prepare("SELECT * FROM extension_guest_agents WHERE status IN ('starting','running') ORDER BY created_at ASC").all() as ExtensionGuestAgentRow[];
   },
 
+  tokenUsage(projectId: string, guestUuid: string): number {
+    ready();
+    const row = db.prepare(`SELECT COALESCE(SUM(token_in + token_out), 0) AS total
+      FROM extension_guest_agents WHERE project_id = ? AND guest_uuid = ?`).get(projectId, guestUuid) as { total: number };
+    return row.total;
+  },
+
   updateAgent(agentId: string, patch: Record<string, any>): void {
     ready();
     const fields: string[] = [];

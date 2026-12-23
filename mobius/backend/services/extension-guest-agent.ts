@@ -139,6 +139,7 @@ function resolveGuestIdentity(req: any, project: any, config: any, body: any, op
   if (user) {
     const existing = ExtensionGuestRepo.findProfileForUser(project.id, user.id);
     if (existing) {
+      if (existing.status !== 'active') throw httpError('访客已禁用', 403, 'GUEST_FORBIDDEN');
       ExtensionGuestRepo.touchProfile(existing.guest_uuid);
       return { profile: existing, guestToken: null, user };
     }
@@ -177,6 +178,25 @@ function resolveGuestIdentity(req: any, project: any, config: any, body: any, op
     display_name: '访客',
   });
   return { profile, guestToken: newToken, user: null };
+}
+
+export function requireExtensionAccess(req: any, extensionName: unknown) {
+  const user = req.user || optionalAuthUser(req);
+  const token = guestTokenFromRequest(req);
+  if (!user && !verifyGuestToken(token)) throw httpError('未登录', 401);
+  if (typeof extensionName !== 'string' || !extensionName.trim()) throw httpError('extension_name 必填', 400);
+  const project = getExtensionProjectByName(extensionName);
+  if (!project) throw httpError('未找到该拓展项目', 404);
+  const config = getGuestConfig(project);
+  if (user) {
+    const role = effectiveProjectRole(user, project);
+    if (config.open === 'developers' && role !== 'owner' && role !== 'developer') throw httpError('拓展仅对项目开发者开放', 403);
+    const profile = ExtensionGuestRepo.findProfileForUser(project.id, user.id);
+    if (profile && profile.status !== 'active') throw httpError('访客已禁用', 403);
+    return { user, profile, project, config };
+  }
+  const { profile } = resolveGuestIdentity(req, project, config, undefined, { create: false });
+  return { user: null, profile, project, config };
 }
 
 /* Recursively list files under the guest output directory with a size/count cap. */
@@ -281,12 +301,15 @@ export function shapeGuestAgent(agent: any, extName: string, config: any, profil
 
 /* Authorize and load one guest agent for a guest owner, project owner/developer, or token holder. */
 export function getGuestAgentForRequester(agentId: string, req: any, body?: any): any {
+  if (!optionalAuthUser(req) && !verifyGuestToken(guestTokenFromRequest(req, body))) throw httpError('未登录', 401);
   const agent = ExtensionGuestRepo.getAgent(agentId);
   if (!agent) throw httpError('guest agent 不存在', 404);
   const project = getExtensionProject(agent.project_id);
   if (!project?.extension_name) throw httpError('拓展项目不存在', 404);
   const config = getGuestConfig(project);
+  requireExtensionAccess(req, project.extension_name);
   const profile = ExtensionGuestRepo.getProfile(agent.guest_uuid);
+  if (!profile || profile.status !== 'active') throw httpError('访客会话不存在', 404);
   const user = optionalAuthUser(req);
   const token = guestTokenFromRequest(req, body);
   let allowed = false;
@@ -335,6 +358,8 @@ export function getPublicGuestConfig(extName: string, req: any): any {
 
 /* List recent guest agents owned by the requesting guest identity. */
 export async function listGuestAgentsForRequester(extName: string, req: any, body?: any): Promise<any[]> {
+  const access = requireExtensionAccess(req, extName);
+  if (!access.profile) return [];
   const project = getExtensionProjectByName(extName);
   if (!project?.extension_name) throw httpError('未找到该拓展项目', 404);
   const config = getGuestConfig(project);
@@ -350,6 +375,7 @@ export async function createGuestAgent(input: {
   req: any;
   body?: any;
 }): Promise<any> {
+  requireExtensionAccess(input.req, input.extensionName);
   assertGuestAgentAvailable();
   const project = getExtensionProjectByName(input.extensionName);
   if (!project?.extension_name) throw httpError('未找到该拓展项目', 404);
@@ -376,6 +402,12 @@ export async function createGuestAgent(input: {
     throw Object.assign(httpError(decision.reason || '当前额度不足，请充值后重试', 402, 'GUEST_QUOTA_EXCEEDED'), {
       payment_url: config.external_urls?.payment_url || '',
     });
+  }
+
+  if (config.max_parallel_sessions > 0) {
+    const active = ExtensionGuestRepo.listActiveAgents(project.id).filter((row) =>
+      row.guest_uuid === profile.guest_uuid && ['starting', 'running'].includes(shapeGuestAgent(row, project.extension_name, config, profile, true).status));
+    if (active.length >= config.max_parallel_sessions) throw httpError('已达到访客会话并发上限', 429, 'GUEST_SESSION_LIMIT');
   }
 
   const paths = resolveGuestPaths(String(project.extension_name), profile.guest_uuid, config);

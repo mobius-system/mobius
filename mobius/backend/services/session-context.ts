@@ -620,7 +620,7 @@ function buildSessionContext(user: any, sessionId: string): any {
     const { skills, memories } = guestContextItems(guest.project.id);
     const sources = {
       language: 'zh',
-      skills: skills.filter((skill: any) => guest.config.skill_ids.includes(skill.id)).map(shapeSkillForContext),
+      skills: skills.filter((skill: any) => guest.config.skill_ids.includes(skill.id)),
       memories: memories.filter((memory: any) => guest.config.memory_ids.includes(memory.id)),
     };
     return { body: formatBody(sources, undefined, { guestContextOnly: true }), sources, language: 'zh', guestContextOnly: true };
@@ -630,9 +630,12 @@ function buildSessionContext(user: any, sessionId: string): any {
   return { body: formatBody(sources), sources, language: normalizeLanguage(sources.language) };
 }
 
-/* List context items belonging to this extension project, never personal items. */
+/* List context items eligible for explicit guest selection, excluding personal context. */
 export function guestContextItems(projectId: string) {
-  return { skills: Skills.listForProject(projectId), memories: Memories.listForProject(projectId) };
+  return {
+    skills: [...Skills.listBuiltin(), ...Skills.listForProject(projectId)].map(shapeSkillForContext),
+    memories: [...BUILTIN_MEMORIES, ...Memories.listForProject(projectId)],
+  };
 }
 
 // 新建 Session Wizard 用: 在 session 还没创建时, 用 issue + 输入框中的 name/desc + 勾选状态预览注入内容.

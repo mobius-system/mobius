@@ -2647,9 +2647,9 @@ router.get('/:id/extension-guest-config', auth, (req: express.Request, res: expr
     let reason = '';
     try { assertGuestAgentAvailable(); } catch (e: any) { available = false; reason = e?.message || 'docker 模式不可用'; }
     const { skills, memories } = guestContextItems(project.id);
-    const options = (items: any[]) => items.map(({ id, name }) => ({ id, name }));
     res.json({ ok: true, config, available, reason, can_edit: user.role === 'admin' || role === 'owner' || role === 'developer',
-      skills: options(skills), memories: options(memories) });
+      skills: skills.map(({ id, name, description, scope, dirName, market, meta }) => ({ id, name, description, scope, dirName, market, meta })),
+      memories: memories.map(({ id, name, description, scope }) => ({ id, name, description, scope })) });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message || '读取访客 Agent 配置失败' });
   }

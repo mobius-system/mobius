@@ -123,6 +123,7 @@ export function normalizeGuestConfig(project: any, raw: any): any {
 
   return {
     enabled: !!src.enabled,
+    max_parallel_sessions: readNonnegativeInteger(src.max_parallel_sessions, 'max_parallel_sessions'),
     session_prompt: prompt,
     mount_dir: mountDir,
     model,
@@ -133,9 +134,18 @@ export function normalizeGuestConfig(project: any, raw: any): any {
       public_storage_dir: publicStorageDir,
     },
     resource_consume_gate: normalizeGate(src.resource_consume_gate),
+    custom_resource_gate: normalizeGate(src.custom_resource_gate),
+    mock_token_balance: readNonnegativeInteger(src.mock_token_balance, 'mock_token_balance', 1000000),
+    mock_custom_balance: readNonnegativeInteger(src.mock_custom_balance, 'mock_custom_balance', 1000),
     external_urls: { payment_url: paymentUrl },
     open: normalizeOpen(src.open),
   };
+}
+
+function readNonnegativeInteger(value: unknown, field: string, fallback = 0): number {
+  if (value == null) return fallback;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error(`${field} 必须是非负整数`);
+  return value;
 }
 
 /* Read the stored guest config (falling back to normalized defaults). */

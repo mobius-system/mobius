@@ -5,6 +5,7 @@
  * 拆出独立文件便于集中维护内置事实, 不污染上下文拼装主逻辑.
  */
 export interface BuiltinMemory {
+  id: string;
   scope: 'builtin';
   name: string;
   description: string;
@@ -13,6 +14,7 @@ export interface BuiltinMemory {
 
 export const BUILTIN_MEMORIES: BuiltinMemory[] = [
   {
+    id: 'builtin:display-files',
     scope: 'builtin',
     name: '会话内展示和编辑文件',
     description: '用 display_files 让会话文件浏览器展示项目文件或 aimux 远程文件。',
@@ -28,6 +30,7 @@ export const BUILTIN_MEMORIES: BuiltinMemory[] = [
     ].join('\n'),
   },
   {
+    id: 'builtin:display-images',
     scope: 'builtin',
     name: '向用户展示图像',
     description: 'display_images (bash命令): 将一个或多个图片展示给用户。',
@@ -42,6 +45,7 @@ export const BUILTIN_MEMORIES: BuiltinMemory[] = [
     ].join('\n'),
   },
   {
+    id: 'builtin:public-file-access',
     scope: 'builtin',
     name: '把文件发布成公开链接',
     description: 'make_file_public_access: 上传本地文件到 Mobius 静态分享，得到免登录公开链接。',
@@ -55,6 +59,7 @@ export const BUILTIN_MEMORIES: BuiltinMemory[] = [
     ].join('\n'),
   },
   {
+    id: 'builtin:add-project-memory',
     scope: 'builtin',
     name: '给当前项目添加记忆',
     description: 'add_project_memory: 把一条长期事实写进当前会话所属项目的 Memory。',

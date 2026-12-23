@@ -43,7 +43,10 @@ async function callRemote(fn: string, body: any): Promise<any> {
 async function getGateDecision(config: any, ctx: { projectId: string; guestUuid: string; userId?: string | null }): Promise<GateDecision> {
   const gate = config?.resource_consume_gate || {};
   if (!gate || gate.type === 'none' || !gate.get_fn) return { allowed_to_use: true };
-  if (gate.get_fn === 'dummy') return { allowed_to_use: true };
+  if (gate.get_fn === 'dummy') {
+    const { remaining } = getMockResource(config, ctx.projectId, ctx.guestUuid, 'guest_agent_tokens');
+    return { allowed_to_use: remaining > 0, remaining };
+  }
   try {
     const data = await callRemote(String(gate.get_fn), {
       action: 'get',
@@ -62,6 +65,13 @@ async function getGateDecision(config: any, ctx: { projectId: string; guestUuid:
     // Fail closed when a configured remote gate cannot answer
     return { allowed_to_use: false, reason: `gate unavailable: ${(e as Error).message}` };
   }
+}
+
+export function getMockResource(config: any, projectId: string, guestUuid: string | null, resource: 'guest_agent_tokens' | 'custom_resource_1') {
+  const tokens = resource === 'guest_agent_tokens';
+  const consumed = tokens && guestUuid ? ExtensionGuestRepo.tokenUsage(projectId, guestUuid) : 0;
+  const limit = tokens ? config.mock_token_balance : config.mock_custom_balance;
+  return { resource, mock: true, consumed, remaining: Math.max(0, limit - consumed) };
 }
 
 /* Append one usage record to guests/_billing.log (owner-only permissions). */

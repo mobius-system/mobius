@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api } from '../../store'
+import { api, useStore } from '../../store'
+import { SkillMemoryPicker, type PickItem } from '../global-create'
 import { ToggleSwitch } from '../toggle-switch'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -14,8 +15,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 const inputCls = 'w-full h-9 px-3 rounded-lg text-[length:var(--fs-md)] focus:outline-none'
 const inputStyle = { background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }
+const contextFields = { skill: 'skill_ids', memory: 'memory_ids' } as const
 
 export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) {
+  const dark = useStore(state => state.theme) !== 'light'
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [available, setAvailable] = useState(true)
@@ -23,7 +26,7 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   const [canEdit, setCanEdit] = useState(false)
   const [config, setConfig] = useState<any>(null)
   const [models, setModels] = useState<any[]>([])
-  const [contextOptions, setContextOptions] = useState<{ skills: { id: string; name: string }[]; memories: { id: string; name: string }[] }>({ skills: [], memories: [] })
+  const [contextOptions, setContextOptions] = useState<{ skills: PickItem[]; memories: PickItem[] }>({ skills: [], memories: [] })
   const [err, setErr] = useState('')
   const [okMsg, setOkMsg] = useState('')
 
@@ -53,6 +56,17 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   const patchDir = (k: string, v: string) => patch({ dirs: { ...(config?.dirs || {}), [k]: v } })
   const patchGate = (k: string, v: any) => patch({ resource_consume_gate: { ...(config?.resource_consume_gate || {}), [k]: v } })
   const patchUrl = (v: string) => patch({ external_urls: { ...(config?.external_urls || {}), payment_url: v } })
+  const updateContext = (kind: keyof typeof contextFields, ids: string[], excluded?: boolean) => {
+    const field = contextFields[kind]
+    setConfig((current: any) => {
+      const selected = new Set<string>(current[field] || [])
+      for (const id of ids) {
+        if (excluded ?? selected.has(id)) selected.delete(id)
+        else selected.add(id)
+      }
+      return { ...current, [field]: [...selected] }
+    })
+  }
 
   const save = async () => {
     if (!config) return
@@ -72,6 +86,10 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   if (loading) return <div className="p-4 text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>加载访客 Agent 配置…</div>
   if (!config) return <div className="p-4 text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>{err || '暂无配置'}</div>
   const disabled = !canEdit || saving
+  const excludedIds = (items: PickItem[], selectedIds: string[] = []) => {
+    const selected = new Set(selectedIds)
+    return new Set(items.filter(item => !selected.has(item.id)).map(item => item.id))
+  }
 
   return (
     <div className="p-3 w-full space-y-4">
@@ -105,21 +123,20 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
             {config.model && !models.some((m: any) => m.key === config.model) && <option value={config.model}>{config.model}</option>}
           </select>
         </Field>
-        {(['skills', 'memories'] as const).map((kind) => {
-          const field = kind === 'skills' ? 'skill_ids' : 'memory_ids'
-          return <Field key={kind} label={kind === 'skills' ? '默认技能' : '默认记忆'} hint="仅注入勾选的拓展项目上下文">
-            {contextOptions[kind].length === 0 && <span>暂无可选项</span>}
-            {contextOptions[kind].map(({ id, name }) => <label key={id} className="flex items-center gap-2">
-              <input type="checkbox" disabled={disabled} checked={(config[field] || []).includes(id)} onChange={(event) => {
-                const selected = new Set<string>(config[field] || [])
-                if (event.target.checked) selected.add(id)
-                else selected.delete(id)
-                patch({ [field]: [...selected] })
-              }} />
-              {name || id}
-            </label>)}
-          </Field>
-        })}
+        <Field label="默认技能与记忆" hint="仅注入勾选的项目级或内置条目，不使用个人技能和记忆。">
+          <SkillMemoryPicker
+            singleTrigger
+            dark={dark}
+            disabled={disabled}
+            skills={contextOptions.skills}
+            memories={contextOptions.memories}
+            excludedSkills={excludedIds(contextOptions.skills, config.skill_ids)}
+            excludedMemories={excludedIds(contextOptions.memories, config.memory_ids)}
+            onToggleSkill={id => updateContext('skill', [id])}
+            onToggleMemory={id => updateContext('memory', [id])}
+            onBulkToggle={updateContext}
+          />
+        </Field>
         <Field label="访客 Agent 预置提示词 session_prompt" hint="支持 {{guest_uuid}} / {{guest_dir}} / {{mount_dir}} / {{guest_storage_dir}} / {{public_dir}} / {{question}} 占位符">
           <textarea disabled={disabled} rows={5} value={config.session_prompt || ''}
             onChange={(e) => patch({ session_prompt: e.target.value })}

@@ -18,6 +18,7 @@ import {
   GitBranch,
   ListTodo,
   Package,
+  Puzzle,
   Settings,
   Users,
 } from 'lucide-react'
@@ -173,10 +174,11 @@ export default function ProjectPage() {
   // 左侧导航按钮样式与用户主页统一 (图标 + 文案). settings tab 在此追加图标并改用更短的文案.
   const navCls = (active: boolean) =>
     `flex items-center gap-2 h-9 px-3 rounded-lg text-[length:var(--fs-lg)] transition-colors ${active ? 'bg-blue-500/15 text-blue-400' : 'hover:bg-[var(--bg-hover)]'}`
-  const SETTINGS_NAV_META: Record<string, { label: string; icon: ReactNode }> = {
+  const SETTINGS_NAV_META: Partial<Record<string, { label?: string; icon: ReactNode }>> = {
     settings: { label: '项目设置', icon: <Settings className="w-4 h-4" strokeWidth={1.8} /> },
     context: { label: '记忆技能', icon: <Brain className="w-4 h-4" strokeWidth={1.8} /> },
     members: { label: '项目成员', icon: <Users className="w-4 h-4" strokeWidth={1.8} /> },
+    guest: { icon: <Puzzle aria-hidden="true" className="w-4 h-4" strokeWidth={1.8} /> },
     versions: { label: '版本追踪', icon: <GitBranch className="w-4 h-4" strokeWidth={1.8} /> },
     blueprints: { label: '项目蓝图', icon: <DraftingCompass className="w-4 h-4" strokeWidth={1.8} /> },
     todos: { label: '项目待办', icon: <ClipboardList className="w-4 h-4" strokeWidth={1.8} /> },
@@ -853,14 +855,14 @@ export default function ProjectPage() {
               </button>
               <div className="mx-2 my-1 border-t" style={{ borderColor: 'var(--border-color)' }} />
               {exposedSettingsTabs.map(t => {
-                const meta = SETTINGS_NAV_META[t.key] || { label: t.label, icon: null as ReactNode }
+                const meta = SETTINGS_NAV_META[t.key]
                 const active = rightView === 'settings' && !!t.active
                 return (
                   <button key={t.key} type="button" disabled={t.disabled} title={t.title} data-tour={t.dataTour}
                     onClick={() => { setRightView('settings'); setSettingsPane(t.key as SettingsPane) }}
                     className={`${navCls(active)} disabled:opacity-40 disabled:cursor-not-allowed`}
                     style={active ? undefined : { color: 'var(--text-secondary)' }}>
-                    {meta.icon}{meta.label}
+                    {meta?.icon}{meta?.label ?? t.label}
                   </button>
                 )
               })}
