@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { BookOpen, Brain, BrainCircuit, CheckCircle2, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Plus, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
+import { BookOpen, Brain, BrainCircuit, CheckCircle2, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
 import { closeMobileSheet } from '../services/mobile-sheet'
@@ -466,8 +466,7 @@ function AddSkillMemoryBar({ kind, projectId, onAdded, inlineActions }: { kind: 
         className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2 py-1.5 text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-card-hover)]"
         style={{ borderColor: 'var(--border-color-strong)', color: accent }}
       >
-        <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-        添加 {isSkill ? 'Skill' : 'Memory'}
+        +{isSkill ? '技能' : '记忆'}
       </button>
     )
     // 收起态可与外部按钮(技能图谱 / 市场)并排成一行; 展开态仍是整行表单.
@@ -1158,7 +1157,6 @@ export function SessionSkillMemoryEditor({
               ? { borderLeft: nested ? '1px solid var(--border-color)' : '2px solid var(--text-success)', background: 'color-mix(in srgb, var(--text-success) 5%, transparent)' }
               : { borderLeft: nested ? '1px solid var(--border-color)' : '2px solid transparent' }),
         }}>
-        <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: nested ? 'var(--accent-suite)' : 'var(--text-muted)' }} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="min-w-0 flex-1">
             {/* 名称与徽标必须在同一行: 去掉 flex-wrap, 空间不足时只截断名称文本 */}

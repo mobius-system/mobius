@@ -15,20 +15,27 @@
  */
 import express from 'express'
 import http from 'http'
-import { TOKEN_PROXY_HOST, TOKEN_PROXY_PORT } from '../config'
+import jwt from 'jsonwebtoken'
+import { JWT_SECRET, TOKEN_PROXY_HOST, TOKEN_PROXY_PORT } from '../config'
 
 const router = express.Router()
 
 router.get('/', (req: express.Request, res: express.Response) => {
   // 透传 query (如 ?poll=1) 给 token-proxy.
   const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
+  proxyTokenStream(req, res, qs)
+})
+
+export function proxyTokenStream(req: express.Request, res: express.Response, qs: string, guestSession?: string): void {
   const upstreamReq = http.request(
     {
       hostname: TOKEN_PROXY_HOST,
       port: TOKEN_PROXY_PORT,
       path: `/token_stream${qs}`,
       method: 'GET',
-      headers: { Accept: String(req.headers.accept || 'text/event-stream') },
+      headers: { Accept: String(req.headers.accept || 'text/event-stream'), ...(guestSession ? {
+        'x-mobius-guest-stream': jwt.sign({ typ: 'guest_token_stream', session: guestSession }, JWT_SECRET, { expiresIn: '30s' }),
+      } : {}) },
     },
     (upstreamRes) => {
       // 逐字透传上游状态码与响应头 (含 content-type: text/event-stream, X-Accel-Buffering:no).
@@ -45,8 +52,8 @@ router.get('/', (req: express.Request, res: express.Response) => {
     }
   })
   // 客户端断开时中止上游连接, 避免僵尸 SSE.
-  req.on('close', () => { upstreamReq.destroy() })
+  res.on('close', () => { upstreamReq.destroy() })
   upstreamReq.end()
-})
+}
 
 export { router }

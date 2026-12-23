@@ -95,8 +95,18 @@ function optionalAuthUser(req: any): any | null {
 function guestTokenFromRequest(req: any, body?: any): string {
   const header = req?.headers?.['x-guest-token'];
   if (typeof header === 'string' && header.trim()) return header.trim();
+  const bearer = String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '');
+  if (verifyGuestToken(bearer)) return bearer;
   const b = body || req?.body || {};
   return typeof b.guest_token === 'string' ? b.guest_token.trim() : '';
+}
+
+export function isExtensionGuestRequest(req: any): boolean {
+  const header = req?.headers?.['x-guest-token'];
+  if (typeof header === 'string' && header.length > 0) return true;
+  const bearer = String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '');
+  const queryToken = new URL(req.originalUrl || req.url || '/', 'http://localhost').searchParams.get('token');
+  return !!(verifyGuestToken(bearer) || (queryToken && verifyGuestToken(queryToken)));
 }
 
 /* Find or create the reserved virtual-user-<projectId> account for a project. */
@@ -129,7 +139,7 @@ function resolveGuestIdentity(req: any, project: any, config: any, body: any, op
   if (open === 'developers') {
     if (!user) throw httpError('该拓展仅对登录的项目开发者开放', 401, 'GUEST_LOGIN_REQUIRED');
     const role = effectiveProjectRole(user, project);
-    if (role !== 'owner' && role !== 'developer') throw httpError('当前账号没有该拓展项目的开发权限', 403, 'GUEST_FORBIDDEN');
+    if (user.role !== 'admin' && role !== 'owner' && role !== 'developer') throw httpError('当前账号没有该拓展项目的开发权限', 403, 'GUEST_FORBIDDEN');
   } else if (open === 'guests') {
     if (!user) throw httpError('请先登录后使用访客 Agent', 401, 'GUEST_LOGIN_REQUIRED');
   } else if (open !== 'everyone') {
@@ -186,11 +196,11 @@ export function requireExtensionAccess(req: any, extensionName: unknown) {
   if (!user && !verifyGuestToken(token)) throw httpError('未登录', 401);
   if (typeof extensionName !== 'string' || !extensionName.trim()) throw httpError('extension_name 必填', 400);
   const project = getExtensionProjectByName(extensionName);
-  if (!project) throw httpError('未找到该拓展项目', 404);
+  if (!project || project.disabled) throw httpError('未找到该拓展项目', 404);
   const config = getGuestConfig(project);
   if (user) {
     const role = effectiveProjectRole(user, project);
-    if (config.open === 'developers' && role !== 'owner' && role !== 'developer') throw httpError('拓展仅对项目开发者开放', 403);
+    if (config.open === 'developers' && user.role !== 'admin' && role !== 'owner' && role !== 'developer') throw httpError('拓展仅对项目开发者开放', 403);
     const profile = ExtensionGuestRepo.findProfileForUser(project.id, user.id);
     if (profile && profile.status !== 'active') throw httpError('访客已禁用', 403);
     return { user, profile, project, config };
@@ -227,6 +237,9 @@ function listOutputFiles(workOut: string): Array<{ name: string; size: number }>
 
 /* Pick and read the displayable answer artifact from work/out. */
 function readGuestOutput(workOut: string, requested?: string): { html?: string; text?: string; file?: string; files: Array<{ name: string; size: number }> } {
+  try {
+    if (fs.realpathSync(workOut) !== path.resolve(workOut)) return { files: [] };
+  } catch { return { files: [] }; }
   const files = listOutputFiles(workOut);
   const allowed = files.filter((f) => /\.(html?|md|txt|json)$/i.test(f.name) && f.size <= 1024 * 1024);
   const pick = (requested && allowed.some((f) => f.name === requested))
@@ -240,7 +253,15 @@ function readGuestOutput(workOut: string, requested?: string): { html?: string; 
   const abs = path.resolve(workOut, pick);
   if (!abs.startsWith(path.resolve(workOut) + path.sep)) return result;
   try {
-    const content = fs.readFileSync(abs, 'utf8');
+    if (fs.realpathSync(abs) !== abs) return result;
+    const file = fs.openSync(abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    let content: string;
+    try {
+      const stat = fs.fstatSync(file);
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 1024 * 1024) return result;
+      const data = Buffer.alloc(stat.size);
+      content = data.toString('utf8', 0, fs.readSync(file, data, 0, data.length, 0));
+    } finally { fs.closeSync(file); }
     result.file = pick;
     if (/\.html?$/i.test(pick)) result.html = content;
     else result.text = content;
@@ -270,7 +291,7 @@ function currentAgentStatus(agent: any, paths: any, output: any): string {
 /* Shape a guest agent row for API responses, optionally including output files. */
 export function shapeGuestAgent(agent: any, extName: string, config: any, profile: any, includeOutput = true): any {
   const project = getExtensionProject(agent.project_id);
-  const paths = resolveGuestPaths(extName, agent.guest_uuid, config);
+  const paths = resolveGuestPaths(extName, agent.guest_uuid, config, agent.mount_dir);
   const output = includeOutput ? readGuestOutput(paths.workOut) : null;
   const status = currentAgentStatus(agent, paths, output);
   const out: any = {
@@ -313,11 +334,7 @@ export function getGuestAgentForRequester(agentId: string, req: any, body?: any)
   const user = optionalAuthUser(req);
   const token = guestTokenFromRequest(req, body);
   let allowed = false;
-  if (user) {
-    if (profile?.user_id === user.id) allowed = true;
-    const role = effectiveProjectRole(user, project);
-    if (role === 'owner' || role === 'developer') allowed = true;
-  }
+  if (user) allowed = profile.user_id === user.id;
   if (!allowed && token) {
     const decoded = verifyGuestToken(token);
     if (decoded && decoded.guest_uuid === agent.guest_uuid && decoded.project_id === project.id) {
@@ -340,7 +357,7 @@ export function getPublicGuestConfig(extName: string, req: any): any {
   try { assertGuestAgentAvailable(); } catch (e: any) { available = false; reason = e.message || 'docker 模式不可用'; }
   const canAccess = !user
     ? config.open === 'everyone'
-    : (role === 'owner' || role === 'developer' || config.open === 'guests' || config.open === 'everyone');
+    : (user.role === 'admin' || role === 'owner' || role === 'developer' || config.open === 'guests' || config.open === 'everyone');
   return {
     extension_name: extName,
     available,
@@ -410,7 +427,9 @@ export async function createGuestAgent(input: {
     if (active.length >= config.max_parallel_sessions) throw httpError('已达到访客会话并发上限', 429, 'GUEST_SESSION_LIMIT');
   }
 
-  const paths = resolveGuestPaths(String(project.extension_name), profile.guest_uuid, config);
+  const sessionId = uuid().replace(/-/g, '').slice(0, 8);
+  const basePaths = resolveGuestPaths(String(project.extension_name), profile.guest_uuid, config);
+  const paths = resolveGuestPaths(String(project.extension_name), profile.guest_uuid, config, path.join(basePaths.mountDir, 'sessions', sessionId));
   ensureGuestDirectories(paths);
   const virtualUser = ensureVirtualUser(project);
 
@@ -432,8 +451,6 @@ export async function createGuestAgent(input: {
     issue = Issues.findByProjectAndTitle(project.id, issueTitle);
   }
   const issueId = String(issue?.id || '');
-
-  const sessionId = uuid().replace(/-/g, '').slice(0, 8);
 
   const promptTemplate = config.session_prompt || '';
   const renderedPrompt = renderGuestPrompt(promptTemplate, { guestUuid: profile.guest_uuid, paths, question });

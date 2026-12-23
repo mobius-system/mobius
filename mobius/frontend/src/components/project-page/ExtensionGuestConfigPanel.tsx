@@ -142,6 +142,9 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
             onChange={(e) => patch({ session_prompt: e.target.value })}
             className="w-full px-3 py-2 rounded-lg text-[length:var(--fs-md)] focus:outline-none" style={inputStyle} />
         </Field>
+        <Field label="每位访客的并发会话上限" hint="0 表示不限">
+          <input disabled={disabled} type="number" min={0} step={1} value={config.max_parallel_sessions ?? 0} onChange={(e) => patch({ max_parallel_sessions: Number(e.target.value) })} className={inputCls} style={inputStyle} />
+        </Field>
         <Field label="guest agent mount dir (绝对路径)" hint="支持 {{guestUUID}} 占位符；位于拓展 guests/ 根内；容器同路径挂载">
           <input disabled={disabled} value={config.mount_dir || ''} onChange={(e) => patch({ mount_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
@@ -167,10 +170,11 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         <Field label="report_consume_fn" hint="dummy 或 http(s) URL，上报 token 消耗">
           <input disabled={disabled} value={config.resource_consume_gate?.report_consume_fn || 'dummy'} onChange={(e) => patchGate('report_consume_fn', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="allowed_to_use（get_fn 最近返回值）">
-          <span className="text-[length:var(--fs-md)]" style={{ color: config.resource_consume_gate?.allowed_to_use ? '#34d399' : '#f87171' }}>
-            {config.resource_consume_gate?.allowed_to_use ? '允许 (true)' : '禁止 (false)'}
-          </span>
+        <Field label="访客 Agent token 模拟额度">
+          <input disabled={disabled} type="number" min={0} step={1} value={config.mock_token_balance ?? 1000000} onChange={(e) => patch({ mock_token_balance: Number(e.target.value) })} className={inputCls} style={inputStyle} />
+        </Field>
+        <Field label="自定义资源 1 模拟额度" hint="仅提供模拟查询，未接入真实消耗">
+          <input disabled={disabled} type="number" min={0} step={1} value={config.mock_custom_balance ?? 1000} onChange={(e) => patch({ mock_custom_balance: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="payment url (external_urls.payment_url)" hint="额度不足 (402) 时返回给访客的支付链接">
           <input disabled={disabled} value={config.external_urls?.payment_url || ''} onChange={(e) => patchUrl(e.target.value)} placeholder="https://..." className={inputCls} style={inputStyle} />

@@ -162,7 +162,7 @@ export function saveGuestConfig(project: any, raw: any, actorId: string): any {
 }
 
 /* Expand {{guestUUID}} templates into the concrete absolute path set of one guest. */
-export function resolveGuestPaths(extName: string, guestUuid: string, config: any): GuestPathSet {
+export function resolveGuestPaths(extName: string, guestUuid: string, config: any, sessionMountDir?: string | null): GuestPathSet {
   if (!GUEST_UUID_RE.test(String(guestUuid || ''))) throw new Error('guestUUID 非法');
   const defaults = defaultTemplates(extName);
   // ✨ 核心：展开 {{guestUUID}} 得到访客真实绝对路径并校验边界
@@ -172,11 +172,12 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
     validateAbsoluteUnderRoot(expanded, field, guestsRootFor(extName));
     return path.resolve(expanded);
   };
-  const mountDir = resolveOne(config?.mount_dir || defaults.mount_dir, 'mount_dir');
+  const mountDir = resolveOne(sessionMountDir || config?.mount_dir || defaults.mount_dir, 'mount_dir');
   const storageDir = resolveOne(config?.dirs?.guest_storage_dir || defaults.guest_storage_dir, 'dirs.guest_storage_dir');
   const publicDir = resolveOne(config?.dirs?.public_storage_dir || defaults.public_storage_dir, 'dirs.public_storage_dir');
   const guestsRoot = guestsRootFor(extName);
   const guestRoot = path.join(guestsRoot, guestUuid);
+  if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) throw new Error('mount_dir 必须位于当前访客目录');
   const homeDir = path.join(storageDir, 'home');
   const tmpDir = path.join(storageDir, 'tmp');
   return {
@@ -249,6 +250,6 @@ export function guestPathsForSession(sessionId: string): { agent: any; profile: 
   const project = getExtensionProject(agent.project_id);
   if (!profile || !project?.extension_name) throw new Error(`访客会话 ${sessionId} 缺少访客或拓展项目记录`);
   const config = getGuestConfig(project);
-  const paths = resolveGuestPaths(String(project.extension_name), agent.guest_uuid, config);
+  const paths = resolveGuestPaths(String(project.extension_name), agent.guest_uuid, config, agent.mount_dir);
   return { agent, profile, project, config, paths };
 }

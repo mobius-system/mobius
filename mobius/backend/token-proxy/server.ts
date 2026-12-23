@@ -26,6 +26,9 @@
  */
 import express from 'express'
 import { randomUUID } from 'crypto'
+import jwt from 'jsonwebtoken'
+import { JWT_SECRET } from '../config'
+import { ExtensionGuestRepo } from '../repositories/extension-guest'
 import { decodeProxyToken, resolveUpstream, type UpstreamInfo } from './encoding'
 
 const PORT = parseInt(process.env.MOBIUS_TOKEN_PROXY_PORT || '45630', 10)
@@ -45,6 +48,7 @@ interface CompleteRequest {
 }
 
 interface AgentBucket {
+  privateStream: boolean
   agent: string | null
   last_activity: number
   reqs: CompleteRequest[]
@@ -56,7 +60,9 @@ const buckets = new Map<string, AgentBucket>()
 function ensureBucket(sessionId: string, agent: string | null, now: number): AgentBucket {
   let b = buckets.get(sessionId)
   if (!b) {
-    b = { agent, last_activity: now, reqs: [] }
+    let privateStream = true
+    try { privateStream = !!ExtensionGuestRepo.findAgentBySessionId(sessionId) } catch { /* fail closed */ }
+    b = { agent, last_activity: now, reqs: [], privateStream }
     buckets.set(sessionId, b)
   }
   if (agent != null) b.agent = agent
@@ -365,11 +371,17 @@ app.get('/token_stream', (req, res) => {
   const wantPoll = req.query.poll === '1' || req.query.poll === 'true'
   const session = typeof req.query.session === 'string' && req.query.session ? req.query.session : null
   const onlyLatest = Object.prototype.hasOwnProperty.call(req.query, 'only_latest')
+  let privateSession: string | null = null
+  try {
+    const grant = jwt.verify(String(req.headers['x-mobius-guest-stream'] || ''), JWT_SECRET)
+    if (typeof grant !== 'string' && grant.typ === 'guest_token_stream' && session && grant.session === session) privateSession = session
+  } catch { /* public subscribers have no grant */ }
 
   const snapshot = (): any[] => {
     const list: any[] = []
     for (const [sid, b] of buckets) {
       if (session && sid !== session) continue
+      if (b.privateStream && sid !== privateSession) continue
       list.push({ session: sid, agent: b.agent, last_activity: b.last_activity, reqs: b.reqs.slice() })
     }
     return list
@@ -390,6 +402,7 @@ app.get('/token_stream', (req, res) => {
   const subscriptionStartSequence = nextDeltaSequence
   const sub: Subscriber = (msg) => {
     if (session && msg.session !== session) return
+    if (buckets.get(msg.session)?.privateStream !== false && msg.session !== privateSession) return
     if (onlyLatest && msg.seq <= subscriptionStartSequence) return
     if (res.writableEnded || res.destroyed) return
     const { seq: _seq, ...payload } = msg

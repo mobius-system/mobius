@@ -38,6 +38,9 @@ import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
 import { isWithin, joinWithin } from '../services/file-access';
+import { requireExtensionAccess } from '../services/extension-guest-agent';
+import { resolveGuestPaths } from '../services/extension-guest-config';
+import { effectiveProjectRole } from '../services/access-control';
 
 // ===== meta router =====
 const metaRouter = express.Router();
@@ -99,8 +102,16 @@ metaRouter.get('/:name/build-status', auth, (req: express.Request, res: express.
 
 // 访客可上传文件到自己的 uploads 目录: none/无记录用户在 mobius extension 中视为访客（guest），记住 guest=none。
 // Guests (= none/no-record users) may upload to their own uploads dir; guest=none.
-metaRouter.post('/:name/upload', auth, upload.single('file'), (req: express.Request, res: express.Response) => {
-  const entry = registry.get(req.params.name);
+function extensionAccess(name: (req: express.Request) => unknown): express.RequestHandler {
+  return (req, res, next) => {
+    try { res.locals.extensionAccess = requireExtensionAccess(req, name(req)); next(); }
+    catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message }); }
+  };
+}
+
+const saveUpload: express.RequestHandler = (req, res) => {
+  const { user, profile, project, config } = res.locals.extensionAccess;
+  const entry = registry.get(project.extension_name);
   const file = (req as any).file as { path: string; originalname: string; size: number; mimetype?: string } | undefined;
   if (!entry) {
     if (file) try { fs.unlinkSync(file.path); } catch { /* noop */ }
@@ -112,9 +123,8 @@ metaRouter.post('/:name/upload', auth, upload.single('file'), (req: express.Requ
     return;
   }
 
-  const user = (req as any).user as { id: string; [k: string]: any };
-  const userSegment = safeUserSegment(user.id);
-  const uploadDir = safeResolveUnder(entry.data_dir, 'users', userSegment, 'uploads');
+  const uploadDir = user ? safeResolveUnder(entry.data_dir, 'users', safeUserSegment(user.id), 'uploads')
+    : safeResolveUnder(resolveGuestPaths(project.extension_name, profile.guest_uuid, config).storageDir, 'uploads');
   if (!uploadDir) {
     try { fs.unlinkSync(file.path); } catch { /* noop */ }
     res.status(400).json({ ok: false, error: 'bad upload path' });
@@ -145,7 +155,8 @@ metaRouter.post('/:name/upload', auth, upload.single('file'), (req: express.Requ
     const err = e as Error;
     res.status(500).json({ ok: false, error: err.message || 'upload failed' });
   }
-});
+};
+metaRouter.post('/:name/upload', extensionAccess(req => req.params.name), upload.single('file'), saveUpload);
 
 // 登录用户读取某拓展自己的用户资产。给 <img>/<video>/<a download> 使用:
 // /api/extensions/<name>/user-asset/<rel-under-ext-data/users/<user>>?token=<jwt>
@@ -392,7 +403,7 @@ async function runPostActions(value: any, req: express.Request): Promise<any> {
   return value;
 }
 
-invokeRouter.post('/', auth, async (req: express.Request, res: express.Response) => {
+invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_name), async (req: express.Request, res: express.Response) => {
   const { extension_name, ext_main_payload } = (req.body || {}) as {
     extension_name?: string;
     ext_main_payload?: any;
@@ -410,16 +421,17 @@ invokeRouter.post('/', auth, async (req: express.Request, res: express.Response)
     res.status(404).json({ ok: false, error: '未找到该拓展或已被禁用' });
     return;
   }
-  const user = (req as any).user as { id: string; display_name?: string; [k: string]: any };
-  if (!rateAllow(user.id)) {
+  const { user, profile, project } = res.locals.extensionAccess;
+  const actor = user?.id || `guest-${profile.guest_uuid}`;
+  if (!rateAllow(actor)) {
     res.status(429).json({ ok: false, error: '调用频率超限, 请稍后重试' });
     return;
   }
   try {
     const result = await invokeHandler({
       entry,
-      username: user.id,
-      display_name: user.display_name,
+      username: actor,
+      display_name: user?.display_name || profile?.display_name,
       ext_main_payload: ext_main_payload === undefined ? {} : ext_main_payload,
     });
     if (result.__timeout) {
@@ -434,11 +446,23 @@ invokeRouter.post('/', auth, async (req: express.Request, res: express.Response)
       res.status(500).json({ ok: false, error: result.__error });
       return;
     }
-    res.json(await runPostActions(result.value, req));
+    if (!user || !effectiveProjectRole(user, project)) {
+      if (result.value && typeof result.value === 'object') delete result.value[POST_ACTIONS_KEY];
+      res.json(result.value);
+    } else {
+      Object.assign(req, { user });
+      res.json(await runPostActions(result.value, req));
+    }
   } catch (e) {
     const err = e as Error;
     res.status(500).json({ ok: false, error: err.message });
   }
+});
+
+invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), upload.single('file'), saveUpload);
+invokeRouter.get('/static/:name/*', extensionAccess(req => req.params.name), (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  void serveExtension(req, res, String(req.params.name), String(req.params[0] || '')).catch(next);
 });
 
 // ===== static router (/extension/<name>/*) =====
@@ -450,7 +474,7 @@ const SDK_JS = [
   '// auto-generated by mobius extension system',
   'export async function extCall(payload) {',
   '  const token = localStorage.getItem("cc-token") || "";',
-  '  const r = await fetch("/api/ext", {',
+  '  const r = await fetch("/api/ext/action", {',
   '    method: "POST",',
   '    credentials: "include",',
   '    headers: {',
@@ -476,7 +500,7 @@ const SDK_JS = [
   '  if (extra && typeof extra === "object") {',
   '    for (const [k, v] of Object.entries(extra)) form.append(k, typeof v === "string" ? v : JSON.stringify(v));',
   '  }',
-  '  const r = await fetch("/api/extensions/" + encodeURIComponent(window.__EXT_NAME__) + "/upload", {',
+  '  const r = await fetch("/api/ext/upload?extension_name=" + encodeURIComponent(window.__EXT_NAME__), {',
   '    method: "POST",',
   '    credentials: "include",',
   '    headers: token ? { "authorization": "Bearer " + token } : {},',

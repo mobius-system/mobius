@@ -12,11 +12,16 @@ import express from 'express';
 import {
   bootstrapGuestIdentity, createGuestAgent, getGuestAgentForRequester, getPublicGuestConfig,
   listGuestAgentsForRequester, shapeGuestAgent, stopGuestAgent, assertGuestAgentAvailable,
+  requireExtensionAccess,
 } from '../services/extension-guest-agent';
 import { getGuestConfig } from '../services/extension-guest-config';
+import { getMockResource } from '../services/extension-guest-billing';
+import { proxyTokenStream } from './token-stream-proxy';
 
 const router = express.Router();
+const bootstrapRouter = express.Router();
 router.use(express.json({ limit: '1mb' }));
+bootstrapRouter.use(express.json({ limit: '1mb' }));
 
 /* Send a JSON error response preserving status/code/payment_url fields. */
 function sendError(res: express.Response, e: any): void {
@@ -27,7 +32,7 @@ function sendError(res: express.Response, e: any): void {
   res.status(status).json(body);
 }
 
-router.post('/create_mobius_ext_guest_agent', async (req: express.Request, res: express.Response) => {
+router.post(['/guest_session/create', '/create_mobius_ext_guest_agent'], async (req: express.Request, res: express.Response) => {
   try {
     const { extension_name, input, question } = (req.body || {}) as any;
     if (typeof extension_name !== 'string' || !extension_name.trim()) {
@@ -46,7 +51,7 @@ router.post('/create_mobius_ext_guest_agent', async (req: express.Request, res: 
   }
 });
 
-router.get('/guest_agent_config', (req: express.Request, res: express.Response) => {
+bootstrapRouter.get('/config', (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String(req.query.extension_name || '').trim();
     if (!extensionName) { res.status(400).json({ ok: false, error: 'extension_name 必填' }); return; }
@@ -56,7 +61,7 @@ router.get('/guest_agent_config', (req: express.Request, res: express.Response) 
   }
 });
 
-router.post('/guest_bootstrap', (req: express.Request, res: express.Response) => {
+bootstrapRouter.post('/login', (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String((req.body || {}).extension_name || req.query.extension_name || '').trim();
     if (!extensionName) { res.status(400).json({ ok: false, error: 'extension_name 必填' }); return; }
@@ -66,7 +71,7 @@ router.post('/guest_bootstrap', (req: express.Request, res: express.Response) =>
   }
 });
 
-router.get('/guest_agent/list', async (req: express.Request, res: express.Response) => {
+router.get(['/guest_session/list', '/guest_agent/list'], async (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String(req.query.extension_name || '').trim();
     if (!extensionName) { res.status(400).json({ ok: false, error: 'extension_name 必填' }); return; }
@@ -77,16 +82,16 @@ router.get('/guest_agent/list', async (req: express.Request, res: express.Respon
   }
 });
 
-router.get('/guest_agent/:id', (req: express.Request, res: express.Response) => {
+router.get(['/guest_session/status', '/guest_agent/:id'], (req: express.Request, res: express.Response) => {
   try {
-    const { agent, project, config, profile } = getGuestAgentForRequester(String(req.params.id), req, { guest_token: req.query.guest_token });
+    const { agent, project, config, profile } = getGuestAgentForRequester(String(req.params.id || req.query.id || ''), req);
     res.json({ ok: true, agent: shapeGuestAgent(agent, String(project.extension_name), config, profile, true) });
   } catch (e) {
     sendError(res, e);
   }
 });
 
-router.post('/guest_agent/:id/stop', async (req: express.Request, res: express.Response) => {
+router.post(['/guest_session/:id/stop', '/guest_agent/:id/stop'], async (req: express.Request, res: express.Response) => {
   try {
     const result = await stopGuestAgent(String(req.params.id), req, req.body);
     res.json(result);
@@ -95,5 +100,61 @@ router.post('/guest_agent/:id/stop', async (req: express.Request, res: express.R
   }
 });
 
+router.get('/guest_session/sse', (req, res) => {
+  const sendStatus = () => {
+    const { agent, project, config, profile } = getGuestAgentForRequester(String(req.query.id || ''), req);
+    const snapshot = shapeGuestAgent(agent, project.extension_name, config, profile, true);
+    if (!res.write(`event: status\ndata: ${JSON.stringify({ agent: snapshot })}\n\n`) ||
+        ['completed', 'failed', 'stopped'].includes(snapshot.status)) res.end();
+  };
+  try {
+    res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
+    sendStatus();
+    if (res.writableEnded) return;
+    const interval = setInterval(() => {
+      try { sendStatus(); } catch { res.end(); }
+    }, 1500);
+    res.once('close', () => clearInterval(interval));
+  } catch (error) {
+    res.removeHeader('Content-Type');
+    sendError(res, error);
+  }
+});
+
+router.get('/guest_session/token_stream', (req, res) => {
+  try {
+    const { agent } = getGuestAgentForRequester(String(req.query.id || ''), req);
+    const query = new URLSearchParams({ session: agent.session_id });
+    if (req.query.only_latest === '1') query.set('only_latest', '1');
+    proxyTokenStream(req, res, `?${query}`, agent.session_id);
+  } catch (error) { sendError(res, error); }
+});
+
+for (const operation of ['get_resource_consume', 'get_remain_balance'] as const) {
+  router.get(`/resource_consume_gate/${operation}`, (req, res) => {
+    try {
+      const { project, config, profile } = requireExtensionAccess(req, req.query.extension_name);
+      const resource = req.query.resource ?? 'guest_agent_tokens';
+      if (resource !== 'guest_agent_tokens' && resource !== 'custom_resource_1') {
+        res.status(400).json({ ok: false, error: '未知资源' });
+        return;
+      }
+      const result = getMockResource(config, project.id, profile?.guest_uuid ?? null, resource);
+      res.json({ ok: true, resource, mock: true, ...(operation === 'get_resource_consume'
+        ? { consumed: result.consumed } : { remaining: result.remaining }) });
+    } catch (error) { sendError(res, error); }
+  });
+}
+
+function reserved(req: express.Request, res: express.Response): void {
+  try {
+    requireExtensionAccess(req, req.body?.extension_name ?? req.query.extension_name);
+    res.status(501).json({ ok: false, code: 'NOT_IMPLEMENTED', error: '接口已预留，暂未实现' });
+  } catch (error) { sendError(res, error); }
+}
+
+router.post('/report_to_mobius_ext_self_improve_agent', reserved);
+router.get('/goto_paypage', reserved);
+
 export default router;
-export { assertGuestAgentAvailable, getGuestConfig };
+export { assertGuestAgentAvailable, getGuestConfig, bootstrapRouter };

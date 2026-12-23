@@ -76,6 +76,14 @@ app.use((req, res, next) => {
 // 中间件内部显式跳过 text/event-stream / 已编码响应, 不影响 sessions.ts 的流式 SSE gzip.
 const apiGzip = require('./backend/middleware/api-gzip').apiGzip;
 app.use(apiGzip);
+const { isExtensionGuestRequest } = require('./backend/services/extension-guest-agent');
+app.use((req, res, next) => {
+  if (isExtensionGuestRequest(req) && !req.path.startsWith('/api/ext/') &&
+      !req.path.startsWith('/extension/') && !req.path.startsWith('/extension-guest/')) {
+    return res.status(403).json({ error: '访客只能访问拓展接口', code: 'EXTENSION_GUEST_ONLY' });
+  }
+  next();
+});
 
 // ── mount v1 backend/routes (auth/projects/issues/skills/memories/files/health) ──
 // 这些路由读 users/projects/issues 等共享表, 不动 sessions, 完全可复用.
@@ -168,7 +176,10 @@ app.use('/api/extensions', extRoutes.metaRouter);
 app.use('/api/ext', extRoutes.invokeRouter);
 // 拓展访客 Agent API (挂在 /api/ext 下): create_mobius_ext_guest_agent / guest_agent_config / guest_agent/**
 // Extension guest agent API mounted under /api/ext (create/status/list/stop)
-app.use('/api/ext', require('./backend/routes/extension-guest').default || require('./backend/routes/extension-guest'));
+const extensionGuestRoutes = require('./backend/routes/extension-guest');
+app.use('/api/ext', extensionGuestRoutes.default);
+app.use('/extension-guest', extensionGuestRoutes.bootstrapRouter);
+app.use('/api/ext', (_req, res) => res.status(404).json({ error: '未找到拓展接口' }));
 app.use('/extension', extRoutes.staticRouter);
 // 桌面客户端 webhook: CI 发版后通知服务器同步产物到 /desktop-builds/。
 app.use('/api/webhook', require('./backend/routes/webhook-desktop').router);
@@ -362,6 +373,7 @@ const server = http.createServer(app);
 
 // code-server 需要 HTTP upgrade 反代; Web 终端需要 WS upgrade; Mobius session chat 改为 SSE + HTTP POST.
 server.on('upgrade', (req, socket, head) => {
+  if (isExtensionGuestRequest(req)) { socket.destroy(); return; }
   const p = (req.url || '').split('?')[0];
   if (p.startsWith('/code-server/')) {
     codeServerProxy.handleUpgrade(req, socket, head);
