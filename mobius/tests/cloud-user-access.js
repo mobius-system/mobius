@@ -7,6 +7,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-cloud-access-'));
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 for (const key of ['MOBIUS_DATA_PATH', 'CORE_DATA_PATH', 'WORKSPACE_ROOT']) process.env[key] = root;
 process.env.DB_PATH = path.join(root, 'test.db');
+process.env.USE_CLOUD_USER_DATABASE_ENABLE = process.env.USE_CLOUD_USER_DATABASE_ENABLE || 'true';
 process.env.USE_CLOUD_USER_DATABASE_IMPL = process.env.USE_CLOUD_USER_DATABASE_IMPL || 'external-test';
 const { AUTH } = require('../backend/config');
 const { db } = require('../db');

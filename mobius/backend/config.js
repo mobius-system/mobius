@@ -175,7 +175,9 @@ module.exports = {
   // users.password_hash; external implementations verify outside. Admins always stay local;
   // local tables and the Mobius-signed JWT never change, and external tokens stay server-side.
   AUTH: (() => {
-    const impl = String(process.env.USE_CLOUD_USER_DATABASE_IMPL || 'local').trim().toLowerCase();
+    const enabled = process.env.USE_CLOUD_USER_DATABASE_ENABLE === 'true';
+    const selectedImpl = String(process.env.USE_CLOUD_USER_DATABASE_IMPL || 'local').trim().toLowerCase();
+    const impl = enabled ? selectedImpl : 'local';
     const rawMode = (process.env.USE_CLOUD_USER_DATABASE_MODE || 'whitelist').trim().toLowerCase();
     const mode = rawMode === 'blacklist' || rawMode === 'backlist' ? 'blacklist' : 'whitelist';
     const num = (name, fallback) => {
