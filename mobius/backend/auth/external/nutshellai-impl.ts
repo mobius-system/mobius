@@ -47,15 +47,15 @@ export class NutshellAiLoginProvider implements LoginProvider {
   private readonly origin: string;
 
   constructor() {
-    this.url = (process.env.MOBIUS_MEDBUDDY_URL || 'https://live.nutshellai.cn').replace(/\/+$/, '');
-    this.partnerKey = (process.env.USE_CLOUD_USER_DATABASE_PARTNER_KEY || '').trim();
+    this.url = (process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL || 'https://live.nutshellai.cn').replace(/\/+$/, '');
+    this.partnerKey = (process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY || '').trim();
     this.origin = (process.env.USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN || 'https://cloud-17.agent-matrix.com').replace(/\/+$/, '');
   }
 
   /* 启动自检：确认外部认证站配置完整且健康检查可达。Startup check: config complete and site reachable. */
   async health(): Promise<{ ok: true; detail: string } | { ok: false; reason: string }> {
-    if (!/^https?:\/\//.test(this.url)) return { ok: false, reason: `MOBIUS_MEDBUDDY_URL 不是合法 URL: ${this.url}` };
-    if (this.partnerKey.length < 32) return { ok: false, reason: 'USE_CLOUD_USER_DATABASE_PARTNER_KEY 未设置或长度不足' };
+    if (!/^https?:\/\//.test(this.url)) return { ok: false, reason: `USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL 不是合法 URL: ${this.url}` };
+    if (this.partnerKey.length < 32) return { ok: false, reason: 'USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY 未设置或长度不足' };
     try {
       const res = await fetch(`${this.url}/auth/v1/health`, { signal: AbortSignal.timeout(5_000) });
       if (res.status !== 200) return { ok: false, reason: `认证服务 health 返回 HTTP ${res.status}` };
