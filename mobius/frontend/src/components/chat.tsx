@@ -5018,9 +5018,10 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           minWidth={easyFilesSidebarMinWidth}
           maxWidth={easyFilesSidebarMaxWidth}
           side="right"
-          // 桌面端右栏也改成覆盖式抽屉: 不占文档流, 打开不再压缩聊天区.
+          // 仅简易模式的桌面端右栏使用覆盖式抽屉 (不占文档流, 不压缩聊天区).
+          // 常规模式必须保持占位式布局, 否则文件编辑器会盖住右侧输入区.
           // 移动端仍走底部抽屉 (由 mobileOpen 控制).
-          overlay
+          overlay={layout === 'easy'}
           className={`border-l flex overflow-hidden${layout === 'easy' && !isMobile && !easyFilesOpen ? ' hidden' : ''}`}
           style={{ borderColor: 'var(--border-color)' }}
           data-testid="easy-files-sidebar"
