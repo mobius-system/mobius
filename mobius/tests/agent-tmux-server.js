@@ -3,6 +3,7 @@ const { spawnSync } = require('child_process')
 
 const socket = `mobius-agent-test-${process.pid}`
 process.env.MOBIUS_AGENT_TMUX_SOCKET = socket
+process.env.USER_ISOLATION_METHOD = 'landlock'
 
 const {
   AGENT_TMUX_HISTORY_LIMIT,
@@ -21,6 +22,7 @@ function wait(ms) {
 }
 
 try {
+  assert.throws(() => tmux(['list-sessions'], { container: { tmuxSocket: 'guest-only' } }), /Guest tmux requires Docker isolation/)
   assert.strictEqual(AGENT_TMUX_SOCKET, socket)
   assert.strictEqual(shouldRecordTmuxCommand(['-L', socket, 'capture-pane', '-pt', 'x']), false)
   assert.strictEqual(shouldRecordTmuxCommand(['-L', socket, 'list-windows', '-t', 'x']), false)

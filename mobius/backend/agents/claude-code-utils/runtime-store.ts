@@ -11,6 +11,7 @@ import fs from 'fs'
 import type { ClaudeBackendHost } from './types'
 import { normalizeUseProxy } from './proxy'
 import { watch as watchJsonlFile } from '../../services/jsonl-watcher'
+import { recoverSessionTranscriptAccess } from '../../services/session-execution'
 const { log } = require('../tmux-operation-log')
 
 /*
@@ -30,6 +31,7 @@ export function ensureWatcher(backend: ClaudeBackendHost, sessionId: string) {
   entry.watch = watchJsonlFile({
     path: entry.jsonlPath,
     startOffset,
+    recoverAccess: () => recoverSessionTranscriptAccess(sessionId, entry.jsonlPath),
     onEntry: (raw: any) => backend._emitRaw(sessionId, raw),
     onError: (e: unknown) => console.warn(`[tmux-claude-code/watch ${sessionId}] ${(e as Error)?.message || e}`),
   })

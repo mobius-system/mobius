@@ -20,5 +20,23 @@ const RESERVED_LOWER = new Set(
 
 /* True for the reserved username or its fixed uuid (case-insensitive, because login lookup is NOCASE). */
 export function isReservedAccount(id: unknown): boolean {
-  return RESERVED_LOWER.has(String(id ?? '').trim().toLowerCase());
+  if (id && typeof id === 'object') {
+    const account = id as { id?: unknown; username?: unknown };
+    return isReservedIdentifier(account.id) || isReservedIdentifier(account.username);
+  }
+  return isReservedIdentifier(id);
+}
+
+export const VIRTUAL_USERNAME_PREFIX = 'virtual-user-';
+
+/* Match the namespace reserved for extension guest identities. */
+export function isVirtualUsername(value: unknown): boolean {
+  return String(value ?? '').trim().toLowerCase().startsWith(VIRTUAL_USERNAME_PREFIX);
+}
+
+function isReservedIdentifier(id: unknown): boolean {
+  const value = String(id ?? '').trim().toLowerCase();
+  // virtual-user-* 是拓展访客虚拟账号: 不可登录、不出现在员工列表
+  // virtual-user-* are extension guest virtual accounts: never loginable and never listed as staff
+  return RESERVED_LOWER.has(value) || isVirtualUsername(value);
 }

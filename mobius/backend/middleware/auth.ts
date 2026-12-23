@@ -92,6 +92,7 @@ function inspectToken(token: string): Acceptance | Rejection {
   }
   const dbUser = Users.findAuthById(id) as { token_version?: number } | undefined;
   if (!dbUser) return { ok: false, reason: 'user_missing', id, tv };
+  if (isReservedAccount(dbUser)) return { ok: false, reason: 'reserved_account', id, tv };
   // 旧令牌没有 tv 字段 → 按 0 处理 (与历史库默认值一致);
   // 改密后库里的 token_version 变成 1, 这些令牌立刻失效.
   const dbTv = Number(dbUser.token_version ?? 0);

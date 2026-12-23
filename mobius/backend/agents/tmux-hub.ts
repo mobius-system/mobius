@@ -12,7 +12,7 @@
  * Mixing them either kills a window that was just created or freezes the
  * event loop, so each caller documents which one it may use.
  */
-import { containerWindowExists, listWindowsRowsFromSandboxes, listWindowsRowsForStatus } from '../services/user-isolation'
+import { sandboxWindowExists, sandboxWindowStatusRows } from '../services/tmux-routing'
 
 const { log, tmux } = require('./tmux-operation-log')
 
@@ -88,13 +88,7 @@ export function createTmuxHub(hub: string, logTag: string): TmuxHub {
     if (r.status === 0 && r.stdout.split('\n').includes(name)) return true
     // 宿主查不到不等于不存在: 隔离用户的窗口在沙箱容器的 hub 里
     // A host miss does not mean absent: an isolated user's window lives in a container hub
-    // 已知属主只查它自己的容器, 不必每次派发都遍历所有沙箱
-    // A registered owner is checked in its own container, not in every sandbox
-    const owned = containerWindowExists(name, hub)
-    if (owned !== null) return owned
-    // 属主未知 (后端重启后的首次控制流调用): 全量扫描, 顺带重建属主表
-    // Unknown owner (first control flow after a restart): scan all and rebuild the owner table
-    return listWindowsRowsFromSandboxes(hub).some((cols: string[]) => cols[0] === name)
+    return sandboxWindowExists(name, hub)
   }
 
   /*
@@ -120,7 +114,7 @@ export function createTmuxHub(hub: string, logTag: string): TmuxHub {
       : []
     // docker 隔离: 各沙箱容器内的窗口行并入 (状态查询读异步快照, 不走阻塞的同步探测)
     // Docker isolation: merge the sandbox container rows from the async snapshot
-    const allRows = [...rows, ...listWindowsRowsForStatus(hub)]
+    const allRows = [...rows, ...sandboxWindowStatusRows(hub)]
     listWindowsCache = { ts: now, rows: allRows }
     return allRows
   }

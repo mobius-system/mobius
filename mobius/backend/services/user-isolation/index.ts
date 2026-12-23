@@ -25,14 +25,6 @@ import { isDockerIsolation } from './config';
 import { selfCheckGate } from './selfcheck';
 import { isolationActiveFor } from './docker-sandbox';
 import { landlockAvailable } from '../agent-sandbox';
-import { resolveWindowContainer } from './exec-router';
-
-// 窗口名自动路由接线: tmux() 的窗口级调用按归属表进沙箱容器 (零调用点改动).
-// 放在模块体: index.ts 在主链路 (session-message-runner) 必被加载, 接线先于任何 agent spawn.
-const tmuxOpLog = require('../../agents/tmux-operation-log');
-tmuxOpLog.setWindowRouteResolver((args: string[]) => {
-  try { return resolveWindowContainer(args); } catch { return null; }
-});
 
 // 登录/发消息闸门 (替代 agent-sandbox.assertUserSandboxAvailable 的调用点语义):
 // admin 恒通; landlock 模式 = 原判定; docker 模式 = docker 自检.

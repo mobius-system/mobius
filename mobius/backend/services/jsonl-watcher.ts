@@ -25,7 +25,7 @@ function positiveInt(value: any, fallback: number): number {
 }
 
 function watch(opts: any): { stop: () => void; state: () => any } {
-  const { path: filePath, onEntry, onError = () => {}, startOffset = 0 } = opts
+  const { path: filePath, onEntry, onError = () => {}, startOffset = 0, recoverAccess } = opts
   if (!filePath || typeof onEntry !== 'function') {
     throw new Error('watch 需要 { path, onEntry }')
   }
@@ -79,10 +79,13 @@ function watch(opts: any): { stop: () => void; state: () => any } {
     }
   }
 
-  function startFileWatcher(): void {
+  function startFileWatcher(retry = true): void {
     try {
       fileWatcher = fs.watch(filePath, () => readAvailable())
     } catch (e) {
+      if (retry && (e as NodeJS.ErrnoException).code === 'EACCES' && recoverAccess) {
+        try { if (recoverAccess()) return startFileWatcher(false) } catch (error) { onError(error) }
+      }
       onError(e)
       return
     }

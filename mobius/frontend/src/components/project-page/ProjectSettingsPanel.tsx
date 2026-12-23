@@ -14,6 +14,7 @@ import { assistantAllowedFor } from '../../services/assistant-availability'
 import { ProjectPackagePanel } from './ProjectPackagePanel'
 import { ProjectTodosPanel } from './ProjectTodosPanel'
 import { ProjectTeamPanel } from './ProjectTeamPanel'
+import { ExtensionGuestConfigPanel } from './ExtensionGuestConfigPanel'
 import { ProjectOverflowTabs, type OverflowTab } from './ProjectOverflowTabs'
 import { ExpandableTextarea } from '../expandable-textarea'
 import type { GitRepoDraft } from './types'
@@ -85,7 +86,7 @@ type ProjectSettingsPanelProps = {
   hideHeaderTabs?: boolean
 }
 
-export type SettingsPane = 'settings' | 'context' | 'versions' | 'blueprints' | 'todos' | 'members' | 'package' | 'assistant'
+export type SettingsPane = 'settings' | 'context' | 'versions' | 'blueprints' | 'todos' | 'members' | 'package' | 'assistant' | 'guest'
 
 const PROJECT_VISIBILITY_OPTIONS: Array<{ value: 'private' | 'public'; label: string; description: string }> = [
   { value: 'private', label: '私有', description: '只有项目成员（含创建者）能看到本项目。' },
@@ -566,7 +567,7 @@ export function ProjectSettingsPanel({
     let v = typeof localStorage !== 'undefined' ? localStorage.getItem(PaneKey) : null
     // 旧「系统剖析」(architecture) 记忆迁移为「项目蓝图」(blueprints).
     if (v === 'architecture') v = 'blueprints'
-    return v && (['settings','context','versions','blueprints','todos','members','package','assistant'] as const).includes(v as SettingsPane) ? v as SettingsPane : 'settings'
+    return v && (['settings','context','versions','blueprints','todos','members','package','assistant','guest'] as const).includes(v as SettingsPane) ? v as SettingsPane : 'settings'
   }
   // 受控模式 (设计师之眼侧边栏): 父层接管 activePane; 否则维持原有内部状态.
   const [internalPane, setInternalPane] = useState<SettingsPane>(paneInit)
@@ -773,6 +774,9 @@ export function ProjectSettingsPanel({
     arr.push({ key: 'context', label: '记忆技能', active: activePane === 'context', dataTour: 'project-context-tab' })
     // 项目成员设置紧跟「项目设置」之后、版本追踪之前 (所有项目, 含拓展应用).
     arr.push({ key: 'members', label: '项目成员', active: activePane === 'members' })
+    // 拓展项目专属: 访客 Agent 配置 (owner/developer 可编辑, 其他只读)
+    // Extension-only: guest Agent config tab (owner/developer edit, others read-only)
+    if (project.kind === 'extension') arr.push({ key: 'guest', label: '访客 Agent', active: activePane === 'guest' })
     arr.push(
       { key: 'versions', label: '版本追踪', active: activePane === 'versions', disabled: !gitTrackingAvailable, title: gitTrackingTitle },
       { key: 'blueprints', label: '项目蓝图', active: activePane === 'blueprints' },
@@ -835,7 +839,9 @@ export function ProjectSettingsPanel({
       {/* 外层不再套边框: 内部 SettingsCard / 各面板自带单层边框, 套壳会形成双重边框 + 空壳撑高 */}
       <div className={activePane === 'blueprints' && desktopWorkspace ? 'min-h-0 flex-1' : 'mt-3'}>
 
-        {activePane === 'assistant' && assistantProject && assistantAllowedFor(user) ? (
+        {activePane === 'guest' && project.kind === 'extension' ? (
+          <ExtensionGuestConfigPanel projectId={project.id} />
+        ) : activePane === 'assistant' && assistantProject && assistantAllowedFor(user) ? (
           <div className="p-3 w-full">
             <ProjectAssistantPresetPanel projectId={project.id} />
           </div>

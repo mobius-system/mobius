@@ -20,6 +20,13 @@ process.env.AIMUX_BIN = '/nonexistent/aimux'
 process.on('exit', () => { try { fs.rmSync(tempRoot, { recursive: true, force: true }) } catch {} })
 
 const { buildClaudeLaunch } = require('../backend/agents/claude-code-utils/launch-command')
+const { sandboxCommand } = require('../backend/services/agent-sandbox')
+
+assert.strictEqual(sandboxCommand(null, 'exec claude'), 'exec claude')
+assert.strictEqual(sandboxCommand(null, 'exec claude', 0o007), 'umask 007 && exec claude')
+assert.strictEqual(sandboxCommand(null, 'exec claude', 0), 'umask 000 && exec claude')
+assert.throws(() => sandboxCommand(null, 'exec claude', 0o1000), RangeError)
+assert.match(sandboxCommand('/tmp/policy', 'exec claude', 0o007), /--policy '\/tmp\/policy' -- bash -lc 'umask 007 && exec claude'$/)
 
 const settingsPath = path.join(tempRoot, 'settings.json')
 fs.writeFileSync(settingsPath, JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' } }))

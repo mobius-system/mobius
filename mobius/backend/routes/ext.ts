@@ -10,14 +10,10 @@
  *   app.use('/api/ext',        ext.invokeRouter);
  *   app.use('/extension',      ext.staticRouter);
  *
- * 权限注记: 项目级角色为 none 或没有成员记录的用户，在 mobius extension 中被视为访客（guest），记住 guest=none。
- * 访客会有一些 extension 系统中的低级权限：下面这些路由只做登录鉴权（auth / authOrQuery），不校验项目成员关系，
- * 包括 GET /api/extensions、GET /api/extensions/:name、build-status、POST /api/extensions/:name/upload、
- * POST /api/ext（handler 调用）、user-asset（仅本人目录）与 shared-asset（公共目录），以及 /extension/* 静态页。
- * Permission note: none/no-record users are treated as guests in mobius extension (guest=none).
- * Guests retain low-level extension permissions: the routes below only require login (auth / authOrQuery),
- * not project membership — extension list/manifest/build-status, upload, POST /api/ext handler invocation,
- * own user-asset, shared-asset, and /extension/* static pages.
+ * Permission note: none/no-record users are guests in mobius extension (guest=none) and retain low-level
+ * extension permissions. The routes below only require login (auth / authOrQuery), not project membership:
+ * extension list/manifest/build-status, upload, POST /api/ext handler invocation, own user-asset,
+ * shared-asset, and /extension/* static pages.
  */
 import express from 'express';
 // @ts-ignore — multer 无 @types
@@ -309,9 +305,8 @@ metaRouter.post('/:name/rebuild', adminAuth, async (req: express.Request, res: e
 const invokeRouter = express.Router();
 // 单独限制 payload 大小, 配合 worker 内部的返回值大小校验.
 invokeRouter.use(express.json({ limit: EXTENSION_HANDLER_MAX_PAYLOAD_BYTES }));
-// 访客说明: none/无记录用户在 mobius extension 中被视为访客（guest），记住 guest=none。
-// 访客会有一些 extension 系统中的低级权限：/api/ext 仅要求登录(auth)，不校验项目成员角色，访客可调用任意已注册拓展的 handler。
-// Guest note: none/no-record users are guests in mobius extension (guest=none); /api/ext only requires auth, not project membership.
+// 访客说明: none/无记录用户在 mobius extension 中视为访客(guest), guest=none, 可调任意已注册拓展的 handler
+// Guest note: none/no-record users are guests (guest=none); /api/ext only requires auth, not project membership
 
 const POST_ACTIONS_KEY = '__mobius_post_actions';
 const POST_ACTION_RESULT_KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;

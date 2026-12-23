@@ -8,6 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Sessions } from '../repositories/sessions';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
 import { buildSessionContext } from './session-context';
 import modelRegistry from './model-registry';
 import agents from '../agents';
@@ -29,7 +30,8 @@ export type NormalizedAgentMention = {
 // 归一化 @ 提及: 前端 mention 选择器对象 + 正文里粘贴的 `session=<id>` 都收进来.
 // 同 session 去重, bidirectional 优先; 直填 ID 默认只读, 双向必须通过选择器明确选择
 // (避免粘贴即唤醒目标智能体).
-export function normalizeAgentMentions(mentions: any, content: string = ''): NormalizedAgentMention[] {
+export function normalizeAgentMentions(mentions: any, content: string = '', sourceSessionId?: string): NormalizedAgentMention[] {
+  if (sourceSessionId && !allowsAgentMentions(sourceSessionId)) return [];
   const indexBySession = new Map<string, number>();
   const output: NormalizedAgentMention[] = [];
   for (const raw of Array.isArray(mentions) ? mentions : []) {
@@ -58,13 +60,19 @@ export function normalizeAgentMentions(mentions: any, content: string = ''): Nor
     indexBySession.set(sessionId, output.length);
     output.push({ sessionId, mode: 'read_only' });
   }
-  return output;
+  return output.filter(mention => allowsAgentMentions(mention.sessionId));
+}
+
+/* Guest sessions cannot participate in agent mentions in either direction. */
+export function allowsAgentMentions(sessionId: string): boolean {
+  return !ExtensionGuestRepo.findAgentBySessionId(sessionId);
 }
 
 // @ 提及的展示元数据 (落 messages_v2.metadata.session_mentions, 前端渲染提及链).
 export function sessionMentionMetadata(user: any, currentSessionId: string, mentions: NormalizedAgentMention[]): any[] {
+  if (mentions.length === 0 || !allowsAgentMentions(currentSessionId)) return [];
   return mentions.map((mention) => {
-    if (!mention.sessionId || mention.sessionId === currentSessionId) return null;
+    if (!mention.sessionId || mention.sessionId === currentSessionId || !allowsAgentMentions(mention.sessionId)) return null;
     const target = Sessions.findByIdWithJoins(mention.sessionId) as any;
     if (!target) return null;
     const allowed = mention.mode === 'read_only'
@@ -164,11 +172,12 @@ export function applyAgentMentions(args: {
   logger?: any;
 }): string {
   const { user, sourceSession, sessionId, prompt, mentions, workDir, logger } = args;
-  if (mentions.length === 0) return prompt;
+  if (mentions.length === 0 || !allowsAgentMentions(sessionId)) return prompt;
 
   let nextPrompt = prompt;
   const offerParts: string[] = [];
   for (const mention of mentions) {
+    if (!allowsAgentMentions(mention.sessionId)) continue;
     const targetSession = Sessions.findByIdWithJoins(mention.sessionId) as any;
     if (!targetSession) continue;
     if (targetSession.session_id === sessionId) continue;

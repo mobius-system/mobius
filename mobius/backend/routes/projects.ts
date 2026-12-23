@@ -23,6 +23,7 @@ import {
   buildProjectIssueContextPreview,
   buildProjectIssueSelectionDefaults,
   stripContextItemBodies,
+  guestContextItems,
 } from '../services/session-context';
 import { Users } from '../repositories/users';
 import { ProjectDeletionAudit, type ProjectDeletionImpact } from '../repositories/project-deletion-audit';
@@ -76,6 +77,8 @@ import {
 import { verifySensitiveActionPassword } from '../services/sensitive-action-auth';
 // @ts-ignore — service 仍是 .js
 import { recordAdminAuditIfCrossUser } from '../services/admin-audit';
+import { getGuestConfig, saveGuestConfig, normalizeGuestConfig } from '../services/extension-guest-config';
+import { assertGuestAgentAvailable } from '../services/extension-guest-agent';
 // @ts-ignore — service 仍是 .js
 import modelRegistry from '../services/model-registry';
 import {
@@ -2626,6 +2629,62 @@ async function deleteProjectHandler(req: express.Request, res: express.Response)
     res.status(500).json({ error: (e as Error).message || '删除项目失败' });
   }
 }
+
+// ── 拓展项目访客 Agent 配置 ─────────────────────────────────────────────────
+// Extension project guest agent config endpoints
+// 读取配置: 项目可读成员或 admin 可读, 返回配置与 docker 可用性
+// Read config for readable project members or admin, with docker availability
+router.get('/:id/extension-guest-config', auth, (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const id = String(req.params.id);
+  const project = Projects.findById(id);
+  if (!project || project.kind !== 'extension') return res.status(404).json({ error: '未找到该拓展项目' });
+  const role = effectiveProjectRole(user, project);
+  if (user.role !== 'admin' && !role) return res.status(404).json({ error: '未找到该拓展项目' });
+  try {
+    const config = getGuestConfig(project);
+    let available = true;
+    let reason = '';
+    try { assertGuestAgentAvailable(); } catch (e: any) { available = false; reason = e?.message || 'docker 模式不可用'; }
+    const { skills, memories } = guestContextItems(project.id);
+    const options = (items: any[]) => items.map(({ id, name }) => ({ id, name }));
+    res.json({ ok: true, config, available, reason, can_edit: user.role === 'admin' || role === 'owner' || role === 'developer',
+      skills: options(skills), memories: options(memories) });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message || '读取访客 Agent 配置失败' });
+  }
+});
+
+// 修改配置: 仅 owner/developer 或 admin, 非 docker 模式禁止 enabled=true
+// Update config: owner/developer/admin only; non-docker mode rejects enabled=true
+router.patch('/:id/extension-guest-config', auth, (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const id = String(req.params.id);
+  const project = Projects.findById(id);
+  if (!project || project.kind !== 'extension') return res.status(404).json({ error: '未找到该拓展项目' });
+  const role = effectiveProjectRole(user, project);
+  if (user.role !== 'admin' && role !== 'owner' && role !== 'developer') {
+    return res.status(403).json({ error: '只有项目所有者/开发者可以修改访客 Agent 配置' });
+  }
+  try {
+    const raw = req.body?.config && typeof req.body.config === 'object' ? req.body.config : req.body;
+    const base = getGuestConfig(project);
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const merged = { ...base, ...r, dirs: { ...base.dirs, ...(r.dirs || {}) }, resource_consume_gate: { ...base.resource_consume_gate, ...(r.resource_consume_gate || {}) }, external_urls: { ...base.external_urls, ...(r.external_urls || {}) } };
+    const normalized = normalizeGuestConfig(project, merged);
+    if (normalized.enabled) {
+      try { assertGuestAgentAvailable(); } catch (e: any) {
+        return res.status(e?.status || 503).json({ error: e?.message || 'guest agent 仅支持 docker 隔离模式', code: e?.code || 'DOCKER_MODE_REQUIRED' });
+      }
+    }
+    // ✨ 核心：校验通过后持久化访客 Agent 配置
+    // ✨ Core: persist the guest agent config after validation
+    const saved = saveGuestConfig(project, normalized, user.id);
+    res.json({ ok: true, config: saved });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message || '保存访客 Agent 配置失败' });
+  }
+});
 
 // 拓展项目: 每用户隐藏 (隐藏卡片, 不动数据). 可被同一用户自己撤销, 也可被管理员撤销.
 router.post('/:id/hide', auth, (req: express.Request, res: express.Response) => {

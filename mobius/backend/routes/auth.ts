@@ -165,7 +165,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
       res.status(401).json({ error: 'User not found' });
       return;
     }
-    if (isReservedAccount(row.id)) {
+    if (isReservedAccount(row)) {
       console.warn(`[auth] rejected login for reserved account "${row.username}" (${row.id}) from ${req.ip || 'unknown'}`);
       res.status(401).json({ error: 'User not found' });
       return;
@@ -201,7 +201,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
 
 function finishLogin(req: express.Request, res: express.Response, user: any) {
   // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
-  if (isReservedAccount(user.id)) {
+  if (isReservedAccount(user)) {
     console.warn(`[auth] rejected login for reserved account "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
     res.status(401).json({ error: 'User not found' });
     return;

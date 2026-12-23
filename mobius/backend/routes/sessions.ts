@@ -197,6 +197,7 @@ router.get('/default-model', auth, (_req: express.Request, res: express.Response
 // 轻量 @ Session 选择器: 先给同 Issue/Research，再同项目，最后其他可读项目。
 // q 同时匹配 session_id、名称、描述和父级名称；直接输入 session=<id> 时前端可用同一接口精确解析。
 router.get('/mention-targets', auth, (req: express.Request, res: express.Response) => {
+  const { allowsAgentMentions } = require('../services/mention-context') as typeof import('../services/mention-context');
   const user = userOf(req);
   const currentId = String(req.query.session_id || '').trim();
   const issueId = String(req.query.issue_id || '').trim();
@@ -229,7 +230,7 @@ router.get('/mention-targets', auth, (req: express.Request, res: express.Respons
   }
   const rows = Sessions.listMentionCandidates(normalizedSearch, normalizedSearch ? 600 : 300)
     .filter((row: any) => row.session_id !== currentId && canReadSession(user, row));
-  const targets = rows.map((row: any) => {
+  const targets = (currentId && !allowsAgentMentions(currentId) ? [] : rows.filter((row: any) => allowsAgentMentions(row.session_id))).map((row: any) => {
     const sameIssue = current.scope_type === row.scope_type
       && current.scope_type === 'issue'
       && current.issue_id && row.issue_id === current.issue_id;

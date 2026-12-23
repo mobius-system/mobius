@@ -19,12 +19,11 @@ import { ensureProjectTrusted, jsonlPathOf } from './session-paths'
 import { ensureHub, invalidatePaneTail, windowExists } from './tmux-window'
 import { waitForTuiReady } from './tui-ready'
 import { resolveClaudeProxyMode, unpackLaunch } from './proxy'
-import { sandboxCommand } from '../../services/agent-sandbox'
 import {
   clearWindowOwner,
-  prepareSpawn,
   sandboxPolicyFor,
 } from '../../services/user-isolation'
+import { prepareSessionWindow } from '../../services/session-execution'
 import { resolveDispatchIdentity } from '../../services/session-dispatch-identity'
 import { Messages } from '../../repositories/messages'
 const { safeRemoveFlagDir } = require('../../utils/session-flags')
@@ -74,7 +73,7 @@ export async function createSession(backend: ClaudeBackendHost, opts: ClaudeDisp
     // 重启后窗口还在但runtime可能为空，补建一条
     // The window is live but may have no runtime row; rebuild one
     if (!backend.runtime.has(sessionId) && agentSessionId) {
-      const jp = jsonlPathOf(cwd, agentSessionId, userId)
+      const jp = jsonlPathOf(cwd, agentSessionId, userId, sessionId)
       const finalSettingsPath = settingsPath || null
       const resolved = resolveClaudeProxyMode(useProxy, forceNoProxy, false, proxyMode)
       backend.runtime.set(sessionId, {
@@ -385,18 +384,17 @@ export async function spawnWindow(backend: ClaudeBackendHost, opts: ClaudeDispat
 
   // 在hub会话里建后台窗口，在cwd下跑bash -lc cmd
   // Create the background window in the hub, running bash -lc cmd in cwd
-  const launchCmd = sandboxCommand(sandboxPolicy || null, launch.cmd)
   // 隔离用户: 先确保沙箱容器与容器内 tmux server 就绪, 窗口归属登记后显式走容器
   // Isolated users: bring the container and its tmux server up first, then target it explicitly
   // 必须早于目录信任写盘: 容器建不出来时 prepareSpawn 先抛错, 不会把信任写进服务账号的 HOME
   // Must run before the trust write: when the container cannot be built, prepareSpawn throws
   // instead of letting the trust land in the service account's HOME.
-  const sbxContainer = prepareSpawn(userId, sessionId)
+  const { container: sbxContainer, launchCmd } = prepareSessionWindow(userId, sessionId, sandboxPolicy || null, launch.cmd)
   // 预先写好目录信任，TUI就不会弹"trust this folder"
   // Pre-set the trust so the trust-folder dialog never shows up
   // 这一步失败由就绪轮询里的截屏自动确认兜底
   // A failure here falls back to the screenshot auto-confirm in the ready poll
-  ensureProjectTrusted(cwd, userId)
+  ensureProjectTrusted(cwd, userId, sessionId)
   // ✨ 真正拉起 agent 的唯一一步
   // The one step that actually starts the agent ✨
   const r = tmux(['new-window', '-d', '-t', HUB, '-n', sessionId, '-c', cwd, 'bash', '-lc', launchCmd],
@@ -411,9 +409,7 @@ export async function spawnWindow(backend: ClaudeBackendHost, opts: ClaudeDispat
   await waitForTuiReady(sessionId, cwd)
   log(`[tmux-claude-code] window=${sessionId} TUI ready`)
 
-  // jsonl路径由cwd和claude会话id推导，不做探测
-  // The jsonl path is derived from cwd and the claude session id
-  const jp = jsonlPathOf(cwd, launch.claudeSessionId, userId)
+  const jp = jsonlPathOf(cwd, launch.claudeSessionId, userId, sessionId)
   // 在内存里登记这个窗口的运行时状态
   // Register this window's runtime state in memory
   backend.runtime.set(sessionId, {

@@ -19,6 +19,7 @@ import {
 } from './config';
 import { exceptionPathsFor } from '../agent-sandbox';
 import { ensureTempRoot } from '../file-access';
+import { isReservedAccount } from '../reserved-accounts';
 import { APP_DIR } from '../../config';
 import * as registry from './registry';
 import { sandboxEndpoint, startWithSandboxAddress, withSandboxAddress } from './network';
@@ -31,8 +32,8 @@ const RUNTIME_DIR = path.join(__dirname, '..', '..', '..', 'deepseek-harness-run
 
 export function isolationActiveFor(userId: string | null | undefined): boolean {
   if (!isDockerIsolation() || !userId) return false;
-  const user = db.prepare('SELECT role FROM users WHERE id = ?').get(String(userId)) as { role?: string } | undefined;
-  return !!user && user.role !== 'admin';
+  const user = db.prepare('SELECT id, role, username FROM users WHERE id = ?').get(String(userId)) as { role?: string } | undefined;
+  return !!user && user.role !== 'admin' && !isReservedAccount(user);
 }
 
 /**
@@ -323,6 +324,11 @@ function startSandbox(current: NonNullable<ReturnType<typeof inspectSandbox>>) {
 
 export function destroySandbox(userId: string): void {
   const name = containerNameFor(userId);
+  const labels = docker(['container', 'inspect', name, '--format', '{{json .Config.Labels}}']);
+  if (labels.status === 0) {
+    const actual = JSON.parse(labels.stdout);
+    if (actual?.['mobius.sandbox.kind']) return;
+  }
   docker(['rm', '-f', name], 60000);
   registry.removeEntry(userId);
   knownAlive.delete(String(userId));
@@ -390,7 +396,7 @@ export function reconcileSandboxes(): void {
   if (r.status !== 0) return;
   for (const line of r.stdout.split('\n')) {
     const [name, , userId] = line.trim().split('\t');
-    if (!name || !userId) continue;
+    if (!name || !userId || !isolationActiveFor(userId)) continue;
     const current = inspectSandbox(userId);
     if (!current?.running || !current.endpoint) continue;
     const entry = registry.getEntry(userId);

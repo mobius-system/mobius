@@ -10,6 +10,7 @@
  * 单向 (read_only) @ 不经过本模块 — 它只是 transfer bundle 文件引用, 见 session-transfer.ts.
  */
 import { Sessions } from '../repositories/sessions';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
 import { runSessionMessage } from './session-message-runner';
 import { MOBIUS_KIND } from './mobius-kinds';
 import { db } from '../../db';
@@ -50,6 +51,7 @@ function sessionInfoBlock(label: string, session: any): string {
  * 同对已存在且未过期 → 续期 48h; 已过期 → 覆盖重写. 幂等.
  */
 export function registerMultiagentLinks(ownerUserId: string, selfSessionId: string, targetSessionId: string): void {
+  if (ExtensionGuestRepo.findAgentBySessionId(selfSessionId) || ExtensionGuestRepo.findAgentBySessionId(targetSessionId)) return;
   const expires = expiresAtIso();
   const tx = db.transaction(() => {
     for (const [source, target] of [[selfSessionId, targetSessionId], [targetSessionId, selfSessionId]] as const) {
@@ -115,6 +117,9 @@ export async function deliverMultiagentMessage(args: {
   content: string;
 }): Promise<MultiagentSendResult> {
   const { user, selfSessionId, targetSessionId, content } = args;
+  if (ExtensionGuestRepo.findAgentBySessionId(selfSessionId) || ExtensionGuestRepo.findAgentBySessionId(targetSessionId)) {
+    return { ok: false, status: 403, error: '访客会话不支持智能体通讯' };
+  }
 
   const selfSession = Sessions.findByIdWithJoins(selfSessionId) as any;
   const targetSession = Sessions.findByIdWithJoins(targetSessionId) as any;

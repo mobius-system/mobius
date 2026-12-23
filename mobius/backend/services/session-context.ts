@@ -16,6 +16,7 @@ import { resolveEffectiveSkills } from './skill-resolver';
 import { parseSkillId } from './skills-fs';
 import { TARGET_SUBDIR as SKILLS_SUBDIR } from './session-skills-sync';
 import { isGitRepoRoot } from './workspace';
+import { guestPathsForSession } from './extension-guest-config';
 import { pendingTransferPaths } from './session-transfer';
 import { filterReadableContextItems } from './access-control';
 import { isAssistantSession } from './assistant-session';
@@ -85,15 +86,16 @@ function buildSectionCtx(sources: any, D: FormatDeps): SectionCtx {
 export function formatBody(
   sources: any,
   deps?: Partial<FormatDeps>,
-  opts?: { systemPromptMarker?: boolean },
+  opts?: { systemPromptMarker?: boolean; guestContextOnly?: boolean },
 ): string {
   const D: FormatDeps = { ...REAL_FORMAT_DEPS, ...(deps || {}) };
   const lang = normalizeLanguage(sources.language);
-  const ctx = buildSectionCtx(sources, D);
+  const ctx = buildSectionCtx(sources, opts?.guestContextOnly ? { ...D, builtinMemories: [] } : D);
   const marker = !!opts?.systemPromptMarker;
   let out = '';
   let prevTight = false;
   for (const section of SESSION_SECTIONS) {
+    if (opts?.guestContextOnly && section.key !== 'skills' && section.key !== 'memory') continue;
     const text = section.build[lang](ctx, section.title);
     if (!text || !text.trim()) continue;
     const block = marker && SYSTEM_PROMPT_SECTION_KEYS.has(section.key)
@@ -613,9 +615,24 @@ function gatherSources(user: any, sessionId: string): any {
 }
 
 function buildSessionContext(user: any, sessionId: string): any {
+  const guest = guestPathsForSession(sessionId);
+  if (guest) {
+    const { skills, memories } = guestContextItems(guest.project.id);
+    const sources = {
+      language: 'zh',
+      skills: skills.filter((skill: any) => guest.config.skill_ids.includes(skill.id)).map(shapeSkillForContext),
+      memories: memories.filter((memory: any) => guest.config.memory_ids.includes(memory.id)),
+    };
+    return { body: formatBody(sources, undefined, { guestContextOnly: true }), sources, language: 'zh', guestContextOnly: true };
+  }
   const sources = gatherSources(user, sessionId);
   if (!sources) return { body: '', sources: null, language: 'zh' };
   return { body: formatBody(sources), sources, language: normalizeLanguage(sources.language) };
+}
+
+/* List context items belonging to this extension project, never personal items. */
+export function guestContextItems(projectId: string) {
+  return { skills: Skills.listForProject(projectId), memories: Memories.listForProject(projectId) };
 }
 
 // 新建 Session Wizard 用: 在 session 还没创建时, 用 issue + 输入框中的 name/desc + 勾选状态预览注入内容.

@@ -3,6 +3,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { db } from '../../db';
 import { isWithin } from './file-access';
+import { guestPathsForSession } from './extension-guest-config';
 
 interface SessionWorkspaceRow {
   project_id: string | null;
@@ -40,6 +41,25 @@ function isGitRepoRoot(abs: string): boolean {
 // 返回 { workDir, projectRoot, worktree, branch, projectName } 或 { error }.
 //   projectRoot — bind_path 仓库根 (running.flag 锚定在此, 不随 worktree 漂移)
 function resolveSessionWorkspace(user: any, sessionId: string): any {
+  // guest agent 会话的 cwd 固定在访客自己的 mount_dir, 不暴露项目 bind_path
+  // Guest agent sessions use the guest mount_dir as cwd and never expose project bind_path
+  try {
+    const guest = guestPathsForSession(String(sessionId));
+    if (guest) {
+      fs.mkdirSync(guest.paths.mountDir, { recursive: true });
+      return {
+        workDir: guest.paths.mountDir,
+        // flag 根放在 guest 自己的 storageDir(已 chown 给 guestUID:hostGid 2770), 不污染 mount_dir
+        // Flag root lives in the guest storageDir (owned by guestUID:hostGid 2770), not mount_dir
+        projectRoot: guest.paths.storageDir,
+        worktree: false,
+        branch: null,
+        projectName: guest.project?.name || '',
+      };
+    }
+  } catch (error) {
+    return { error: `访客工作目录不可用：${(error as Error).message}` };
+  }
   const session = db.prepare(`
     SELECT s.project_id, s.issue_id, s.scope_type, s.research_id,
            p.name as project_name, p.bind_path as bind_path,

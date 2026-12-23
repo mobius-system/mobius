@@ -14,9 +14,9 @@ import crypto from 'crypto'
 
 import { resolveClaudeProxyMode, assertProxyAvailable, type ProxyMode } from './proxy'
 import { jsonlPathOf, resolveAimuxBin, shellQuote } from './session-paths'
-import { isolationActiveFor, materializeSettingsForSbx, pathVisibleInSandbox, rewriteAimuxBin } from '../../services/user-isolation'
+import { isolationActiveFor, pathVisibleInSandbox, rewriteAimuxBin } from '../../services/user-isolation'
+import { sessionSettingsPath, sessionShellEnvironment } from '../../services/session-execution'
 import { ensureSessionWithProxy } from '../../services/model-access'
-import { ensureTempRoot } from '../../services/file-access'
 import { buildSessionCliEnv, sessionCliEnvExports } from '../../services/session-cli-env'
 import {
   injectClaudeReminderHook,
@@ -102,8 +102,7 @@ function prepareSettings(input: LaunchInput): { settingsPath: string | null; wit
   }
   // 隔离用户: settings 物化到容器 HOME (token-proxy 地址改沙箱网关), 容器内读容器版
   // Isolated users read a container-side copy with the token-proxy address rewritten
-  const sbxSettings = materializeSettingsForSbx(input.userId, input.sessionId, settingsPath)
-  if (sbxSettings) settingsPath = sbxSettings
+  settingsPath = sessionSettingsPath(input.userId, input.sessionId, settingsPath)
   // 有远端目标才装提醒钩子: 会话级配置放在项目隐藏目录 (宿主与沙箱同一路径)
   // Install the reminder hook only for remote-target sessions; the per-session files
   // live under the project hidden folder, visible at the same path in sandboxes.
@@ -222,7 +221,7 @@ export async function buildClaudeLaunch(input: LaunchInput): Promise<LaunchPlan>
   let useResume = !!input.agentSessionId
   // 旧SDK链路的jsonl可能不在本cwd下，恢复前先核实
   // An old SDK-chain jsonl may sit outside this cwd, so verify before resuming
-  if (useResume && input.agentSessionId && !fs.existsSync(jsonlPathOf(input.cwd, input.agentSessionId, input.userId))) {
+  if (useResume && input.agentSessionId && !fs.existsSync(jsonlPathOf(input.cwd, input.agentSessionId, input.userId, input.sessionId))) {
     // jsonl不在就告警降级为新会话，恢复不可信
     // A missing jsonl warns and degrades to a new session, resume is untrustworthy
     console.warn(`[tmux-claude-code] resume target jsonl 不存在 (${input.agentSessionId}), fallback 为新 session`)
@@ -286,8 +285,9 @@ export async function buildClaudeLaunch(input: LaunchInput): Promise<LaunchPlan>
 
   // 会话级 CLI 环境: PATH + 后端地址 + 令牌, 宿主与沙箱只差一个地址
   // Per-session CLI env: PATH, backend address and token; host and sandbox differ only in address
+  const { isolated, tmpDir } = sessionShellEnvironment(input.userId, input.sessionId)
   const cliEnv = input.userId
-    ? buildSessionCliEnv({ userId: String(input.userId), sessionId: input.sessionId, isolated: isolationActiveFor(input.userId) })
+    ? buildSessionCliEnv({ userId: String(input.userId), sessionId: input.sessionId, isolated })
     : null
 
   // bash -lc链的片段，null项在下面被过滤掉
@@ -312,7 +312,7 @@ export async function buildClaudeLaunch(input: LaunchInput): Promise<LaunchPlan>
     // 权限表放行的位置; 与 file-access.tempRootFor 同口径, 别写死路径
     // Point TMPDIR at the subject's per-user temp root so agent artifacts land
     // where the permission table expects them; same source as file-access.tempRootFor
-    `export TMPDIR=${shellQuote(ensureTempRoot(input.userId))}`,
+    `export TMPDIR=${shellQuote(tmpDir)}`,
     // 每轮检查点就刷转录，原来是异步攒批约100ms
     // Flush the transcript at turn checkpoints instead of async batching
     `export CLAUDE_CODE_EAGER_FLUSH=1`,

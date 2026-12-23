@@ -121,6 +121,8 @@ interface StreamAcc {
   cat_content: string
   cat_reason: string
   ended: boolean
+  usage_in: number
+  usage_out: number
 }
 
 class SseStreamParser {
@@ -161,6 +163,20 @@ class SseStreamParser {
 
     const type = typeof obj?.type === 'string' ? obj.type : ''
     const delta = obj?.delta || {}
+
+    // 捕获 usage: Anthropic message_start/message_delta 与 OpenAI response.completed
+    // Usage capture: Anthropic message_start/message_delta and OpenAI response.completed
+    try {
+      const u = obj?.message?.usage || obj?.usage || obj?.response?.usage || null
+      if (u && typeof u === 'object') {
+        const inT = Number(u.input_tokens ?? u.prompt_tokens ?? 0) || 0
+        const cacheCreate = Number(u.cache_creation_input_tokens ?? 0) || 0
+        const cacheRead = Number(u.cache_read_input_tokens ?? 0) || 0
+        const outT = Number(u.output_tokens ?? u.completion_tokens ?? 0) || 0
+        if (inT + cacheCreate + cacheRead > 0) this.acc.usage_in = Math.max(this.acc.usage_in, inT + cacheCreate + cacheRead)
+        if (outT > 0) this.acc.usage_out = Math.max(this.acc.usage_out, outT)
+      }
+    } catch { /* best-effort */ }
 
     // 结束信号: Anthropic message_stop / OpenAI response.completed.
     if (type === 'message_stop' || type === 'response.completed') { this.acc.ended = true; return }
@@ -278,7 +294,7 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   const model = up.model || 'unknown'
   const now = Date.now()
   const bucket = ensureBucket(sessionId, agent, now)
-  const acc: StreamAcc = { cat_content: '', cat_reason: '', ended: false }
+  const acc: StreamAcc = { cat_content: '', cat_reason: '', ended: false, usage_in: 0, usage_out: 0 }
   const reqEntry: CompleteRequest = {
     id: randomUUID(),
     model,
@@ -321,6 +337,11 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   reqEntry.cat_content = acc.cat_content
   reqEntry.cat_reason = acc.cat_reason
   flushRequest(bucket, reqEntry, Date.now())
+  if (sessionId && sessionId !== 'unknown' && (acc.usage_in > 0 || acc.usage_out > 0)) {
+    void import('../services/extension-guest-billing')
+      .then(({ recordAgentTokenUsage }) => recordAgentTokenUsage({ sessionId, inputTokens: acc.usage_in, outputTokens: acc.usage_out }))
+      .catch((error: Error) => console.warn('[token-proxy] guest usage:', error.message))
+  }
 }
 
 // ── Express app ─────────────────────────────────────────────────────────────

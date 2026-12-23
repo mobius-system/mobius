@@ -204,6 +204,7 @@ async function triggerAgentMentions(params: {
   rawContent: string;
   mentions: any[];
 }): Promise<void> {
+  const { allowsAgentMentions } = require('../services/mention-context') as typeof import('../services/mention-context');
   for (const m of params.mentions) {
     if (!m || m.type !== 'agent') continue;
     const memberId = String(m.id || '').trim();
@@ -213,6 +214,7 @@ async function triggerAgentMentions(params: {
     // 只有 Agent 的拥有者本人可以驱动该 Agent；群成员身份不再构成跨用户执行授权。
     if (String(member.agent_owner_id || '') !== String(params.senderId)) continue;
     const agentSessionId = member.agent_session_id || memberId;
+    if (!allowsAgentMentions(agentSessionId)) continue;
     const ownerId = member.agent_owner_id;
     if (!ownerId) continue;
     const ownerUser = Users.findAuthById(ownerId);

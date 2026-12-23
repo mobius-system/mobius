@@ -43,7 +43,7 @@ export function extractMobiusSystemPrompt(text: string): { systemPrompt: string;
   }).replace(/^\n+/, '').trimEnd();
   return { systemPrompt: captured.join('\n\n'), message };
 }
-import { containerForWindow } from '../../services/user-isolation'
+import { tmuxContainerForWindow } from '../../services/tmux-routing'
 import { recordPromptPaste } from '../../services/agent-prompt-events'
 
 /*
@@ -131,7 +131,7 @@ export async function sendPromptToWindow(backendName: string, sessionId: string,
   }
   // 隔离用户的窗口在沙箱容器里，所有 tmux 调用都带上同一个容器
   // A sandboxed user's window lives in its container; reuse one container for every call
-  const container = containerForWindow(sessionId) || undefined
+  const container = tmuxContainerForWindow(sessionId)
 
   // 取提示词去掉空白后的最后10个字符作为探针，取不到为null
   // Take the last 10 whitespace-stripped chars of the prompt as probe, null if none

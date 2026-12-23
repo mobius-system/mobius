@@ -617,7 +617,7 @@ const Users = {
       return shaped.deleted_at ? shaped : ensureUsableWorkDir(shaped);
     // 保留账号 (system) 是拓展项目 URL 的命名空间占位, 不是员工: 不出现在员工管理列表里,
     // 免得被当成可改密码/可删除的普通账号.
-    }).filter((row) => !isReservedAccount(row.id));
+    }).filter((row) => !isReservedAccount(row));
   },
   listGroups: (): Array<GroupRow | null> => {
     ensureDefaultGroup();

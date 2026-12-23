@@ -27,7 +27,6 @@ import {
   normalizeAgentMentions,
   sessionMentionMetadata,
   applyAgentMentions,
-  writeMultiagentEnv,
   type NormalizedAgentMention,
 } from './mention-context';
 import {
@@ -40,7 +39,8 @@ import {
 } from '../utils/session-flags';
 import { db } from '../../db';
 import { aimuxRemoteNameFromMeta, aimuxGuiAuthorizedFromMeta } from './pc-client-context';
-import { assertUserIsolationAvailable, sandboxPolicyFor } from './user-isolation';
+import { assertSessionExecutionAvailable } from './session-execution';
+import { sandboxPolicyFor } from './user-isolation';
 
 function httpError(message: string, status: number = 500, category: string = ''): Error {
   const err = new Error(message) as Error & { status?: number; category?: string };
@@ -81,8 +81,9 @@ function assembleInitialPrompt({ user, sessionId, workDir, content, logger }: {
     // ⭐ prompt 在这里从"原文"变成"包装全文" — 提升段各自带 <mobius_system_prompt> 标记随消息下发,
     // claude-code 驱动层会按标记抽走注入系统提示词, 粘贴时只留剩余正文.
     // Each hoisted section carries its own marker; the driver lifts them out.
-    content = wrapUserMessage(formatBody(ctx.sources, undefined, { systemPromptMarker: true }), content, ctx.language);
+    content = wrapUserMessage(formatBody(ctx.sources, undefined, { systemPromptMarker: true, guestContextOnly: ctx.guestContextOnly }), content, ctx.language);
   }
+  if (ctx.guestContextOnly) return content;
   const transferPaths = pendingTransferPaths(sessionId);
   if (transferPaths) {
     try {
@@ -141,10 +142,10 @@ async function runSessionMessage({
   const normalizedInputText = hasInputText ? String(inputText || '') : '';
 
   if (!user?.id) throw httpError('用户不可用', 401);
-  try { assertUserIsolationAvailable(user); } catch (e) { throw httpError((e as Error).message, (e as any).status || 503, 'sandbox'); }
-
   const sess = findSessionOperable(normalizedSessionId, user);
   if (!sess) throw httpError(`session ${normalizedSessionId} 不存在或不属于你`, 404);
+  try { assertSessionExecutionAvailable(user, normalizedSessionId); }
+  catch (e) { throw httpError((e as Error).message, (e as any).status || 503, 'sandbox'); }
   assertResearchAgentEnabled(normalizedSessionId);
 
   const workspace = resolveSessionWorkspace(user, normalizedSessionId);
@@ -162,7 +163,7 @@ async function runSessionMessage({
     workDir: workspace.workDir,
   });
   const normalizedAttachments = normalizeSessionAttachments(attachments, user, sess.project_id);
-  const normalizedMentions: NormalizedAgentMention[] = normalizeAgentMentions(mentions, normalizedContent);
+  const normalizedMentions: NormalizedAgentMention[] = normalizeAgentMentions(mentions, normalizedContent, normalizedSessionId);
   const mentionMetadata = sessionMentionMetadata(user, normalizedSessionId, normalizedMentions);
   if (!normalizedContent.trim() && normalizedAttachments.length === 0) {
     throw httpError('content 不能为空', 400);

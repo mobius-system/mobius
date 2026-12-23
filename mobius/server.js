@@ -166,6 +166,9 @@ app.use('/aimux_bridge', aimuxBridgeProxy);
 //   /extension/*     拓展前端静态资源 (含按需编译 + loading 页 + 共用 SDK)
 app.use('/api/extensions', extRoutes.metaRouter);
 app.use('/api/ext', extRoutes.invokeRouter);
+// 拓展访客 Agent API (挂在 /api/ext 下): create_mobius_ext_guest_agent / guest_agent_config / guest_agent/**
+// Extension guest agent API mounted under /api/ext (create/status/list/stop)
+app.use('/api/ext', require('./backend/routes/extension-guest').default || require('./backend/routes/extension-guest'));
 app.use('/extension', extRoutes.staticRouter);
 // 桌面客户端 webhook: CI 发版后通知服务器同步产物到 /desktop-builds/。
 app.use('/api/webhook', require('./backend/routes/webhook-desktop').router);
@@ -450,6 +453,7 @@ server.listen(PORT, () => {
   // 并固定 default-terminal=tmux-256color, 使所有 detached agent pane 的 $TERM 一致.
   try {
     require('./backend/services/user-isolation').onBackendStart();
+    require('./backend/services/user-isolation-for-ext/container').startGuestContainerReaper();
   } catch (e) {
     console.warn('[mobius] user-isolation onBackendStart failed:', e.message);
   }

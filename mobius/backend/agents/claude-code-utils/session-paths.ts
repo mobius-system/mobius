@@ -12,7 +12,7 @@ import os from 'os'
 import path from 'path'
 
 import { CLAUDE_CONFIG } from './constants'
-import { claudeHomeFor } from '../../services/user-isolation'
+import { sessionClaudeHome, sessionClaudeTrustConfig } from '../../services/session-execution'
 const { log } = require('../tmux-operation-log')
 
 /*
@@ -32,10 +32,8 @@ export function encodeCwd(cwd: string) {
  * must know whether the file is there (a resume whose jsonl is missing
  * degrades to a fresh session, see _spawnWindow).
  */
-export function jsonlPathOf(cwd: string, claudeSessionId: string, userId?: string | null) {
-  // 隔离用户的 transcript 在容器 HOME (.sbx-home) 下, 后端按用户取基准目录
-  // An isolated user's transcript sits under the container HOME (.sbx-home)
-  return path.join(claudeHomeFor(userId), '.claude', 'projects', encodeCwd(cwd), `${claudeSessionId}.jsonl`)
+export function jsonlPathOf(cwd: string, claudeSessionId: string, userId?: string | null, sessionId?: string | null) {
+  return path.join(sessionClaudeHome(userId, sessionId), '.claude', 'projects', encodeCwd(cwd), `${claudeSessionId}.jsonl`)
 }
 
 /*
@@ -67,14 +65,15 @@ export function shellQuote(s: string) {
  * blocked by this, because the ready poll's screenshot auto-confirm with
  * Enter is the fallback (belt and braces).
  */
-export function ensureProjectTrusted(cwd: string, userId?: string | null) {
+export function ensureProjectTrusted(cwd: string, userId?: string | null, sessionId?: string | null) {
   try {
     // 信任按绝对路径记账，先归一化再查表
     // Trust is keyed by absolute path, normalize before looking it up
     const abs = path.resolve(cwd)
     // 隔离用户的信任写在容器 HOME (.sbx-home) 下; 文件不存在则造一个空表
     // (容器 HOME 可写, claude 首跑前由后端预置信任, 不依赖截屏兜底)
-    const configFile = userId ? path.join(claudeHomeFor(userId), '.claude.json') : CLAUDE_CONFIG
+    const configFile = sessionClaudeTrustConfig(CLAUDE_CONFIG, userId, sessionId)
+    if (!configFile) return false
     if (!fs.existsSync(configFile)) {
       if (!userId) return false
       fs.mkdirSync(path.dirname(configFile), { recursive: true })

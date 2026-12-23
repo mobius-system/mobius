@@ -156,7 +156,7 @@ export default function ProjectPage() {
     let v = typeof localStorage !== 'undefined' ? localStorage.getItem(SettingsPaneKey) : null
     // 旧「系统剖析」(architecture) 记忆迁移为「项目蓝图」(blueprints).
     if (v === 'architecture') v = 'blueprints'
-    return v && (['settings', 'context', 'versions', 'blueprints', 'todos', 'members', 'package', 'assistant'] as const).includes(v as SettingsPane)
+    return v && (['settings', 'context', 'versions', 'blueprints', 'todos', 'members', 'package', 'assistant', 'guest'] as const).includes(v as SettingsPane)
       ? v as SettingsPane
       : 'settings'
   }

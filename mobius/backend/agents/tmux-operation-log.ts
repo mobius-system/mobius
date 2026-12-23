@@ -4,6 +4,7 @@ const util = require('util')
 const { spawnSync } = require('child_process')
 
 const { AGENT_TMUX_SOCKET, TEST_ROOT } = require('../config')
+import { resolveTmuxCommand, type TmuxContainer } from '../services/tmux-routing'
 
 const LOG_FILE = path.join(TEST_ROOT, 'logs', 'tmux-operation.log')
 // Agent tmux runs in its own server, isolated from a user's/default tmux server.
@@ -20,6 +21,7 @@ let serverReady = false
 // tmux call options: `input` is text written to stdin, `redactEnvironmentKeys` lists the env
 // prefixes to mask in the log. Any other field passes straight through to spawnSync.
 interface TmuxCallOpts {
+  container?: TmuxContainer
   input?: string
   redactEnvironmentKeys?: string[]
   [key: string]: unknown
@@ -162,39 +164,24 @@ function recordTmuxCommand(args: string[], opts: TmuxCallOpts = {}) {
   }
 }
 
-// Run tmux against the private agent server, retrying the call once if the server had been
-// killed externally.
-// Docker isolation routing (user-isolation): opts.container runs the call inside that
-// sandbox container (`docker exec`); otherwise window-level calls whose target window is
-// registered to a sandboxed user are auto-routed the same way (zero call-site changes).
+/* Run and log a tmux command, recovering the private host server if needed. */
 function tmux(args: string[], opts: TmuxCallOpts = {}) {
-  const container = opts.container || routeWindowContainer(args)
-  if (container) {
-    const effectiveArgs = ['-L', AGENT_TMUX_SOCKET, ...args]
-    recordTmuxCommand(effectiveArgs, opts)
-    const { redactEnvironmentKeys: _r, container: _c, ...spawnOpts } = opts as any
-    return spawnSync('docker', ['exec', '-i', container, 'tmux', ...effectiveArgs], { encoding: 'utf8', ...spawnOpts })
-  }
-  ensureAgentTmuxServer()
-  const effectiveArgs = ['-L', AGENT_TMUX_SOCKET, ...args]
-  recordTmuxCommand(effectiveArgs, opts)
-  const { redactEnvironmentKeys: _redactEnvironmentKeys, ...spawnOpts } = opts
-  let result = spawnSync('tmux', effectiveArgs, { encoding: 'utf8', ...spawnOpts })
+  const command = resolveTmuxCommand(args, opts.container)
+  const { redactEnvironmentKeys: _redactEnvironmentKeys, container: _container, ...spawnOpts } = opts
+  const run = () => spawnSync(command.executable, command.args, { encoding: 'utf8', ...spawnOpts })
+  if (command.executable === 'tmux') ensureAgentTmuxServer()
+  recordTmuxCommand(command.tmuxArgs, opts)
+  const result = run()
+  if (command.executable !== 'tmux') return result
   const errorText = `${result.stderr || ''} ${result.error?.message || ''}`
   if (result.status !== 0 && /no server running|failed to connect to server/i.test(errorText)) {
     // The private server may have been killed externally after the one-time
     // initialization. Recreate/reconfigure it and retry the original action.
     serverReady = false
     ensureAgentTmuxServer()
-    result = spawnSync('tmux', effectiveArgs, { encoding: 'utf8', ...spawnOpts })
+    return run()
   }
   return result
-}
-
-// Auto-routing resolver, injected lazily to avoid a circular import at module load.
-let routeWindowContainer: (args: string[]) => string | null = () => null
-export function setWindowRouteResolver(resolver: (args: string[]) => string | null): void {
-  routeWindowContainer = resolver
 }
 
 // Append to the log file (best-effort) and echo to stdout.
@@ -222,7 +209,6 @@ module.exports = {
   redactEnvironmentArgs,
   recordTmuxCommand,
   shouldRecordTmuxCommand,
-  setWindowRouteResolver,
   tmux,
   tmuxCommandString,
 }

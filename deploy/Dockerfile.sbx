@@ -14,7 +14,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         nano tmux proxychains-ng git curl ca-certificates tini \
         python3 python3-pip make g++ procps psmisc iproute2 less \
-        ffmpeg unzip \
+        passwd ffmpeg unzip \
  && rm -rf /var/lib/apt/lists/*
 
 # code-server (官方 deb, 与 Dockerfile4zh-base 同源)

@@ -122,9 +122,14 @@ export function writeSandboxPolicy({ userId, projectId, workDir }: { userId: str
   return file;
 }
 
-export function sandboxCommand(policyFile: string | null, command: string): string {
-  if (!policyFile) return command;
-  return `${shellQuote(DRIVER)} --policy ${shellQuote(policyFile)} -- bash -lc ${shellQuote(command)}`;
+/* Wrap an agent command with its optional file creation mask and Landlock policy. */
+export function sandboxCommand(policyFile: string | null, command: string, umask?: number): string {
+  if (umask !== undefined && (!Number.isInteger(umask) || umask < 0 || umask > 0o777)) {
+    throw new RangeError('Invalid file creation mask');
+  }
+  const body = umask === undefined ? command : `umask ${umask.toString(8).padStart(3, '0')} && ${command}`;
+  if (!policyFile) return body;
+  return `${shellQuote(DRIVER)} --policy ${shellQuote(policyFile)} -- bash -lc ${shellQuote(body)}`;
 }
 
 function shellQuote(value: string): string {
