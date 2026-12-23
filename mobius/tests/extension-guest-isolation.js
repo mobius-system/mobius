@@ -35,8 +35,10 @@ const { buildSessionContext, guestContextItems } = require('../backend/services/
 const { normalizeAgentMentions } = require('../backend/services/mention-context');
 const { isReservedAccount } = require('../backend/services/reserved-accounts');
 const { Memories } = require('../backend/repositories/memories');
-const { recordAgentTokenUsage, getGateDecision } = require('../backend/services/extension-guest-billing');
+const { recordAgentTokenUsage, getGateDecision, getResourceUsage } = require('../backend/services/extension-guest-billing');
 const { createServer } = require('node:http');
+const jwt = require('jsonwebtoken');
+const { isExtensionGuestRequest } = require('../backend/services/extension-guest-agent');
 const container = containerNameFor(owner);
 
 function docker(args) {
@@ -53,6 +55,18 @@ async function main() {
     VALUES (?, ?, ?, '', 'user', ?)`).run(owner, `virtual-user-${projectId}`, '数学访客账号', root);
   db.prepare(`INSERT INTO projects (id, name, created_by, kind, extension_name)
     VALUES (?, ?, ?, 'extension', 'math-student')`).run(projectId, '高中教学辅助', owner);
+  const member = randomUUID();
+  db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
+    VALUES (?, ?, ?, '', 'user', ?)`).run(member, member, 'Extension test member', root);
+  const token = jwt.sign({ id: member, tv: 0 }, process.env.JWT_SECRET);
+  const request = { headers: { authorization: `Bearer ${token}` }, url: '/api/projects' };
+  assert.equal(isExtensionGuestRequest(request), false);
+  db.prepare("INSERT INTO project_memberships (project_id, user_id, role) VALUES (?, ?, 'none')").run(projectId, member);
+  assert.equal(isExtensionGuestRequest(request), true);
+  assert.equal(isExtensionGuestRequest({ headers: {}, url: `/api/projects?token=${token}` }), true);
+  assert.equal(isExtensionGuestRequest({ headers: { cookie: `cc-token=${token}` } }), true);
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(member);
+  assert.equal(isExtensionGuestRequest(request), false);
   const project = guestConfig.getExtensionProject(projectId);
   const selectedMemory = Memories.create({ userId: owner, projectId, name: '数学答题约定', body: '先说明定义域' }).memory;
   const otherMemory = Memories.create({ userId: owner, projectId, name: '不能下发的记忆', body: 'internal-only' }).memory;
@@ -151,18 +165,30 @@ async function main() {
   const gate = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    reports.push(JSON.parse(Buffer.concat(chunks)));
-    res.end('{}');
+    const request = JSON.parse(Buffer.concat(chunks));
+    reports.push(request);
+    res.end(JSON.stringify(request.action === 'get' ? { consumed: 7, remaining: 13, allowed_to_use: false } : {}));
   });
   await new Promise(resolve => gate.listen(0, '127.0.0.1', resolve));
   try {
     const url = `http://127.0.0.1:${gate.address().port}`;
     const billing = { type: 'remote', get_fn: url, report_consume_fn: url };
     guestConfig.saveGuestConfig(project, { ...config, resource_consume_gate: billing }, owner);
-    assert.equal((await getGateDecision({ resource_consume_gate: billing }, { projectId, guestUuid: guestA.guest_uuid })).allowed_to_use, false);
+    const billingContext = { projectId, guestUuid: guestA.guest_uuid };
+    const remoteConfig = { ...config, resource_consume_gate: billing, custom_resource_gate: billing };
+    assert.equal((await getGateDecision(remoteConfig, billingContext)).allowed_to_use, false);
+    const customUsage = await getResourceUsage(remoteConfig, billingContext, 'custom_resource_1');
+    assert.equal(customUsage.mock, false);
+    assert.equal(customUsage.consumed, 7);
+    assert.equal(customUsage.remaining, 13);
+    assert.ok(reports.some(report => report.action === 'get' && report.resource === 'custom_resource_1'));
     await recordAgentTokenUsage({ sessionId: 'math-a1', inputTokens: 8, outputTokens: 3 });
     assert.equal(guests.findAgentBySessionId('math-a1').token_in, 8);
     assert.equal(reports.find(report => report.action === 'report')?.total_tokens, 11);
+    const dummyUsage = await getResourceUsage({ ...config, resource_consume_gate: { type: 'remote', get_fn: 'dummy' }, mock_token_balance: 100 }, billingContext, 'guest_agent_tokens');
+    assert.equal(dummyUsage.mock, true);
+    assert.equal(dummyUsage.consumed, 11);
+    assert.equal(dummyUsage.remaining, 89);
   } finally {
     await new Promise(resolve => gate.close(resolve));
   }

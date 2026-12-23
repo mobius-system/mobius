@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { BookOpen, Brain, BrainCircuit, CheckCircle2, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
+import { BookOpen, Brain, BrainCircuit, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Eye, GitBranch, GitFork, Loader2, MonitorPlay, Package, Puzzle, RefreshCw, Rocket, Search, Settings2, Upload, X } from 'lucide-react'
 import { api } from '../store'
 import { useRemoteDeviceNames } from '../services/remote-device-names'
 import { closeMobileSheet } from '../services/mobile-sheet'
@@ -1184,7 +1184,7 @@ export function SessionSkillMemoryEditor({
                   style={{ color: '#22c55e', background: 'rgba(34,197,94,0.12)' }}
                   title="当前会话已注入该条目"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2} />
+                  <Check className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2} />
                 </span>
               )}
             </div>

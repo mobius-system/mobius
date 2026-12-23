@@ -15,7 +15,7 @@ import {
   requireExtensionAccess,
 } from '../services/extension-guest-agent';
 import { getGuestConfig } from '../services/extension-guest-config';
-import { getMockResource } from '../services/extension-guest-billing';
+import { getResourceUsage } from '../services/extension-guest-billing';
 import { proxyTokenStream } from './token-stream-proxy';
 
 const router = express.Router();
@@ -138,17 +138,22 @@ router.get('/guest_session/token_stream', (req, res) => {
 });
 
 for (const operation of ['get_resource_consume', 'get_remain_balance'] as const) {
-  router.get(`/resource_consume_gate/${operation}`, (req, res) => {
+  router.get(`/resource_consume_gate/${operation}`, async (req, res) => {
     try {
-      const { project, config, profile } = requireExtensionAccess(req, req.query.extension_name);
+      const { project, config, profile, user } = requireExtensionAccess(req, req.query.extension_name);
       const resource = req.query.resource ?? 'guest_agent_tokens';
       if (resource !== 'guest_agent_tokens' && resource !== 'custom_resource_1') {
         res.status(400).json({ ok: false, error: '未知资源' });
         return;
       }
-      const result = getMockResource(config, project.id, profile?.guest_uuid ?? null, resource);
-      res.json({ ok: true, resource, mock: true, ...(operation === 'get_resource_consume'
-        ? { consumed: result.consumed } : { remaining: result.remaining }) });
+      const field = operation === 'get_resource_consume' ? 'consumed' : 'remaining';
+      try {
+        const result = await getResourceUsage(config, { projectId: project.id, guestUuid: profile?.guest_uuid ?? null, userId: user?.id }, resource);
+        if (result[field] === null) throw new Error('missing resource quantity');
+        res.json({ ok: true, resource, mock: result.mock, [field]: result[field] });
+      } catch {
+        res.status(502).json({ ok: false, code: 'BILLING_UNAVAILABLE', error: '计费服务暂不可用' });
+      }
     } catch (error) { sendError(res, error); }
   });
 }

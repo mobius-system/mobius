@@ -55,6 +55,7 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   const patch = (p: any) => setConfig((c: any) => ({ ...(c || {}), ...p }))
   const patchDir = (k: string, v: string) => patch({ dirs: { ...(config?.dirs || {}), [k]: v } })
   const patchGate = (k: string, v: any) => patch({ resource_consume_gate: { ...(config?.resource_consume_gate || {}), [k]: v } })
+  const patchCustomGate = (key: string, value: string) => patch({ custom_resource_gate: { ...(config?.custom_resource_gate || {}), [key]: value } })
   const patchUrl = (v: string) => patch({ external_urls: { ...(config?.external_urls || {}), payment_url: v } })
   const updateContext = (kind: keyof typeof contextFields, ids: string[], excluded?: boolean) => {
     const field = contextFields[kind]
@@ -164,7 +165,7 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
             <option value="remote">remote（远程获取）</option>
           </select>
         </Field>
-        <Field label="get_fn" hint="dummy 或 http(s) URL，返回 { allowed_to_use }">
+        <Field label="get_fn" hint="dummy 或 http(s) URL，返回 { allowed_to_use, consumed, remaining }">
           <input disabled={disabled} value={config.resource_consume_gate?.get_fn || 'dummy'} onChange={(e) => patchGate('get_fn', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="report_consume_fn" hint="dummy 或 http(s) URL，上报 token 消耗">
@@ -173,7 +174,19 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         <Field label="访客 Agent token 模拟额度">
           <input disabled={disabled} type="number" min={0} step={1} value={config.mock_token_balance ?? 1000000} onChange={(e) => patch({ mock_token_balance: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="自定义资源 1 模拟额度" hint="仅提供模拟查询，未接入真实消耗">
+        <Field label="自定义资源 1 · type">
+          <select disabled={disabled} value={config.custom_resource_gate?.type || 'none'} onChange={(event) => patchCustomGate('type', event.target.value)} className={inputCls} style={inputStyle}>
+            <option value="none">none（模拟查询）</option>
+            <option value="remote">remote（远程获取）</option>
+          </select>
+        </Field>
+        <Field label="自定义资源 1 · get_fn" hint="dummy 或 http(s) URL，返回 { consumed, remaining }">
+          <input disabled={disabled} value={config.custom_resource_gate?.get_fn || 'dummy'} onChange={(event) => patchCustomGate('get_fn', event.target.value)} className={inputCls} style={inputStyle} />
+        </Field>
+        <Field label="自定义资源 1 · report_consume_fn" hint="预留给自定义资源的后续扣量逻辑">
+          <input disabled={disabled} value={config.custom_resource_gate?.report_consume_fn || 'dummy'} onChange={(event) => patchCustomGate('report_consume_fn', event.target.value)} className={inputCls} style={inputStyle} />
+        </Field>
+        <Field label="自定义资源 1 模拟额度">
           <input disabled={disabled} type="number" min={0} step={1} value={config.mock_custom_balance ?? 1000} onChange={(e) => patch({ mock_custom_balance: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="payment url (external_urls.payment_url)" hint="额度不足 (402) 时返回给访客的支付链接">

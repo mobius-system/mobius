@@ -4,8 +4,8 @@
  * Gate config lives on the extension project:
  *   resource_consume_gate: { type: 'remote'|'none', get_fn, report_consume_fn, allowed_to_use }
  * `get_fn` returns the current permission/quota; `report_consume_fn` reports token usage.
- * Both are pluggable identifiers — `dummy` is the built-in no-op implementation and
- * an http(s) URL can be used for a remote gate later.
+ * Both are pluggable identifiers: `dummy` uses local accounting and an http(s)
+ * URL delegates to the configured billing provider.
  */
 import fs from 'fs';
 import path from 'path';
@@ -19,6 +19,8 @@ export interface GateDecision {
 }
 
 const remoteCallTimeoutMs = 8000;
+type Resource = 'guest_agent_tokens' | 'custom_resource_1';
+type ResourceContext = { projectId: string; guestUuid: string | null; userId?: string | null };
 
 /* POST JSON to a remote gate function URL with a short timeout. */
 async function callRemote(fn: string, body: any): Promise<any> {
@@ -40,25 +42,15 @@ async function callRemote(fn: string, body: any): Promise<any> {
 }
 
 /* Ask the configured gate (or dummy) whether the guest may create/run an agent. */
-async function getGateDecision(config: any, ctx: { projectId: string; guestUuid: string; userId?: string | null }): Promise<GateDecision> {
+async function getGateDecision(config: any, ctx: ResourceContext): Promise<GateDecision> {
   const gate = config?.resource_consume_gate || {};
-  if (!gate || gate.type === 'none' || !gate.get_fn) return { allowed_to_use: true };
-  if (gate.get_fn === 'dummy') {
-    const { remaining } = getMockResource(config, ctx.projectId, ctx.guestUuid, 'guest_agent_tokens');
-    return { allowed_to_use: remaining > 0, remaining };
-  }
+  if (gate.type !== 'remote') return { allowed_to_use: true };
   try {
-    const data = await callRemote(String(gate.get_fn), {
-      action: 'get',
-      project_id: ctx.projectId,
-      guest_uuid: ctx.guestUuid,
-      user_id: ctx.userId || null,
-    });
-    const allowed = data?.allowed_to_use === true;
+    const data = await getResourceUsage(config, ctx, 'guest_agent_tokens');
     return {
-      allowed_to_use: allowed,
-      reason: typeof data?.reason === 'string' ? data.reason : undefined,
-      remaining: Number.isFinite(Number(data?.remaining)) ? Number(data.remaining) : null,
+      allowed_to_use: data.allowed_to_use,
+      reason: data.reason,
+      remaining: data.remaining,
     };
   } catch (e) {
     // 远程 gate 配置后若不可达则默认拒绝
@@ -67,11 +59,26 @@ async function getGateDecision(config: any, ctx: { projectId: string; guestUuid:
   }
 }
 
-export function getMockResource(config: any, projectId: string, guestUuid: string | null, resource: 'guest_agent_tokens' | 'custom_resource_1') {
+export async function getResourceUsage(config: any, ctx: ResourceContext, resource: Resource) {
   const tokens = resource === 'guest_agent_tokens';
-  const consumed = tokens && guestUuid ? ExtensionGuestRepo.tokenUsage(projectId, guestUuid) : 0;
-  const limit = tokens ? config.mock_token_balance : config.mock_custom_balance;
-  return { resource, mock: true, consumed, remaining: Math.max(0, limit - consumed) };
+  const gate = tokens ? config.resource_consume_gate : config.custom_resource_gate;
+  if (gate?.type !== 'remote' || gate.get_fn === 'dummy') {
+    const consumed = tokens && ctx.guestUuid ? ExtensionGuestRepo.tokenUsage(ctx.projectId, ctx.guestUuid) : 0;
+    const limit = (tokens ? config.mock_token_balance : config.mock_custom_balance) ?? (tokens ? 1000000 : 1000);
+    const remaining = Math.max(0, limit - consumed);
+    return { mock: true, consumed, remaining, allowed_to_use: remaining > 0, reason: undefined };
+  }
+  const data = await callRemote(String(gate.get_fn), {
+    action: 'get', resource, project_id: ctx.projectId, guest_uuid: ctx.guestUuid, user_id: ctx.userId ?? null,
+  });
+  const quantity = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  return {
+    mock: false,
+    consumed: quantity(data?.consumed),
+    remaining: quantity(data?.remaining),
+    allowed_to_use: data?.allowed_to_use === true,
+    reason: typeof data?.reason === 'string' ? data.reason : undefined,
+  };
 }
 
 /* Append one usage record to guests/_billing.log (owner-only permissions). */
@@ -98,6 +105,7 @@ async function reportConsume(config: any, extName: string, payload: {
   const gate = config?.resource_consume_gate || {};
   const record = {
     ts: new Date().toISOString(),
+    resource: 'guest_agent_tokens',
     project_id: payload.projectId,
     guest_uuid: payload.guestUuid,
     agent_id: payload.agentId,
