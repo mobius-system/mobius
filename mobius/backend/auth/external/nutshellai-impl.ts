@@ -45,19 +45,17 @@ export class NutshellAiLoginProvider implements LoginProvider {
   private readonly url: string;
   private readonly partnerKey: string;
   private readonly origin: string;
-  private readonly initialPhone: string;
 
   constructor() {
     this.url = (process.env.MOBIUS_MEDBUDDY_URL || 'https://live.nutshellai.cn').replace(/\/+$/, '');
-    this.partnerKey = (process.env.MOBIUS_MEDBUDDY_PARTNER_KEY || '').trim();
-    this.origin = (process.env.MOBIUS_MEDBUDDY_REDIRECT_ORIGIN || 'https://cloud-17.agent-matrix.com').replace(/\/+$/, '');
-    this.initialPhone = (process.env.MOBIUS_MEDBUDDY_INITIAL_PHONE || '').trim();
+    this.partnerKey = (process.env.USE_CLOUD_USER_DATABASE_PARTNER_KEY || '').trim();
+    this.origin = (process.env.USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN || 'https://cloud-17.agent-matrix.com').replace(/\/+$/, '');
   }
 
   /* 启动自检：确认外部认证站配置完整且健康检查可达。Startup check: config complete and site reachable. */
   async health(): Promise<{ ok: true; detail: string } | { ok: false; reason: string }> {
     if (!/^https?:\/\//.test(this.url)) return { ok: false, reason: `MOBIUS_MEDBUDDY_URL 不是合法 URL: ${this.url}` };
-    if (this.partnerKey.length < 32) return { ok: false, reason: 'MOBIUS_MEDBUDDY_PARTNER_KEY 未设置或长度不足' };
+    if (this.partnerKey.length < 32) return { ok: false, reason: 'USE_CLOUD_USER_DATABASE_PARTNER_KEY 未设置或长度不足' };
     try {
       const res = await fetch(`${this.url}/auth/v1/health`, { signal: AbortSignal.timeout(5_000) });
       if (res.status !== 200) return { ok: false, reason: `认证服务 health 返回 HTTP ${res.status}` };
@@ -162,11 +160,6 @@ export class NutshellAiLoginProvider implements LoginProvider {
     const key = Buffer.from(`Bearer ${this.partnerKey}`);
     const provided = Buffer.from(authorization || '');
     return provided.length === key.length && timingSafeEqual(provided, key);
-  }
-
-  /* 白名单模式下，配置的初始手机号首次登录自动放行。Configured bootstrap phone skips approval. */
-  isPreApprovedPhone(phone: string | undefined): boolean {
-    return /^\+86\d{11}$/.test(this.initialPhone) && phone === this.initialPhone;
   }
 }
 

@@ -46,7 +46,7 @@ router.post('/external/username-check', (req, res) => {
       (username !== undefined && (typeof username !== 'string' || !cloudUsernamePattern.test(username)))) return res.sendStatus(400);
   const existing = Users.findAnyById(subject);
   if (isReservedAccount(subject) || Users.isBanned(subject) || existing?.role === 'admin' || existing?.deleted_at) return res.status(403).json({ code: 'ACCOUNT_BANNED' });
-  if (!requestCloudUserAccess(subject, phone, provider.isPreApprovedPhone?.(phone) === true)) return notAllowed(res);
+  if (!requestCloudUserAccess(subject, phone)) return notAllowed(res);
   if (username !== undefined && !cloudUsernameAvailable(subject, username)) return res.status(409).json({ code: 'USERNAME_CONFLICT' });
   return res.json({ ok: true });
 });
@@ -93,7 +93,6 @@ router.post('/external/exchange', async (req, res, next) => {
       claimedUsername: username,
       displayName: identity.displayName,
       verifiedPhone: identity.phone,
-      autoApprovePhone: provider.isPreApprovedPhone?.(identity.phone) === true,
     });
     if (outcome.blocked === 'not_allowed') return notAllowed(res);
     if (!outcome.user || outcome.blocked || outcome.user.role !== 'user') {

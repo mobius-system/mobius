@@ -79,7 +79,7 @@ export function linkAuthSubject(userId: string, subject: string, email?: string)
  * 新建的行 id = subject（两边 uuid 一致），工作目录按用户名派生。New rows take id = subject
  * (same uuid on both sides) and a work dir derived from the username.
  */
-export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string; verifiedPhone?: string; claimedUsername?: string; autoApprovePhone?: boolean }): { user: any; created: boolean; blocked?: 'deleted' | 'banned' | 'not_allowed' } {
+export function findOrProvisionFromIdentity(identity: { subject: string; identifier: string; username?: string; email?: string; displayName?: string; verifiedPhone?: string; claimedUsername?: string }): { user: any; created: boolean; blocked?: 'deleted' | 'banned' | 'not_allowed' } {
   if (!identity?.subject) throw new Error('identity.subject is required');
   /* 封禁按 uuid 查, 建行之前就拦: 预封禁的人不会在本地留下任何行。
    * Bans are checked by uuid before any row is created, so a pre-banned person leaves no row behind. */
@@ -89,7 +89,7 @@ export function findOrProvisionFromIdentity(identity: { subject: string; identif
   /* 管理员软删的行不在外部登录时复活：要恢复去管理中心显式操作。
    * A row soft-deleted by an admin is not resurrected by an external login; restore it explicitly. */
   if (existing && existing.deleted_at) return { user: existing, created: false, blocked: 'deleted' };
-  if (!requestCloudUserAccess(identity.subject, identity.verifiedPhone, identity.autoApprovePhone === true)) return { user: null, created: false, blocked: 'not_allowed' };
+  if (!requestCloudUserAccess(identity.subject, identity.verifiedPhone)) return { user: null, created: false, blocked: 'not_allowed' };
   if (identity.claimedUsername && !cloudUsernameAvailable(identity.subject, identity.claimedUsername)) throw new UsernameConflictError(identity.claimedUsername);
   if (existing) {
     if (identity.claimedUsername && (existing.username !== identity.claimedUsername || existing.display_name !== identity.claimedUsername)) {

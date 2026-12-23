@@ -152,8 +152,6 @@ export interface LoginProvider {
   exchangeExternalLogin?(params: ExternalExchangeParams): Promise<ExternalExchangeResult>;
   /** Verify the provider-to-provider partner credential on username-check requests. */
   verifyPartnerAuthorization?(authorization: string | undefined): boolean;
-  /** True when a verified phone number is pre-approved by the provider configuration. */
-  isPreApprovedPhone?(phone: string | undefined): boolean;
 }
 
 /**
