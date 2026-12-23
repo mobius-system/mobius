@@ -103,9 +103,9 @@ const r = await extCall({ action: 'submit_score', score: 1234 });
 - `project.sync` (默认 `true`): `false` 时该拓展不进 DB, 完全不出现在任何项目列表里 (等同于"不启用"). 其它情况都会作为一个 kind=`extension` 的项目入库.
 - ~~`project.default_hidden`~~: **已移除**. 拓展一律默认可见, 不再支持"默认隐藏"; 想让某拓展不出现, 用 `sync: false` 或直接不放进 `mobius/extension/`.
 
-**可见性规则 (简单版)**: 每个拓展**默认对所有人可见**. 用户可在项目页**隐藏**任意拓展, 也可在「已屏蔽项目」里随时**恢复显示**——只对自己生效, 不影响别人, 不删数据. 后端只有一个可见性来源 (用户屏蔽 = `user_muted_projects`); 拓展卡片只提供"隐藏"一个动作. **彻底删除**某用户在该拓展的数据是**管理员专属**操作 (管理中心 → 拓展 → 已隐藏的拓展 → 彻底删除), 普通用户没有这个能力.
+**可见性规则 (纯成员制)**: 拓展项目与普通项目一样按 `project_memberships` 判断权限. 只有创建者/所有者、被加入的成员（普通用户在拓展项目里只能是 `viewer` 或 `none`）能读; 没有成员记录(非成员)或角色为 `none` 时一律无权限 (看不到项目卡片/详情/Issue/Session)。用户仍可对自己可见的拓展项目**隐藏**/恢复 (只影响展示, 不影响别人). **彻底删除**某用户在该拓展的数据是**管理员专属**操作 (管理中心 → 拓展 → 已隐藏的拓展 → 彻底删除), 普通用户没有这个能力.
 
-**特殊拓展项目** (kind=`extension` 的 project) 由 registry 自动 upsert, 锁死: `bind_path=APP_DIR`, `worktree=false`, `research=false`, `created_by=system` (但每个用户的项目页都能看到). 不能从 UI 删, 不能改 name/desc/path/repos/worktree/research, 可改 forgotten_flag.* 与星标.
+**特殊拓展项目** (kind=`extension` 的 project) 由 registry 自动 upsert, 锁死: `bind_path=APP_DIR`, `worktree=false`, `research=false`. 不能从 UI 删, 不能改 name/desc/path/repos/worktree/research, 可改 forgotten_flag.* 与星标.
 
 **生命周期**: 新增 → `POST /api/admin/extensions/reload` (或 `python3 start.py` 重启). 删除 → 删目录 + reload, **DB 行保留** (标 disabled), 用户在该项目下的 issue/session 不丢; 目录补回 → reload → 自动恢复.
 

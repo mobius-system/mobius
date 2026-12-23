@@ -102,6 +102,8 @@ function setupFixtures() {
   insertProject('p-team', 'owner', 'team')
   insertProject('p-public', 'owner', 'public')
   insertProject('p-allowlist', 'owner', 'allowlist')
+  insertProject('p-ext', 'owner', 'private')
+  run("UPDATE projects SET kind = 'extension', extension_name = 'p-ext' WHERE id = 'p-ext'")
 
   access.setProjectAccess('p-private', { visibility: 'private', allowUserIds: ['allowed'] })
   access.setProjectAccess('p-allowlist', { visibility: 'allowlist', allowUserIds: ['allowed'] })
@@ -121,6 +123,13 @@ function verifyReadPolicy() {
   expectEqual('public project outsider cannot read (pure membership)', access.canReadProject(user('outsider', 'g2'), 'p-public'), false)
   expectEqual('allowlist project allow user can read', access.canReadProject(user('allowed', 'g2'), 'p-allowlist'), true)
   expectEqual('allowlist project outsider cannot read', access.canReadProject(user('outsider', 'g2'), 'p-allowlist'), false)
+  // 纯成员制同样适用于拓展项目: 非成员(null), 显式 viewer 只读, none 无权限.
+  expectEqual('extension project non-member cannot read (pure membership)', access.canReadProject(user('outsider', 'g2'), 'p-ext'), false)
+  run("INSERT INTO project_memberships (project_id, user_id, role, created_by) VALUES ('p-ext', 'allowed', 'viewer', 'owner')")
+  expectEqual('extension project explicit viewer can read', access.canReadProject(user('allowed', 'g2'), 'p-ext'), true)
+  expectEqual('extension project viewer cannot create issue', access.canCreateIssue(user('allowed', 'g2'), 'p-ext'), false)
+  run("INSERT INTO project_memberships (project_id, user_id, role, created_by) VALUES ('p-ext', 'contrib', 'none', 'owner')")
+  expectEqual('extension project explicit none cannot read', access.canReadProject(user('contrib', 'g2'), 'p-ext'), false)
 }
 
 function verifyIssueAndSessionPolicy() {

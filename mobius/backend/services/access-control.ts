@@ -271,8 +271,9 @@ function effectiveProjectRole(user: any, projectOrId: any): EffectiveProjectRole
   const explicit = explicitProjectRole(String(project.id), String(user.id));
   if (explicit === 'developer') return project.kind === 'extension' && user.role !== 'admin' ? 'viewer' : 'developer';
   if (explicit === 'viewer') return 'viewer';
-  if (explicit === 'none') return null;
-  return project.kind === 'extension' ? 'viewer' : null;
+  // 纯成员制: 无成员记录(非成员)一律无权限; none 同样无权限. 拓展项目也不例外.
+  // Pure membership: no membership row (non-member) means no access, for every project kind including extensions.
+  return null;
 }
 
 function canReadProject(user: any, projectOrId: any): boolean {
