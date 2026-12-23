@@ -29,6 +29,7 @@ import { randomUUID } from 'crypto'
 import jwt from 'jsonwebtoken'
 import { JWT_SECRET } from '../config'
 import { ExtensionGuestRepo } from '../repositories/extension-guest'
+import { recordAgentTokenUsage } from '../services/extension-guest-billing'
 import { decodeProxyToken, resolveUpstream, type UpstreamInfo } from './encoding'
 
 const PORT = parseInt(process.env.MOBIUS_TOKEN_PROXY_PORT || '45630', 10)
@@ -344,8 +345,7 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   reqEntry.cat_reason = acc.cat_reason
   flushRequest(bucket, reqEntry, Date.now())
   if (sessionId && sessionId !== 'unknown' && (acc.usage_in > 0 || acc.usage_out > 0)) {
-    void import('../services/extension-guest-billing')
-      .then(({ recordAgentTokenUsage }) => recordAgentTokenUsage({ sessionId, inputTokens: acc.usage_in, outputTokens: acc.usage_out }))
+    void recordAgentTokenUsage({ sessionId, inputTokens: acc.usage_in, outputTokens: acc.usage_out })
       .catch((error: Error) => console.warn('[token-proxy] guest usage:', error.message))
   }
 }

@@ -1178,15 +1178,13 @@ export function SessionSkillMemoryEditor({
                   title={it.market?.submission_error || undefined}
                 >{marketBadge.label}</span>
               )}
-              {sessionId && (
+              {sessionId && enabled && (
                 <span
-                  className="shrink-0 whitespace-nowrap rounded px-1 py-px text-[length:var(--fs-xs)]"
-                  style={enabled
-                    ? { color: '#22c55e', background: 'rgba(34,197,94,0.12)' }
-                    : { color: 'var(--text-muted)', background: 'var(--bg-card-hover)' }}
-                  title={enabled ? '当前会话已注入该条目' : '当前会话尚未注入该条目'}
+                  className="inline-flex shrink-0 items-center justify-center rounded px-1 py-px"
+                  style={{ color: '#22c55e', background: 'rgba(34,197,94,0.12)' }}
+                  title="当前会话已注入该条目"
                 >
-                  {enabled ? '已注入' : '未注入'}
+                  <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2} />
                 </span>
               )}
             </div>
