@@ -2,12 +2,16 @@ import { db } from '../../db';
 import { AUTH } from '../config';
 
 export const cloudSubjectPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-export const cloudWhitelistEnabled = AUTH.provider === 'supabase' && AUTH.mode === 'whitelist';
+export const cloudWhitelistEnabled = String(AUTH.impl || 'local') !== 'local' && AUTH.mode === 'whitelist';
 
-export function requestCloudUserAccess(subject: string, verifiedPhone?: string): boolean {
+/*
+ * 登记一次外部账号访问请求；whitelist 模式下只有管理员批准或 provider 预放行的手机号才放行。
+ * Record an external-access request; in whitelist mode only admin approval or a provider
+ * pre-approved phone lets the account through.
+ */
+export function requestCloudUserAccess(subject: string, verifiedPhone?: string, autoApprove = false): boolean {
   if (!cloudWhitelistEnabled) return true;
-  const initialPhone = (process.env.MOBIUS_MEDBUDDY_INITIAL_PHONE || '').trim();
-  const initial = /^\+86\d{11}$/.test(initialPhone) && verifiedPhone === initialPhone;
+  const initial = autoApprove === true && typeof verifiedPhone === 'string' && verifiedPhone.length > 0;
   db.prepare(`INSERT INTO cloud_user_access (subject, phone_suffix, approved_at, approved_by)
     VALUES (?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP END, CASE WHEN ? THEN 'initial-phone' END)
     ON CONFLICT(subject) DO UPDATE SET phone_suffix = COALESCE(excluded.phone_suffix, phone_suffix),

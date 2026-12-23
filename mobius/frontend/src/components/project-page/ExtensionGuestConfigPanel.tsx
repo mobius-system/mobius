@@ -107,7 +107,7 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         </div>
       )}
       <div className="rounded-lg border p-3 space-y-4" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}>
-        <Field label="启用访客 Agent" hint="开启后，符合开放范围的访客可通过 /api/ext/create_mobius_ext_guest_agent 创建受控容器 Agent">
+        <Field label="启用访客 Agent" hint="开启后，符合开放范围的访客可通过 /api/ext/guest_session/create 创建受控容器 Agent">
           <ToggleSwitch checked={!!config.enabled} disabled={disabled} onChange={(v: boolean) => patch({ enabled: v })} />
         </Field>
         <Field label="开放范围 (open)">

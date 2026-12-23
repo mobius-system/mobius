@@ -1,7 +1,6 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { timingSafeEqual } from 'node:crypto';
 import { JWT_SECRET, ENABLE_PASSWORD_LOGIN, BRANDING, HIDDEN_FOLDER_NAME, APP_DIR, AIMUX_VERSION, TUI_INSTALLER_VERSION } from '../config';
 import { auth } from '../middleware/auth';
 import { Users } from '../repositories/users';
@@ -10,102 +9,91 @@ import { searchDirectory, resolveDirectoryIds } from '../services/user-directory
 import { isReservedAccount } from '../services/reserved-accounts';
 import { checkUserLoginIpAllowed } from '../services/ip-whitelist';
 import { getLoginProvider, shouldAuthenticateLocally } from '../auth';
+import type { ExternalHttpResult } from '../auth/login-provider';
 import { cloudUsernameAvailable, cloudUsernamePattern, findOrProvisionFromIdentity, UsernameConflictError } from '../auth/identity-store';
 import { AUTH } from '../config';
-import { medBuddyEnabled, medBuddyOrigin, medBuddyPartnerKey, medBuddyUrl } from '../auth/medbuddy-config';
 import { cloudSubjectPattern, requestCloudUserAccess } from '../repositories/cloud-user-access';
 
 const router = express.Router();
 
 router.get('/config', (_req: express.Request, res: express.Response) => {
-  // external_login=true 时前端显示"注册"按钮 (普通用户在外部系统注册后自行登录).
-  // The browser shows a "注册" button when external_login is true (ordinary users register on the
-  // external side and then log in by themselves).
-  const externalLogin = AUTH.provider !== 'local';
-  res.json({ password_required: ENABLE_PASSWORD_LOGIN || medBuddyEnabled, external_login: externalLogin, external_login_mode: externalLogin ? AUTH.mode : null, register_enabled: externalLogin && !medBuddyEnabled, external_login_provider: medBuddyEnabled ? 'medbuddy' : null });
+  const provider = getLoginProvider();
+  const externalLogin = !provider.isLocal;
+  res.json({
+    password_required: ENABLE_PASSWORD_LOGIN || provider.interactiveLogin,
+    external_login: externalLogin,
+    external_login_mode: externalLogin ? AUTH.mode : null,
+    register_enabled: externalLogin && !provider.interactiveLogin,
+    external_login_provider: provider.interactiveLogin ? provider.externalLoginProvider : null,
+    external_login_label: provider.interactiveLogin ? provider.externalLoginLabel : null,
+  });
 });
 
-const statePattern = /^[A-Za-z0-9_-]{32,128}$/;
-const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
-const codePattern = /^[A-Za-z0-9_-]{43}$/;
-const webCallback = `${medBuddyOrigin}/api/auth/external/callback`;
+/* 统一发送外部登录实现返回的 HTTP 结果。Send the generic HTTP result from a login provider. */
+function sendExternalResult(res: express.Response, result: ExternalHttpResult) {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...(result.headers || {}) });
+  if (result.redirect) return res.redirect(result.redirect);
+  if (result.json !== undefined) return res.status(result.status || 200).json(result.json);
+  return res.sendStatus(result.status || 404);
+}
 
 router.post('/external/username-check', (req, res) => {
-  if (!medBuddyEnabled) return res.sendStatus(404);
-  const key = Buffer.from(`Bearer ${medBuddyPartnerKey}`);
-  const provided = Buffer.from(req.get('authorization') || '');
-  if (provided.length !== key.length || !timingSafeEqual(provided, key)) return res.sendStatus(401);
+  const provider = getLoginProvider();
+  if (!provider.verifyPartnerAuthorization) return res.sendStatus(404);
+  if (!provider.verifyPartnerAuthorization(req.get('authorization'))) return res.sendStatus(401);
   const { subject, phone, username } = req.body || {};
   if (typeof subject !== 'string' || !cloudSubjectPattern.test(subject) || typeof phone !== 'string' || !/^\+86\d{11}$/.test(phone) ||
       (username !== undefined && (typeof username !== 'string' || !cloudUsernamePattern.test(username)))) return res.sendStatus(400);
   const existing = Users.findAnyById(subject);
   if (isReservedAccount(subject) || Users.isBanned(subject) || existing?.role === 'admin' || existing?.deleted_at) return res.status(403).json({ code: 'ACCOUNT_BANNED' });
-  if (!requestCloudUserAccess(subject, phone)) return notAllowed(res);
+  if (!requestCloudUserAccess(subject, phone, provider.isPreApprovedPhone?.(phone) === true)) return notAllowed(res);
   if (username !== undefined && !cloudUsernameAvailable(subject, username)) return res.status(409).json({ code: 'USERNAME_CONFLICT' });
   return res.json({ ok: true });
 });
 
 router.get('/external/start', (req, res) => {
-  if (!medBuddyEnabled) return res.sendStatus(404);
-  const { client, state, code_challenge: challenge, redirect_uri: redirect, mode } = req.query;
-  if (typeof state !== 'string' || !statePattern.test(state) || typeof challenge !== 'string' || !codePattern.test(challenge)) {
-    return res.status(400).json({ error: '无效的登录请求' });
-  }
-  let callback: string;
-  if (client === 'web' && !redirect && !mode) callback = webCallback;
-  else if (client === 'tui' && mode === 'manual' && !redirect) callback = '';
-  else if (client === 'tui' && !mode && typeof redirect === 'string' && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/callback$/.test(redirect) && Number(redirect.split(':')[2].split('/')[0]) <= 65535) callback = redirect;
-  else return res.status(400).json({ error: '无效的回调地址' });
-  const params = new URLSearchParams({ client_id: 'mobius', state, code_challenge: challenge });
-  if (callback) params.set('redirect_uri', callback);
-  else params.set('mode', 'manual');
-  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-  return res.redirect(`${medBuddyUrl}/login?${params}`);
+  const provider = getLoginProvider();
+  if (!provider.startExternalLogin) return res.sendStatus(404);
+  return sendExternalResult(res, provider.startExternalLogin(req.query as any));
 });
 
 router.get('/external/callback', (req, res) => {
-  if (!medBuddyEnabled) return res.sendStatus(404);
-  const { code, state } = req.query;
-  if (typeof code !== 'string' || !codePattern.test(code) || typeof state !== 'string' || !statePattern.test(state)) return res.sendStatus(400);
-  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-  return res.redirect(`${medBuddyOrigin}/#${new URLSearchParams({ medbuddy_code: code, state })}`);
+  const provider = getLoginProvider();
+  if (!provider.completeExternalCallback) return res.sendStatus(404);
+  return sendExternalResult(res, provider.completeExternalCallback({ code: req.query.code, state: req.query.state }));
 });
 
 router.post('/external/exchange', async (req, res, next) => {
-  if (!medBuddyEnabled) return res.sendStatus(404);
+  const provider = getLoginProvider();
+  if (!provider.exchangeExternalLogin) return res.sendStatus(404);
   res.set('Cache-Control', 'no-store');
-  const { code, code_verifier: verifier, state, server_id: serverId } = req.body || {};
-  if (typeof code !== 'string' || !codePattern.test(code) || typeof verifier !== 'string' || !verifierPattern.test(verifier) || typeof state !== 'string' || !statePattern.test(state)) return res.sendStatus(400);
-  if (serverId !== undefined && (typeof serverId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(serverId))) return res.sendStatus(400);
-  const clientId = serverId === undefined ? 'mobius' : `mobius-directory:${serverId}`;
-  let identity: Record<string, unknown> | null;
+  let result;
   try {
-    const upstream = await fetch(`${medBuddyUrl}/auth/v1/token`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
-      headers: { authorization: `Bearer ${medBuddyPartnerKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ code, code_verifier: verifier, state, client_id: clientId }),
-    });
-    if (upstream.status === 400) return res.status(401).json({ error: '登录凭据已失效，请重新登录', code: 'EXTERNAL_CODE_INVALID' });
-    if (!upstream.ok) throw new Error('Provider rejected the request');
-    identity = await upstream.json() as Record<string, unknown> | null;
-  } catch {
-    return res.status(503).json({ error: 'MedBuddy 登录暂不可用' });
+    result = await provider.exchangeExternalLogin(req.body || {});
+  } catch (error) {
+    return next(error);
   }
-  if (identity?.ok !== true || identity.client_id !== clientId || identity.state !== state ||
-      (serverId !== undefined && identity.mobius_server_origin !== medBuddyOrigin) ||
-      typeof identity.subject !== 'string' || !cloudSubjectPattern.test(identity.subject) ||
+  if (!result.ok) {
+    if (result.json !== undefined) return res.status(result.status).json(result.json);
+    return res.sendStatus(result.status);
+  }
+  const identity = result.identity;
+  if (!identity || typeof identity.subject !== 'string' || !cloudSubjectPattern.test(identity.subject) ||
       typeof identity.phone !== 'string' || !/^\+86\d{11}$/.test(identity.phone)) return res.sendStatus(401);
   try {
     const existing = Users.findAnyById(identity.subject);
     if (existing?.role === 'admin' || isReservedAccount(identity.subject)) return res.sendStatus(403);
-    const username = identity.mobius_username;
+    const username = identity.username;
     if (typeof username !== 'string' || !cloudUsernamePattern.test(username)) {
-      return res.status(409).json({ error: '请返回 MedBuddy 认证页设置用户名', code: 'USERNAME_REQUIRED' });
+      return res.status(409).json({ error: provider.usernameRequiredMessage || '请设置用户名', code: 'USERNAME_REQUIRED' });
     }
     const outcome = findOrProvisionFromIdentity({
-      subject: identity.subject, identifier: username, claimedUsername: username,
-      displayName: typeof identity.display_name === 'string' ? identity.display_name.slice(0, 100) : undefined,
+      subject: identity.subject,
+      identifier: username,
+      claimedUsername: username,
+      displayName: identity.displayName,
       verifiedPhone: identity.phone,
+      autoApprovePhone: provider.isPreApprovedPhone?.(identity.phone) === true,
     });
     if (outcome.blocked === 'not_allowed') return notAllowed(res);
     if (!outcome.user || outcome.blocked || outcome.user.role !== 'user') {
@@ -146,16 +134,20 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
     res.status(400).json({ error: 'Missing credentials' });
     return;
   }
-  if (((ENABLE_PASSWORD_LOGIN || medBuddyEnabled) && !password) || (password !== undefined && typeof password !== 'string')) {
+  const provider = getLoginProvider();
+  const passwordRequired = ENABLE_PASSWORD_LOGIN || provider.interactiveLogin;
+  if ((passwordRequired && !password) || (password !== undefined && typeof password !== 'string')) {
     res.status(400).json({ error: 'Missing credentials' });
     return;
   }
 
-  // 登录分两路: 管理员永远本地鉴权 (本地 bcrypt, 不读外部); 普通用户交给登录层 (local 或 supabase).
+  // 登录分两路: 管理员永远本地鉴权 (本地 bcrypt, 不读外部); 普通用户交给登录层.
   // Two paths: admins always authenticate locally (bcrypt, never external); ordinary users go
-  // through the login layer (local or supabase).
+  // through the selected login implementation.
   const localOnly = await shouldAuthenticateLocally(username);
-  if (medBuddyEnabled && !localOnly) return res.status(401).json({ error: '请使用 MedBuddy 登录' });
+  if (provider.interactiveLogin && !localOnly) {
+    return res.status(401).json({ error: provider.passwordLoginDisabledMessage || '请使用外部账号登录' });
+  }
   let user: any;
   if (localOnly) {
     // 用户名大小写不敏感: 前端会把用户名 toLowerCase(), 而账号 username 可能含大写 (如 Xiang).
@@ -170,7 +162,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
       res.status(401).json({ error: 'User not found' });
       return;
     }
-    if ((ENABLE_PASSWORD_LOGIN || medBuddyEnabled) && !bcrypt.compareSync(password || '', row.password_hash)) {
+    if (passwordRequired && !bcrypt.compareSync(password || '', row.password_hash)) {
       res.status(401).json({ error: 'Wrong password' });
       return;
     }
@@ -178,7 +170,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
   } else {
     let outcome;
     try {
-      outcome = await getLoginProvider().authenticate(username, password || '');
+      outcome = await provider.authenticate(username, password || '');
     } catch (e: any) {
       if (e instanceof UsernameConflictError) {
         console.warn(`[auth] login refused: ${e.message}`);
@@ -273,7 +265,10 @@ router.post('/change-password', auth, (req: express.Request, res: express.Respon
   // 外部登录的普通用户: 密码在外部系统, 这里改不了. 管理员 (本地鉴权) 照常.
   // Externally authenticated users keep their password on the external side; admins change locally as before.
   if (user?.auth_subject) {
-    res.status(400).json({ error: '已启用外部登录：请在 Supabase 修改密码，Mobius 不保存您的外部密码', code: 'PASSWORD_MANAGED_EXTERNALLY' });
+    res.status(400).json({
+      error: getLoginProvider().externalPasswordMessage || '外部登录账号请在外部系统修改密码，Mobius 不保存',
+      code: 'PASSWORD_MANAGED_EXTERNALLY',
+    });
     return;
   }
   const { old_password, new_password } = (req.body || {}) as { old_password?: string; new_password?: string };

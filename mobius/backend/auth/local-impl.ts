@@ -1,14 +1,8 @@
 /**
- * LocalLoginProvider —— 一直以来的做法：按用户名查本地行，比 bcrypt。
- * LocalLoginProvider — what has always been done: look the user up by username, compare bcrypt.
+ * LocalLoginProvider — local users.password_hash bcrypt authentication.
  *
- * routes/auth.ts 里原来那两行原样搬到这里，行为逐字不变。管理员永远走这个实现，
- * USE_CLOUD_USER_DATABASE_ENABLE=false 时所有人都走这个实现。
- * The two lines from routes/auth.ts moved here verbatim, behaviour unchanged. Admins always use
- * this implementation; with USE_CLOUD_USER_DATABASE_ENABLE=false everyone does.
- *
- * 它不读外部 meta（没有外部表），也不写。
- * It reads no external meta (there is no external table) and writes nothing.
+ * Admins always use this implementation. When USE_CLOUD_USER_DATABASE_IMPL=local everyone uses
+ * this implementation. It reads no external meta table and writes none.
  */
 import type { AuthenticateResult, ExternalMeta, LoginProvider, UserPrivilege } from './login-provider';
 import { db } from '../../db';
@@ -16,6 +10,15 @@ import { Users } from '../repositories/users';
 
 export class LocalLoginProvider implements LoginProvider {
   readonly kind = 'local' as const;
+  readonly isLocal = true;
+  readonly interactiveLogin = false;
+  readonly supportsPasswordReauth = true;
+  readonly externalLoginProvider = null;
+  readonly externalLoginLabel = null;
+  readonly callbackCodeKey = null;
+  readonly passwordLoginDisabledMessage = null;
+  readonly externalPasswordMessage = null;
+  readonly usernameRequiredMessage = null;
 
   async health(): Promise<{ ok: true; detail: string } | { ok: false; reason: string }> {
     const cols = db.prepare('PRAGMA table_info(users)').all().map((c: any) => c.name);
@@ -44,4 +47,8 @@ export class LocalLoginProvider implements LoginProvider {
   async getUserPrivilege(subject: string): Promise<UserPrivilege> {
     return { subject, capabilities: {}, source: 'default', resolvedAt: new Date().toISOString() };
   }
+}
+
+export function createLoginProvider(): LoginProvider {
+  return new LocalLoginProvider();
 }

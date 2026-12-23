@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 
-const directoryUrl = 'https://medbuddy.me/nutshellai/login/desktop'
+const directoryUrl = 'https://live.nutshellai.cn/login/desktop'
 
 export async function startExternalLogin(server: string | null, manual: boolean, onCode: (code: string) => void, onExpire: () => void) {
   const state = randomBytes(32).toString('base64url')

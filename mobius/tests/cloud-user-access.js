@@ -7,6 +7,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-cloud-access-'));
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 for (const key of ['MOBIUS_DATA_PATH', 'CORE_DATA_PATH', 'WORKSPACE_ROOT']) process.env[key] = root;
 process.env.DB_PATH = path.join(root, 'test.db');
+process.env.USE_CLOUD_USER_DATABASE_IMPL = process.env.USE_CLOUD_USER_DATABASE_IMPL || 'external-test';
 const { AUTH } = require('../backend/config');
 const { db } = require('../db');
 const { findOrProvisionFromIdentity } = require('../backend/auth/identity-store');
@@ -31,13 +32,13 @@ if (AUTH.mode === 'whitelist') {
   assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name' }).user.username, 'short_name');
   assert.equal(Users.findAuthById(subject).work_dir, oldWorkDir);
   assert.equal(Users.canonicalUsernameForAlias('CLOUD-EXAMPLE'), 'short_name');
-  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(`medbuddy-${subject}`, subject);
+  db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(`external-${subject}`, subject);
 } else {
-  assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `medbuddy-${subject}` }).created, true);
+  assert.equal(findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `external-${subject}` }).created, true);
   assert.equal(Users.findAuthById(subject).display_name, 'short_name');
   assert.deepEqual(pendingCloudUserAccess(), []);
 }
-const login = findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `medbuddy-${subject}` });
+const login = findOrProvisionFromIdentity({ ...identity, claimedUsername: 'short_name', displayName: `external-${subject}` });
 assert.equal(login.user.display_name, 'short_name');
 assert.equal(Users.findAuthById(subject).display_name, 'short_name');
 assert.equal(Users.findAuthById(subject).id, subject);

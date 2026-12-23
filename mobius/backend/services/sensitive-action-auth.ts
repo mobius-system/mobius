@@ -98,11 +98,14 @@ export async function verifySensitiveActionPassword(args: {
     /* 外部用户：密码在外部系统。Provider 不可达按不通过处理（敏感操作宁可拒绝）。
      * Externally linked user: the password lives on the external side. An unreachable provider
      * counts as invalid — for a sensitive action, refusing is the safe default. */
-    try {
-      const outcome = await getLoginProvider().authenticate(user.username, password);
-      valid = outcome.ok;
-    } catch {
-      valid = false;
+    const provider = getLoginProvider();
+    if (provider.supportsPasswordReauth) {
+      try {
+        const outcome = await provider.authenticate(user.username, password);
+        valid = outcome.ok;
+      } catch {
+        valid = false;
+      }
     }
   } else {
     valid = !!user?.password_hash && bcrypt.compareSync(password, user.password_hash);

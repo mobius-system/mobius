@@ -39,15 +39,8 @@ const envKeys = [
   'CORE_DATA_PATH',
   'JWT_SECRET',
   'ENABLE_PASSWORD_LOGIN',
-  'USE_CLOUD_USER_DATABASE_ENABLE',
+  'USE_CLOUD_USER_DATABASE_IMPL',
   'USE_CLOUD_USER_DATABASE_MODE',
-  'USE_CLOUD_USER_DATABASE_SUPABASE_URL',
-  'USE_CLOUD_USER_DATABASE_SUPABASE_SERVICE_KEY',
-  'USE_CLOUD_USER_DATABASE_USERNAME_DOMAINS',
-  'MOBIUS_MEDBUDDY_URL',
-  'MOBIUS_MEDBUDDY_REDIRECT_ORIGIN',
-  'MOBIUS_MEDBUDDY_PARTNER_KEY',
-  'MOBIUS_MEDBUDDY_INITIAL_PHONE',
   'AUTH_EXTERNAL_CACHE_TTL_MS',
   'AUTH_EXTERNAL_REFRESH_TIMEOUT_MS',
   'AUTH_EXTERNAL_NEGATIVE_CACHE_MS',
@@ -84,6 +77,16 @@ const envKeys = [
   'USER_ISOLATION_METHOD',
   'USER_ISOLATION_DOCKER_IMAGE',
 ];
+
+/*
+ * 各登录实现的专属配置项由其 impl 模块自行读取; 这里按前缀统一转发, 共享文件不枚举具体实现名.
+ * Provider-specific settings are read by each impl module; forward them by prefix here.
+ */
+for (const key of Object.keys(process.env)) {
+  if ((key.startsWith('USE_CLOUD_') || key.startsWith('MOBIUS_')) && !envKeys.includes(key)) {
+    envKeys.push(key);
+  }
+}
 
 const inheritedEnv = {};
 for (const key of envKeys) {

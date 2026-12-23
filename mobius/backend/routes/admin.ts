@@ -797,7 +797,7 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
       // 外部登录的账号不能成为管理员.
       // An externally authenticated account can never be promoted to admin.
       if (newRole === 'admin' && target.auth_subject) {
-        res.status(400).json({ error: '该账号通过外部登录（Supabase）鉴权，不能设为管理员。管理员只能在 Mobius 本地创建。', code: 'EXTERNAL_USER_CANNOT_BE_ADMIN' }); return;
+        res.status(400).json({ error: '该账号通过外部登录鉴权，不能设为管理员。管理员只能在 Mobius 本地创建。', code: 'EXTERNAL_USER_CANNOT_BE_ADMIN' }); return;
       }
       if (newRole === 'user' && target.role !== 'user' && !isolationAllowsNormalUsers()) {
         res.status(503).json({ error: 'Landlock 沙盒不可用，当前禁止设置普通用户账号', code: 'AGENT_SANDBOX_UNAVAILABLE' }); return;
@@ -818,7 +818,7 @@ router.patch('/users/:id', adminAuth, (req: express.Request, res: express.Respon
     if (nextWorkDir) Users.updateWorkDir(id, nextWorkDir);
     const pwd = body.password ?? body.newPassword;
     if (typeof pwd === 'string' && pwd.length > 0 && target.auth_subject) {
-      res.status(400).json({ error: '该账号通过外部登录（Supabase）鉴权，密码在 Supabase 那边修改，Mobius 不保存。', code: 'PASSWORD_MANAGED_EXTERNALLY' }); return;
+      res.status(400).json({ error: '该账号通过外部登录鉴权，密码在外部认证系统修改，Mobius 不保存。', code: 'PASSWORD_MANAGED_EXTERNALLY' }); return;
     }
     if (typeof pwd === 'string' && pwd.length > 0) {
       if (pwd.length < 6) { res.status(400).json({ error: '密码至少 6 位' }); return; }

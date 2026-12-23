@@ -1,21 +1,15 @@
 /**
- * SupabaseLoginProvider —— 把登录层接口落到 Supabase Auth（GoTrue）上。
  * SupabaseLoginProvider — the login-layer interface backed by Supabase Auth (GoTrue).
  *
- * 只做三件事：校验密码、读两张 meta 表、写自己的那张 meta 表。不建号、不改密、不封禁——
- * 外部没有任何封禁逻辑，封禁完全在本地表 user_bans 里。
- * Does three things only: verify passwords, read the two meta tables, write its own meta table.
- * Never creates accounts, changes passwords or bans anyone — the external side has no ban logic;
- * bans live entirely in the local user_bans table.
+ * Verifies passwords, reads the two external meta tables, and writes Mobius's own meta table.
+ * It never creates accounts, changes passwords or bans anyone in Supabase; bans live in the
+ * local user_bans table.
  *
- * GoTrue 对"密码错"和"邮箱不存在"都回同一句 400 invalid_grant，所以 authenticate 分不出来，
- * 统一返回 invalid——正好是 routes/auth.ts 一直以来的响应。
- * GoTrue answers 400 invalid_grant for both a wrong password and an unknown email, so authenticate
- * cannot tell them apart and returns invalid for both — exactly what routes/auth.ts always did.
+ * GoTrue answers 400 invalid_grant for both a wrong password and an unknown email, so
+ * authenticate cannot tell them apart and returns invalid for both.
  *
- * 密码授权换回来的 access_token 只在本进程内存里活到这个方法返回，不落库、不打日志、不回客户端。
- * The access_token obtained by the password grant lives in process memory until this method
- * returns; it is never stored, logged or sent to a client.
+ * The access_token obtained by the password grant lives in process memory only until
+ * authenticate returns; it is never stored, logged or sent to a client.
  */
 import type { AuthenticateResult, ExternalMeta, LoginProvider, UserPrivilege } from '../login-provider';
 import { findOrProvisionFromIdentity, authEmailForUsername } from '../identity-store';
@@ -32,16 +26,30 @@ const META_NON_CAPABILITY = new Set([META_PK, 'created_at', 'updated_at']);
 
 export class SupabaseLoginProvider implements LoginProvider {
   readonly kind = 'supabase' as const;
+  readonly isLocal = false;
+  readonly interactiveLogin = false;
+  readonly supportsPasswordReauth = true;
+  readonly externalLoginProvider = null;
+  readonly externalLoginLabel = null;
+  readonly callbackCodeKey = null;
+  readonly passwordLoginDisabledMessage = null;
+  readonly externalPasswordMessage = '已启用外部登录：请在 Supabase 修改密码，Mobius 不保存您的外部密码';
+  readonly usernameRequiredMessage = null;
+
   private readonly url: string;
   private readonly key: string;
   private readonly domains: string[];
 
-  constructor(url: string, serviceKey: string, usernameDomains: string[]) {
+  constructor() {
+    const url = String(process.env.USE_CLOUD_USER_DATABASE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const serviceKey = String(process.env.USE_CLOUD_USER_DATABASE_SUPABASE_SERVICE_KEY || '').trim();
+    const rawDomains = String(process.env.USE_CLOUD_USER_DATABASE_USERNAME_DOMAINS || 'mobius.local');
     if (!url) throw new Error('[auth] USE_CLOUD_USER_DATABASE_SUPABASE_URL 未设置');
     if (!serviceKey) throw new Error('[auth] USE_CLOUD_USER_DATABASE_SUPABASE_SERVICE_KEY 未设置');
-    this.url = url.replace(/\/+$/, '');
+    this.url = url;
     this.key = serviceKey;
-    this.domains = usernameDomains.length ? usernameDomains : ['mobius.local'];
+    this.domains = rawDomains.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!this.domains.length) this.domains = ['mobius.local'];
   }
 
   /* ───────────────────────── HTTP ───────────────────────── */
@@ -187,4 +195,8 @@ export class SupabaseLoginProvider implements LoginProvider {
     for (const [k, v] of Object.entries(meta.data)) if (!META_NON_CAPABILITY.has(k)) capabilities[k] = v;
     return { subject, capabilities, source: 'external-readonly', resolvedAt: new Date().toISOString() };
   }
+}
+
+export function createLoginProvider(): LoginProvider {
+  return new SupabaseLoginProvider();
 }

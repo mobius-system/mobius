@@ -1,12 +1,8 @@
 /*
  * routes/extension-guest.ts — guest agent API mounted under /api/ext.
  *
- *   POST /api/ext/create_mobius_ext_guest_agent   create a guest agent session (docker mode only)
- *   GET  /api/ext/guest_agent_config              public-safe config / open-mode capability probe
- *   POST /api/ext/guest_bootstrap                 issue a guest token/profile (open=everyone)
- *   GET  /api/ext/guest_agent/:id                 status + output files + html/text
- *   GET  /api/ext/guest_agent/list                recent agents of the requesting guest
- *   POST /api/ext/guest_agent/:id/stop            stop a guest agent session
+ * Authenticated guest session operations live under /api/ext/guest_session.
+ * Initial configuration and guest sign-in live under /extension-guest.
  */
 import express from 'express';
 import {
@@ -32,7 +28,7 @@ function sendError(res: express.Response, e: any): void {
   res.status(status).json(body);
 }
 
-router.post(['/guest_session/create', '/create_mobius_ext_guest_agent'], async (req: express.Request, res: express.Response) => {
+router.post('/guest_session/create', async (req: express.Request, res: express.Response) => {
   try {
     const { extension_name, input, question } = (req.body || {}) as any;
     if (typeof extension_name !== 'string' || !extension_name.trim()) {
@@ -78,7 +74,7 @@ bootstrapRouter.post('/login', (req: express.Request, res: express.Response) => 
   }
 });
 
-router.get(['/guest_session/list', '/guest_agent/list'], async (req: express.Request, res: express.Response) => {
+router.get('/guest_session/list', async (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String(req.query.extension_name || '').trim();
     if (!extensionName) { res.status(400).json({ ok: false, error: 'extension_name 必填' }); return; }
@@ -89,16 +85,16 @@ router.get(['/guest_session/list', '/guest_agent/list'], async (req: express.Req
   }
 });
 
-router.get(['/guest_session/status', '/guest_agent/:id'], (req: express.Request, res: express.Response) => {
+router.get('/guest_session/status', (req: express.Request, res: express.Response) => {
   try {
-    const { agent, project, config, profile } = getGuestAgentForRequester(String(req.params.id || req.query.id || ''), req);
+    const { agent, project, config, profile } = getGuestAgentForRequester(String(req.query.id || ''), req);
     res.json({ ok: true, agent: shapeGuestAgent(agent, String(project.extension_name), config, profile, true) });
   } catch (e) {
     sendError(res, e);
   }
 });
 
-router.post(['/guest_session/:id/stop', '/guest_agent/:id/stop'], async (req: express.Request, res: express.Response) => {
+router.post('/guest_session/:id/stop', async (req: express.Request, res: express.Response) => {
   try {
     const result = await stopGuestAgent(String(req.params.id), req, req.body);
     res.json(result);

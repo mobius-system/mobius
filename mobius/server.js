@@ -175,8 +175,6 @@ app.use('/aimux_bridge', aimuxBridgeProxy);
 //   /extension/*     拓展前端静态资源 (含按需编译 + loading 页 + 共用 SDK)
 app.use('/api/extensions', extRoutes.metaRouter);
 app.use('/api/ext', extRoutes.invokeRouter);
-// 拓展访客 Agent API (挂在 /api/ext 下): create_mobius_ext_guest_agent / guest_agent_config / guest_agent/**
-// Extension guest agent API mounted under /api/ext (create/status/list/stop)
 const extensionGuestRoutes = require('./backend/routes/extension-guest');
 app.use('/api/ext', extensionGuestRoutes.default);
 app.use('/extension-guest', extensionGuestRoutes.bootstrapRouter);
@@ -455,8 +453,8 @@ function runBootSelfTest() {
   }, delay).unref();
 }
 
-// 登录层启动门禁: USE_CLOUD_USER_DATABASE_ENABLE=true 而 Supabase Auth 不可用时, 不监听、直接退出.
-// Login-layer boot gate: with an external provider enabled but unusable, do not listen; exit.
+// 登录层启动门禁: USE_CLOUD_USER_DATABASE_IMPL 选中的实现不可用时, 不监听、直接退出.
+// Login-layer boot gate: when the selected implementation is unusable, do not listen; exit.
 require('./backend/auth').bootstrapAuth().then(() => {
 server.listen(PORT, () => {
   console.log(`[mobius] MOBIUS Mobius listening on http://0.0.0.0:${PORT}`);
