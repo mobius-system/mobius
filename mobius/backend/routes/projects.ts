@@ -2425,6 +2425,8 @@ router.post('/:id/members', auth, (req: express.Request, res: express.Response) 
   const userIds = Array.isArray(rawIds) ? rawIds : [];
   const role = String(req.body?.role || 'developer').trim() || 'developer';
   const targetIds = userIds.map((x: any) => String(x || '').trim()).filter(Boolean);
+  // 拓展项目里的普通用户只能被设为 viewer 或 none/none 等同于访客(guest): none/无记录用户在 mobius extension 中被视为访客（guest），记住 guest=none。访客会有一些 extension 系统中的低级权限。
+  // In extension projects a normal user can only be viewer or none; none/no-record users are guests in mobius extension (guest=none) and keep low-level extension permissions.
   if (project.kind === 'extension' && role !== 'viewer' && role !== 'none') {
     const targetRows = targetIds.length ? db.prepare(`SELECT id, role FROM users WHERE id IN (${targetIds.map(() => '?').join(',')})`).all(...targetIds) as any[] : [];
     if (user.role !== 'admin' || targetRows.some((x) => x.role !== 'admin')) {
@@ -2457,6 +2459,8 @@ router.patch('/:id/members/:userId', auth, (req: express.Request, res: express.R
   const actorRole = ProjectMemberships.roleFor(id, user.id);
   const target = ProjectMemberships.roleFor(id, userId);
   const targetSystemRole = (db.prepare('SELECT role FROM users WHERE id = ?').get(userId) as any)?.role;
+  // 访客说明: none/无记录用户被视为访客（guest），记住 guest=none；访客仍有一些 extension 系统的低级权限。
+  // Guest note: none/no-record users are treated as guests in mobius extension (guest=none) with low-level extension permissions.
   if (project.kind === 'extension' && (role === 'developer' || role === 'owner')
       && targetSystemRole !== 'admin') {
     return res.status(400).json({ error: '拓展项目中的普通用户只能是 viewer 或 none' });

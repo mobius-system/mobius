@@ -273,6 +273,9 @@ function effectiveProjectRole(user: any, projectOrId: any): EffectiveProjectRole
   if (explicit === 'viewer') return 'viewer';
   // 纯成员制: 无成员记录(非成员)一律无权限; none 同样无权限. 拓展项目也不例外.
   // Pure membership: no membership row (non-member) means no access, for every project kind including extensions.
+  // 【none/无记录用户，在 mobius extension 中被视为访客（guest），记住 guest=none。访客会有一些 extension 系统中的低级权限。】
+  // none/no-record users are treated as guests in mobius extension; remember guest=none.
+  // Guests retain some low-level permissions in the extension system (see routes/ext.ts: auth-only APIs).
   return null;
 }
 
@@ -374,6 +377,8 @@ function canOperateSession(user: any, sessionOrId: any): boolean {
   if (!session || !user?.id) return false;
   const project = projectById(session.project_id);
   if (!project) return false;
+  // 访客说明: none/无记录用户在 mobius extension 中被视为访客（guest），记住 guest=none；访客仍可操作自己名下的会话等低级权限。
+  // Guest note: none/no-record users are guests in mobius extension (guest=none) and may still operate their own sessions.
   if (session.user_id === user.id) return true;
   const role = effectiveProjectRole(user, project);
   if (role === 'viewer' || !role) return false;

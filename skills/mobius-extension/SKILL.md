@@ -103,7 +103,7 @@ const r = await extCall({ action: 'submit_score', score: 1234 });
 - `project.sync` (默认 `true`): `false` 时该拓展不进 DB, 完全不出现在任何项目列表里 (等同于"不启用"). 其它情况都会作为一个 kind=`extension` 的项目入库.
 - ~~`project.default_hidden`~~: **已移除**. 拓展一律默认可见, 不再支持"默认隐藏"; 想让某拓展不出现, 用 `sync: false` 或直接不放进 `mobius/extension/`.
 
-**可见性规则 (纯成员制)**: 拓展项目与普通项目一样按 `project_memberships` 判断权限. 只有创建者/所有者、被加入的成员（普通用户在拓展项目里只能是 `viewer` 或 `none`）能读; 没有成员记录(非成员)或角色为 `none` 时一律无权限 (看不到项目卡片/详情/Issue/Session)。用户仍可对自己可见的拓展项目**隐藏**/恢复 (只影响展示, 不影响别人). **彻底删除**某用户在该拓展的数据是**管理员专属**操作 (管理中心 → 拓展 → 已隐藏的拓展 → 彻底删除), 普通用户没有这个能力.
+**可见性规则 (纯成员制)**: 拓展项目与普通项目一样按 `project_memberships` 判断权限. 只有创建者/所有者、被加入的成员（普通用户在拓展项目里只能是 `viewer` 或 `none`）能读; 没有成员记录(非成员)或角色为 `none` 时一律无权限 (看不到项目卡片/详情/Issue/Session)。【none/无记录用户，在 mobius extension 中被视为访客（guest），记住 guest=none。访客会有一些 extension 系统中的低级权限：仅需登录的 `/api/ext`、上传、user-asset/shared-asset、静态页与本人拓展数据目录等仍可用。】用户仍可对自己可见的拓展项目**隐藏**/恢复 (只影响展示, 不影响别人). **彻底删除**某用户在该拓展的数据是**管理员专属**操作 (管理中心 → 拓展 → 已隐藏的拓展 → 彻底删除), 普通用户没有这个能力.
 
 **特殊拓展项目** (kind=`extension` 的 project) 由 registry 自动 upsert, 锁死: `bind_path=APP_DIR`, `worktree=false`, `research=false`. 不能从 UI 删, 不能改 name/desc/path/repos/worktree/research, 可改 forgotten_flag.* 与星标.
 

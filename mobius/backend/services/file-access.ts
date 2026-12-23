@@ -286,6 +286,8 @@ const USER_LEVEL_MEMORY_DIR = 'memories';
 /*
  * Per-extension user data dirs owned by `userId`: <EXTENSION_DATA_ROOT>/<name>/users/<uid>.
  * A normal user only ever receives their own uid here, so the rule stays "self only".
+ * Note: none/no-record users are guests in mobius extension (guest=none); guests keep low-level
+ * extension permissions such as read/write access to their own per-extension user data dir.
  */
 function extensionUserRoots(userId: string): RootSpec[] {
   const out: RootSpec[] = [];

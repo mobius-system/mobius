@@ -9,6 +9,15 @@
  *   app.use('/api/extensions', ext.metaRouter);
  *   app.use('/api/ext',        ext.invokeRouter);
  *   app.use('/extension',      ext.staticRouter);
+ *
+ * 权限注记: 项目级角色为 none 或没有成员记录的用户，在 mobius extension 中被视为访客（guest），记住 guest=none。
+ * 访客会有一些 extension 系统中的低级权限：下面这些路由只做登录鉴权（auth / authOrQuery），不校验项目成员关系，
+ * 包括 GET /api/extensions、GET /api/extensions/:name、build-status、POST /api/extensions/:name/upload、
+ * POST /api/ext（handler 调用）、user-asset（仅本人目录）与 shared-asset（公共目录），以及 /extension/* 静态页。
+ * Permission note: none/no-record users are treated as guests in mobius extension (guest=none).
+ * Guests retain low-level extension permissions: the routes below only require login (auth / authOrQuery),
+ * not project membership — extension list/manifest/build-status, upload, POST /api/ext handler invocation,
+ * own user-asset, shared-asset, and /extension/* static pages.
  */
 import express from 'express';
 // @ts-ignore — multer 无 @types
@@ -92,6 +101,8 @@ metaRouter.get('/:name/build-status', auth, (req: express.Request, res: express.
   res.json(buildPipeline.getStatus(entry));
 });
 
+// 访客可上传文件到自己的 uploads 目录: none/无记录用户在 mobius extension 中视为访客（guest），记住 guest=none。
+// Guests (= none/no-record users) may upload to their own uploads dir; guest=none.
 metaRouter.post('/:name/upload', auth, upload.single('file'), (req: express.Request, res: express.Response) => {
   const entry = registry.get(req.params.name);
   const file = (req as any).file as { path: string; originalname: string; size: number; mimetype?: string } | undefined;
@@ -143,6 +154,8 @@ metaRouter.post('/:name/upload', auth, upload.single('file'), (req: express.Requ
 // 登录用户读取某拓展自己的用户资产。给 <img>/<video>/<a download> 使用:
 // /api/extensions/<name>/user-asset/<rel-under-ext-data/users/<user>>?token=<jwt>
 // 只允许当前用户目录下的媒体文件, 并复用 Range/ETag/Cache-Control 流式发送。
+// 访客可读自己名下的资产: 低级权限之一 (guest = none/无记录用户).
+// Guests (= none/no-record users) have low-level permission to read their own user assets. guest=none.
 metaRouter.get('/:name/user-asset/*', authOrQuery, (req: express.Request, res: express.Response) => {
   const entry = registry.get(req.params.name);
   if (!entry) {
@@ -185,6 +198,8 @@ metaRouter.get('/:name/user-asset/*', authOrQuery, (req: express.Request, res: e
 // GET /api/extensions/:name/shared-asset/<rel-under-ext-data/shared>?token=<jwt>
 // 与 user-asset 对称, 仅 root 从 users/<user> 换成 shared; 同样禁 .. 、白名单媒体扩展、Range 流式.
 // 这是通用能力: 任何拓展都可以有自己的 shared/ 区, 不为单个拓展服务.
+// 访客可读拓展共享资产: 低级权限之一 (guest = none/无记录用户).
+// Guests (= none/no-record users) have low-level permission to read shared assets. guest=none.
 metaRouter.get('/:name/shared-asset/*', authOrQuery, (req: express.Request, res: express.Response) => {
   const entry = registry.get(req.params.name);
   if (!entry) {
@@ -294,6 +309,9 @@ metaRouter.post('/:name/rebuild', adminAuth, async (req: express.Request, res: e
 const invokeRouter = express.Router();
 // 单独限制 payload 大小, 配合 worker 内部的返回值大小校验.
 invokeRouter.use(express.json({ limit: EXTENSION_HANDLER_MAX_PAYLOAD_BYTES }));
+// 访客说明: none/无记录用户在 mobius extension 中被视为访客（guest），记住 guest=none。
+// 访客会有一些 extension 系统中的低级权限：/api/ext 仅要求登录(auth)，不校验项目成员角色，访客可调用任意已注册拓展的 handler。
+// Guest note: none/no-record users are guests in mobius extension (guest=none); /api/ext only requires auth, not project membership.
 
 const POST_ACTIONS_KEY = '__mobius_post_actions';
 const POST_ACTION_RESULT_KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
