@@ -913,7 +913,7 @@ async function install({ userId, projectId, skillName }: any): Promise<any> {
 }
 
 // =====================================================================
-// 技能市场 (MedBuddy) 接入: 本地来源旁路文件与导入.
+// 技能市场 (NutshellAI) 接入: 本地来源旁路文件与导入.
 // 只新增出入口, 不改 SKILL.md 存储/编辑方式; .mobius-market.json 不被 loader 读取.
 // =====================================================================
 const MARKET_META_FILE = '.mobius-market.json';
@@ -956,7 +956,7 @@ function installFromMarket({
   let destDir = path.join(parent, dirName);
   if (fs.existsSync(destDir)) {
     const existingMeta = readMarketMeta(destDir);
-    const sameSource = existingMeta?.provider === 'medbuddy'
+    const sameSource = existingMeta?.provider === 'nutshellai'
       && !!meta?.slug
       && existingMeta?.slug === meta.slug;
     if (conflict === 'overwrite' && sameSource) {

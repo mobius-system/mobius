@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 
-class MedBuddyAdapterTest(unittest.IsolatedAsyncioTestCase):
+class NutshellAIAdapterTest(unittest.IsolatedAsyncioTestCase):
     async def load_adapter(self, *, issue_weekly_key, lookup_account):
         endpoints = {'/v1/responses': 'codex-target', '/v1/messages': 'claude-target'}
         dependencies = {
@@ -15,7 +15,6 @@ class MedBuddyAdapterTest(unittest.IsolatedAsyncioTestCase):
             'auth.weekly_key': SimpleNamespace(issue_weekly_key=issue_weekly_key),
             'routing.route_policy': SimpleNamespace(convert_model_name_to_standard_name=lambda name: name),
             'utils.billing': SimpleNamespace(is_model_priced=Mock(return_value=True)),
-            'utils.medbuddy_tiers': SimpleNamespace(resolve_tier=lambda _alias, path: endpoints[path]),
             'utils.public_catalog': SimpleNamespace(build_mobius_catalog=lambda: {'data': [{
                 'id': 'public-model', 'mobius': {'harnesses': [
                     {'id': 'codex', 'endpoint_path': '/v1/responses'},
@@ -25,11 +24,12 @@ class MedBuddyAdapterTest(unittest.IsolatedAsyncioTestCase):
             }]}),
         }
         spec = importlib.util.spec_from_file_location(
-            'deploy.nutshellai._test_adapter', Path(__file__).with_name('medbuddy_adapter.py'),
+            'deploy.nutshellai._test_adapter', Path(__file__).with_name('nutshellai_adapter.py'),
         )
         adapter = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, dependencies):
             spec.loader.exec_module(adapter)
+        adapter.tier_resolver = lambda: (lambda _alias, path: endpoints[path])
         return adapter
 
     async def test_returns_the_accounts_persistent_weekly_key(self):

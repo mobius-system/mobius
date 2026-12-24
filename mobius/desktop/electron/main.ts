@@ -281,7 +281,7 @@ function buildSupervisor(): AimuxSupervisor | null {
     onLog: (line) => appendLog(line),
     probeBridgeConnection: () => probeAimuxBridgeConnection(connectionCreds.identifier),
     onTokenExpired: async () => {
-      if (connectionCreds.medBuddyOrigin || creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
+      if (connectionCreds.nutshellAiOrigin || creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
       const r = await doLogin(connectionServer, connectionCreds.username, connectionCreds.password);
       if ("error" in r || creds !== connectionCreds || serverOrigin() !== connectionServer) return null;
       creds.jwt = r.jwt;
@@ -820,16 +820,16 @@ ipcMain.handle("auth:directory-login", async (event) => {
     if (!code) throw new Error("浏览器登录已超时或取消，请重试");
     const { server, serverId } = await resolveDirectoryLogin(code, flow.state, flow.verifier);
     const result = await exchangeExternalLogin(server, code, flow.state, flow.verifier, serverId);
-    if (!result.user.username) throw new Error("登录响应缺少用户名，请在 MedBuddy 认证页重试");
+    if (!result.user.username) throw new Error("登录响应缺少用户名，请在 NutshellAI 认证页重试");
     if (sender.isDestroyed() || sender.getURL() !== loginUrl || creds) throw new Error("登录已取消");
-    creds = { username: result.user.username, password: "", jwt: result.token, user: result.user, identifier: defaultIdentifier(), medBuddyOrigin: server };
+    creds = { username: result.user.username, password: "", jwt: result.token, user: result.user, identifier: defaultIdentifier(), nutshellAiOrigin: server };
     serverUrl = server;
     saveCreds(creds);
     saveServerUrl(server);
     void bootDesktop();
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "MedBuddy 登录失败" };
+    return { ok: false, error: error instanceof Error ? error.message : "NutshellAI 登录失败" };
   } finally {
     flow?.close();
     if (!sender.isDestroyed()) sender.removeListener("destroyed", cancel);
@@ -1355,10 +1355,10 @@ if (!gotLock) {
       if (savedUrl) saveServerUrl(savedUrl);
     }
     if (savedUrl) serverUrl = savedUrl;
-    if (saved?.medBuddyOrigin) {
+    if (saved?.nutshellAiOrigin) {
       try {
-        const origin = new URL(saved.medBuddyOrigin);
-        if (origin.protocol !== "https:" || origin.origin !== saved.medBuddyOrigin) throw new Error("Invalid saved origin");
+        const origin = new URL(saved.nutshellAiOrigin);
+        if (origin.protocol !== "https:" || origin.origin !== saved.nutshellAiOrigin) throw new Error("Invalid saved origin");
         const result = await fetch(`${origin.origin}/api/auth/me`, { redirect: "error", signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${saved.jwt}` } });
         if (result.ok) {
           serverUrl = origin.origin;

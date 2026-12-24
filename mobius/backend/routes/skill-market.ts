@@ -1,7 +1,7 @@
 /**
- * skill-market.ts — MedBuddy 技能市场 (公开目录 + 导入).
+ * skill-market.ts — NutshellAI 技能市场 (公开目录 + 导入).
  *
- * 凭据只在服务端; 前端通过本路由访问市场, 不直连 MedBuddy.
+ * 凭据只在服务端; 前端通过本路由访问市场, 不直连 NutshellAI.
  * 发布/投稿状态见后续 M2, 这里先提供浏览与导入.
  */
 import express from 'express';

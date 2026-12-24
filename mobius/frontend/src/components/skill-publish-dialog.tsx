@@ -168,7 +168,7 @@ export function SkillPublishDialog({
         <header className="flex items-start justify-between gap-3 border-b px-5 py-3" style={{ borderColor: 'var(--border-color)' }}>
           <div className="min-w-0">
             <h3 className="text-[length:var(--fs-xl)] font-semibold" style={{ color: 'var(--text-primary)' }}>发布到技能市场</h3>
-            <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>提交后进入 MedBuddy 审核，通过后才出现在公开目录。</p>
+            <p className="mt-0.5 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>提交后进入 NutshellAI 审核，通过后才出现在公开目录。</p>
           </div>
           <button type="button" onClick={close} className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--bg-card-hover)]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }} aria-label="关闭">
             <X className="h-4 w-4" />

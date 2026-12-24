@@ -35,7 +35,7 @@ export interface LoginRecord {
   server: string
   username: string
   password?: string
-  method?: 'medbuddy'
+  method?: 'nutshellai'
   token: string
   user: User
 }

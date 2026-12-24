@@ -25,7 +25,7 @@ def mount_gateway(app):
     if not enabled():
         return
     from .internal_gateway import build_internal_router
-    from .medbuddy_adapter import catalog, key_issuer
+    from .nutshellai_adapter import catalog, key_issuer
 
     grants, secret = _settings()
     issue_key = key_issuer()

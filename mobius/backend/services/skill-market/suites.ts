@@ -30,7 +30,7 @@ function legacyFile(userId: string, slug: string): string {
 }
 
 export type SuiteRecord = {
-  provider: 'medbuddy';
+  provider: 'nutshellai';
   slug: string;
   version: string;
   name?: string;

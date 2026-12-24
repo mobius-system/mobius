@@ -1,6 +1,6 @@
 # 技能关系图谱 · 设计方案（提案，未实施）
 
-> 2026-11-17 · 依据 MedBuddy 技能中心参考源码吸收笔记
+> 2026-11-17 · 依据 NutshellAI 技能中心参考源码吸收笔记
 > (`/app/.mobius/issue_knowledge/94f74e67/skill-market-reference-absorption.md` §2、§5.2-5.4)
 > 与 Mobius 现状（`skills-fs.ts` / `skill-market/*`）校对后撰写。
 
@@ -20,7 +20,7 @@ Mobius 已有全部关系数据（sidecar `.mobius-market.json` + 目录结构�
 
 ## 1. 数据模型对照（参考 vs Mobius 现状）
 
-| 维度 | MedBuddy 参考 | Mobius 现状 | 对策 |
+| 维度 | NutshellAI 参考 | Mobius 现状 | 对策 |
 |---|---|---|---|
 | 技能身份 | sidecar UUID（重命名/移动不变） | `user:uid:目录名` / `project:uid:pid:目录名`，**改名即变** | v1 按 `id` 建节点，同目录名跨 scope 合并仅做**视觉聚合**（见 §3.1） |
 | 目录树 | 物理 `本地/云端` 分区 | user / project / builtin 三作用域 | 虚拟树：根下三个 scope 分支，不搬目录 |

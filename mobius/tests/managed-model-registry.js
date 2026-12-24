@@ -30,8 +30,8 @@ function withProvider(mode, run) {
 const modelRegistry = require('../backend/services/model-registry');
 const modelPromptLimits = require('../backend/services/model-prompt-limits');
 
-const managedClaude = 'nutshellai:claude-code:medbuddy-mini';
-const managedCodex = 'nutshellai:codex:medbuddy-mini';
+const managedClaude = 'nutshellai:claude-code:sample-mini';
+const managedCodex = 'nutshellai:codex:sample-mini';
 
 test('managed model keys only resolve to session models in nutshellai mode', () => {
   withProvider(undefined, () => {
@@ -42,16 +42,16 @@ test('managed model keys only resolve to session models in nutshellai mode', () 
     const claude = modelRegistry.resolveSessionModel(managedClaude);
     assert.equal(claude.key, managedClaude);
     assert.equal(claude.value, managedClaude);
-    assert.equal(claude.model, 'medbuddy-mini');
+    assert.equal(claude.model, 'sample-mini');
     assert.equal(claude.backend, 'tmux-claude-code');
     assert.equal(claude.sessionModelValue, managedClaude);
     assert.equal(claude.imported, false);
     assert.equal(modelRegistry.resolveSessionModel(managedCodex).backend, 'tmux-codex');
     assert.equal(modelRegistry.resolveSessionModel('nutshellai:claude-code:unknown-id').key, 'nutshellai:claude-code:unknown-id');
-    assert.equal(modelRegistry.resolveSessionModel('nutshellai:other:medbuddy-mini'), null);
+    assert.equal(modelRegistry.resolveSessionModel('nutshellai:other:sample-mini'), null);
     assert.equal(modelRegistry.resolveSessionModelForCreate(managedClaude).key, managedClaude);
     assert.equal(modelRegistry.backendNameForSessionModel(managedClaude), 'tmux-claude-code');
-    assert.equal(modelRegistry.labelForSessionModel(managedClaude), 'medbuddy-mini');
+    assert.equal(modelRegistry.labelForSessionModel(managedClaude), 'sample-mini');
   });
 });
 
@@ -61,7 +61,7 @@ test('prompt-limit checks accept managed model keys instead of crashing', () => 
     assert.equal(allowed.allowed, true);
     assert.equal(allowed.usage.key, managedClaude);
     assert.equal(allowed.usage.backend, 'tmux-claude-code');
-    assert.equal(allowed.usage.model, 'medbuddy-mini');
+    assert.equal(allowed.usage.model, 'sample-mini');
     assert.equal(allowed.usage.blocked, false);
   });
 });

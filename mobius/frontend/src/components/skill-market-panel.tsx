@@ -135,11 +135,11 @@ export function SkillMarketPanel() {
       .then(setConfig)
       .catch(() => setConfig({
         configured: false,
-        provider: 'medbuddy',
-        display_name: 'MedBuddy 技能市场',
+        provider: 'nutshellai',
+        display_name: 'NutshellAI 技能市场',
         api_base: '',
         client_id: '',
-        market_url: 'https://medbuddy.me/',
+        market_url: 'https://live.nutshellai.cn/',
       }))
     refreshInstalled()
     refreshInstalledSuites()
@@ -266,7 +266,7 @@ export function SkillMarketPanel() {
       <div data-testid="skill-market-panel" className="rounded-xl border p-6 text-center" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-card)' }}>
         <Store className="mx-auto h-8 w-8" style={{ color: 'var(--text-muted)' }} />
         <strong className="mt-3 block text-[length:var(--fs-lg)]" style={{ color: 'var(--text-primary)' }}>技能市场尚未接入</strong>
-        <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>请管理员在服务端配置 MedBuddy 技能市场应用密钥。</p>
+        <p className="mt-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>请管理员在服务端配置 NutshellAI 技能市场应用密钥。</p>
       </div>
     )
   }
@@ -801,7 +801,7 @@ function SkillMarketDetailModal({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => window.open('https://medbuddy.me/', '_blank', 'noopener,noreferrer')}
+              onClick={() => window.open('https://live.nutshellai.cn/', '_blank', 'noopener,noreferrer')}
               className="inline-flex items-center gap-1.5 text-[length:var(--fs-sm)] hover:underline"
               style={{ color: 'var(--text-muted)' }}
             >

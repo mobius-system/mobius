@@ -18,7 +18,7 @@ export interface StoredCreds {
   jwt: string;
   user: MobiusUser | null;
   identifier: string;
-  medBuddyOrigin?: string;
+  nutshellAiOrigin?: string;
 }
 
 function file(): string {

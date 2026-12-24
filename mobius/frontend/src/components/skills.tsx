@@ -570,7 +570,7 @@ export function SkillsManager({ scope, projectId, onOpenMarket }: { scope: 'user
           <button onClick={openMarket}
             data-tour="skill-market"
             className="text-[length:var(--fs-xs)] px-1.5 py-1 rounded bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/20 transition-colors whitespace-nowrap inline-flex items-center gap-1"
-            title="浏览 MedBuddy 技能市场并导入技能">
+            title="浏览 NutshellAI 技能市场并导入技能">
             <Store className="w-3 h-3" strokeWidth={1.8} />
             技能市场
           </button>

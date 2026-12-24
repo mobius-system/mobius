@@ -52,7 +52,7 @@ export async function importMarketSkill(options: ImportOptions) {
 
     const config = getMarketConfig();
     const meta = {
-      provider: 'medbuddy',
+      provider: 'nutshellai',
       api_base: config.apiBase,
       slug: verified.detail.slug,
       version: verified.detail.version,

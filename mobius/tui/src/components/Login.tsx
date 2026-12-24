@@ -30,19 +30,19 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
   const [direct, setDirect] = useState(!!initialServer)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [medBuddy, setMedBuddy] = useState(false)
+  const [nutshellAi, setNutshellAi] = useState(false)
   const [attempt, setAttempt] = useState<Awaited<ReturnType<typeof startExternalLogin>> | null>(null)
   const [code, setCode] = useState('')
   const activeAttempt = useRef(0)
 
   useEffect(() => {
     let current = true
-    setMedBuddy(false)
+    setNutshellAi(false)
     if (!server.trim()) { setPwdRequired(null); return }
     getAuthConfig(server).then(config => {
       if (!current) return
       setPwdRequired(!!config.password_required)
-      setMedBuddy(config.external_login_provider === 'medbuddy')
+      setNutshellAi(config.external_login_provider === 'nutshellai')
     }).catch(() => { if (current) setPwdRequired(false) })
     return () => { current = false }
   }, [server])
@@ -66,7 +66,7 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
         if (generation === activeAttempt.current) void start(true, target)
       })
     } catch (err) {
-      if (generation === activeAttempt.current) setError(err instanceof Error ? err.message : '无法发起 MedBuddy 登录')
+      if (generation === activeAttempt.current) setError(err instanceof Error ? err.message : '无法发起 NutshellAI 登录')
     } finally { if (generation === activeAttempt.current) setBusy(false) }
   }
 
@@ -77,11 +77,11 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
     try {
       const selected = target === null ? await resolveDirectoryLogin(received, flow.state, flow.verifier) : { server: target, serverId: undefined }
       const result = await exchangeExternalLogin(selected.server, received, flow.state, flow.verifier, selected.serverId)
-      if (!result.user.username) throw new Error('登录响应缺少用户名，请返回 MedBuddy 认证页后重试')
-      const rec: LoginRecord = { server: selected.server.replace(/\/+$/, ''), username: result.user.username, method: 'medbuddy', token: result.token, user: result.user }
+      if (!result.user.username) throw new Error('登录响应缺少用户名，请返回 NutshellAI 认证页后重试')
+      const rec: LoginRecord = { server: selected.server.replace(/\/+$/, ''), username: result.user.username, method: 'nutshellai', token: result.token, user: result.user }
       await saveLogin(rec)
       onSuccess(rec)
-    } catch (err) { setError(err instanceof Error ? err.message : 'MedBuddy 登录失败') }
+    } catch (err) { setError(err instanceof Error ? err.message : 'NutshellAI 登录失败') }
     finally { setBusy(false) }
   }
 
@@ -91,8 +91,8 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
     else if (!attempt && !busy && !direct && key.return) void start()
     else if (!attempt && !busy && !direct && (input === 'm' || key.tab)) setDirect(true)
     else if (!attempt && !busy && direct && key.escape) { setDirect(false); setFocus(0); setError(null) }
-    else if (!attempt && !busy && medBuddy && focus === 3 && key.return) void start()
-    else if (!attempt && !busy && medBuddy && focus === 3 && key.tab) setFocus(0)
+    else if (!attempt && !busy && nutshellAi && focus === 3 && key.return) void start()
+    else if (!attempt && !busy && nutshellAi && focus === 3 && key.tab) setFocus(0)
     else return false
   })
 
@@ -126,7 +126,7 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
       <Text color="gray">连接到 Mobius 服务并保存登录态到 ~/.mobius/login.json</Text>
       <Box marginTop={1} flexDirection="column">
         {!attempt && !direct && <>
-          <Text color="cyan">使用 MedBuddy 登录 · 回车打开浏览器选择服务器</Text>
+          <Text color="cyan">使用 NutshellAI 登录 · 回车打开浏览器选择服务器</Text>
           <Text color="gray">按 m 或 Tab 手动连接</Text>
         </>}
         {!attempt && direct && fields.map((f, i) => (
@@ -142,14 +142,14 @@ export function LoginScreen({ onSuccess, onError, initialServer = DEFAULT_SERVER
                 if (i < fields.length - 1) setFocus(i + 1)
                 else submit()
               }}
-              onTab={() => setFocus((i + 1) % (fields.length + Number(medBuddy)))}
+              onTab={() => setFocus((i + 1) % (fields.length + Number(nutshellAi)))}
             />
           </Box>
         ))}
-        {!attempt && direct && medBuddy && <Text color={focus === 3 ? 'cyan' : 'gray'}>使用 MedBuddy 登录{focus === 3 ? ' ← 回车打开' : ''}</Text>}
+        {!attempt && direct && nutshellAi && <Text color={focus === 3 ? 'cyan' : 'gray'}>使用 NutshellAI 登录{focus === 3 ? ' ← 回车打开' : ''}</Text>}
         {attempt && <>
           <Text color="cyan">{attempt.url}</Text>
-          <Text>请在浏览器完成短信验证；如果尚未设置用户名，请在 MedBuddy 认证页设置。</Text>
+          <Text>请在浏览器完成短信验证；如果尚未设置用户名，请在 NutshellAI 认证页设置。</Text>
           {attempt.manual ? <>
             <Text>把网页显示的登录码粘贴到这里并回车。Esc 取消。</Text>
             <TextInput value={code} mask onChange={setCode} onEscape={() => { activeAttempt.current++; attempt.close(); setAttempt(null) }} onSubmit={() => void complete(code.trim(), attempt)} />

@@ -1,8 +1,8 @@
 /**
- * skill-market/config.ts — MedBuddy 技能市场接入配置.
+ * skill-market/config.ts — NutshellAI 技能市场接入配置.
  *
  * 应用密钥只允许存在服务端:
- *   1. 环境变量 MEDBUDDY_MARKET_CLIENT_SECRET (优先)
+ *   1. 环境变量 NUTSHELLAI_MARKET_CLIENT_SECRET (优先)
  *   2. /data/protected_data/skill-market.json (chmod 600)
  *
  * 该文件由部署方写入, 不随代码分发; 前端只能读取 getPublicMarketConfig().
@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 
 const CONFIG_FILE = path.join('/data', 'protected_data', 'skill-market.json');
-const DEFAULT_API_BASE = 'https://medbuddy.me/open/v1';
+const DEFAULT_API_BASE = 'https://live.nutshellai.cn/open/v1';
 const DEFAULT_CLIENT_ID = 'mobius';
 
 /** 生产验签公钥 (随接入包交付, keyId → base64 raw 32 bytes). */
@@ -53,7 +53,7 @@ function readFileConfig(): { data: FileConfig; stamp: string } {
 }
 
 function parseEnvSigningKeys(): SigningKey[] | null {
-  const raw = (process.env.MEDBUDDY_MARKET_SIGNING_KEYS || '').trim();
+  const raw = (process.env.NUTSHELLAI_MARKET_SIGNING_KEYS || '').trim();
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -70,13 +70,13 @@ function parseEnvSigningKeys(): SigningKey[] | null {
 }
 
 export function getMarketConfig(): MarketConfig {
-  const envSecret = (process.env.MEDBUDDY_MARKET_CLIENT_SECRET || '').trim();
+  const envSecret = (process.env.NUTSHELLAI_MARKET_CLIENT_SECRET || '').trim();
   const { data, stamp } = readFileConfig();
   const envKey = [
-    process.env.MEDBUDDY_MARKET_API_BASE || '',
-    process.env.MEDBUDDY_MARKET_CLIENT_ID || '',
+    process.env.NUTSHELLAI_MARKET_API_BASE || '',
+    process.env.NUTSHELLAI_MARKET_CLIENT_ID || '',
     envSecret ? 'secret' : '',
-    process.env.MEDBUDDY_MARKET_SIGNING_KEYS || '',
+    process.env.NUTSHELLAI_MARKET_SIGNING_KEYS || '',
   ].join('|');
   const cacheKey = `${stamp}|${envKey}`;
   if (cache && cache.stamp === cacheKey) return cache.value;
@@ -91,8 +91,8 @@ export function getMarketConfig(): MarketConfig {
   const clientSecret = envSecret || String(data.client_secret || '').trim();
   const value: MarketConfig = {
     configured: !!clientSecret,
-    apiBase: (process.env.MEDBUDDY_MARKET_API_BASE || data.api_base || DEFAULT_API_BASE).replace(/\/+$/, ''),
-    clientId: (process.env.MEDBUDDY_MARKET_CLIENT_ID || data.client_id || DEFAULT_CLIENT_ID).trim(),
+    apiBase: (process.env.NUTSHELLAI_MARKET_API_BASE || data.api_base || DEFAULT_API_BASE).replace(/\/+$/, ''),
+    clientId: (process.env.NUTSHELLAI_MARKET_CLIENT_ID || data.client_id || DEFAULT_CLIENT_ID).trim(),
     clientSecret,
     signingKeys,
     maxDownloadBytes: Math.max(1, Number(data.max_download_bytes) || 200 * 1024 * 1024),
@@ -106,11 +106,11 @@ export function getPublicMarketConfig() {
   const cfg = getMarketConfig();
   return {
     configured: cfg.configured,
-    provider: 'medbuddy',
-    display_name: 'MedBuddy 技能市场',
+    provider: 'nutshellai',
+    display_name: 'NutshellAI 技能市场',
     api_base: cfg.apiBase,
     client_id: cfg.clientId,
-    market_url: 'https://medbuddy.me/',
+    market_url: 'https://live.nutshellai.cn/',
   };
 }
 

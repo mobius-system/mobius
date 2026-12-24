@@ -29,7 +29,7 @@ class InternalGatewayTest(unittest.TestCase):
         with TestClient(app, client=('127.0.0.1', 20000)) as client:
             self.assertFalse(any(path.startswith(PREFIX) for path in client.get('/openapi.json').json()['paths']))
             self.assertEqual(client.post(PREFIX + '/key', json=payload).status_code, 401)
-            self.assertEqual(client.post(PREFIX + '/key', headers={**headers, 'Host': 'medbuddy.me'}, json=payload).status_code, 401)
+            self.assertEqual(client.post(PREFIX + '/key', headers={**headers, 'Host': 'example.com'}, json=payload).status_code, 401)
             self.assertEqual(client.post(PREFIX + '/key', headers=headers, json={**payload, 'harness': 'other'}).status_code, 422)
             self.assertEqual(calls, [])
             self.assertEqual(client.get(PREFIX + '/models', headers=headers).json(), [['test-model', 'codex']])

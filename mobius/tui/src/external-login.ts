@@ -10,7 +10,7 @@ export async function startExternalLogin(server: string | null, manual: boolean,
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
   const url = new URL(server === null ? directoryUrl : `${server.replace(/\/+$/, '')}/api/auth/external/start`)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('MedBuddy 登录需要 HTTPS')
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('NutshellAI 登录需要 HTTPS')
   url.search = new URLSearchParams({ client: 'tui', state, code_challenge: challenge }).toString()
   let closed = false
   const listener = manual ? null : createServer((request, response) => {

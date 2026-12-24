@@ -1,5 +1,5 @@
 /**
- * skill-market/publish.ts — 把本地技能投稿到 MedBuddy 技能市场.
+ * skill-market/publish.ts — 把本地技能投稿到 NutshellAI 技能市场.
  *
  * 流程:
  *   本地技能目录 → 生成 manifest.json → 打包 ZIP → SHA-256 →
@@ -173,7 +173,7 @@ export async function publishSkill(input: PublishInput) {
     // 投稿失败时会被误判为「来自市场」。来源身份只用导入时写入的 origin/slug/version.
     Skills.updateMarketMeta(input.skillId, {
       categories,
-      submission_provider: 'medbuddy',
+      submission_provider: 'nutshellai',
       submission_slug: slug,
       submission_version: version,
       submission_sha256: sha256,

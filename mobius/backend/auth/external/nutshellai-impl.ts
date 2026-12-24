@@ -35,12 +35,12 @@ export class NutshellAiLoginProvider implements LoginProvider {
   readonly isLocal = false;
   readonly interactiveLogin = true;
   readonly supportsPasswordReauth = false;
-  readonly externalLoginProvider = 'medbuddy';
-  readonly externalLoginLabel = '使用 MedBuddy 登录';
-  readonly callbackCodeKey = 'medbuddy_code';
-  readonly passwordLoginDisabledMessage = '请使用 MedBuddy 登录';
-  readonly externalPasswordMessage = '外部登录账号请在 MedBuddy 认证页管理账号，Mobius 不保存密码';
-  readonly usernameRequiredMessage = '请返回 MedBuddy 认证页设置用户名';
+  readonly externalLoginProvider = 'nutshellai';
+  readonly externalLoginLabel = '使用 NutshellAI 登录';
+  readonly callbackCodeKey = 'nutshellai_code';
+  readonly passwordLoginDisabledMessage = '请使用 NutshellAI 登录';
+  readonly externalPasswordMessage = '外部登录账号请在 NutshellAI 认证页管理账号，Mobius 不保存密码';
+  readonly usernameRequiredMessage = '请返回 NutshellAI 认证页设置用户名';
 
   private readonly url: string;
   private readonly partnerKey: string;
@@ -106,7 +106,7 @@ export class NutshellAiLoginProvider implements LoginProvider {
     const code = typeof params.code === 'string' ? params.code : '';
     const state = typeof params.state === 'string' ? params.state : '';
     if (!CODE_PATTERN.test(code) || !STATE_PATTERN.test(state)) return { status: 400 };
-    return { redirect: `${this.origin}/#${new URLSearchParams({ medbuddy_code: code, state })}` };
+    return { redirect: `${this.origin}/#${new URLSearchParams({ nutshellai_code: code, state })}` };
   }
 
   /* 用 code + PKCE verifier 向外部认证站换取身份摘要。Exchange code + verifier for identity. */
@@ -135,7 +135,7 @@ export class NutshellAiLoginProvider implements LoginProvider {
       if (!upstream.ok) throw new Error('Provider rejected the request');
       identity = await upstream.json() as Record<string, unknown> | null;
     } catch {
-      return { ok: false, status: 503, json: { error: 'MedBuddy 登录暂不可用' } };
+      return { ok: false, status: 503, json: { error: 'NutshellAI 登录暂不可用' } };
     }
     if (identity?.ok !== true || identity.client_id !== clientId || identity.state !== state ||
         (serverIdPresent && identity.mobius_server_origin !== this.origin) ||

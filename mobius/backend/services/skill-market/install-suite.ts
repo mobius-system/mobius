@@ -181,7 +181,7 @@ export async function importSuite(options: ImportSuiteOptions) {
       assertSafeTree(skillRoot);
 
       const meta = {
-        provider: 'medbuddy',
+        provider: 'nutshellai',
         api_base: config.apiBase,
         slug: entry.slug,
         version: entry.version,
@@ -226,7 +226,7 @@ export async function importSuite(options: ImportSuiteOptions) {
     }
 
     const record: SuiteRecord = {
-      provider: 'medbuddy',
+      provider: 'nutshellai',
       slug: String(detail.slug),
       version: String(detail.version),
       name: detail.name || '',

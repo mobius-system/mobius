@@ -26,10 +26,10 @@ directoryButton.addEventListener("click", async () => {
   directoryStatus.textContent = "请在浏览器中选择服务器并完成登录…";
   try {
     const result = await desktop.directoryLogin();
-    if (!result.ok) throw new Error(result.error || "MedBuddy 登录失败");
+    if (!result.ok) throw new Error(result.error || "NutshellAI 登录失败");
     directoryStatus.textContent = "登录成功，正在打开工作台…";
   } catch (error) {
-    directoryStatus.textContent = error instanceof Error ? error.message : "MedBuddy 登录失败";
+    directoryStatus.textContent = error instanceof Error ? error.message : "NutshellAI 登录失败";
     directoryButton.disabled = false;
     submitEl.disabled = false;
   }

@@ -203,7 +203,7 @@ export function refreshSkillMarketSubmission(skillId: string) {
 }
 
 export type InstalledSuite = {
-  provider: 'medbuddy'
+  provider: 'nutshellai'
   slug: string
   version: string
   name?: string

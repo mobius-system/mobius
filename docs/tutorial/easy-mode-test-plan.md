@@ -150,7 +150,7 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 
 ---
 
-## 六·五、技能市场（MedBuddy，2026-11-12 新增）
+## 六·五、技能市场（NutshellAI，2026-11-12 新增）
 
 > 入口：左栏底部「记忆与技能」→「技能市场」Tab；深链 `?panel=context&tab=market`。
 > 常规模式 / 项目设置 / 新建 Skill 弹窗也复用同一市场组件。
@@ -241,7 +241,7 @@ node --require tsx/cjs tests/remote-device-names.js   # 设备别名 per-user
 |---|---|
 | 2026-11-04 | 初版：汇总欢迎页/执行页/跨设备/移动端/桌面/权限六大区，含 8 个自动化测试入口与 70+ 手工用例 |
 | 2026-11-04 | 审计并修复 5 个过时浏览器测试：登录凭据改 yiteam-admin；「切换=原地不变 URL」契约更新为「导航并携带会话」；顶栏新建/搜索/可视化在简易态按设计收起；VSCode 三栏布局收敛为文件编辑栏 |
-| 2026-11-12 | 接入 MedBuddy 技能市场：新增市场 Tab/面板/验签导入；欢迎页 Skill/Memory 拆双入口；执行页常驻 Skill/Memory 入口；新增 `tests/easy-skill-market.test.mjs` 与 MK1-MK16 |
+| 2026-11-12 | 接入 NutshellAI 技能市场：新增市场 Tab/面板/验签导入；欢迎页 Skill/Memory 拆双入口；执行页常驻 Skill/Memory 入口；新增 `tests/easy-skill-market.test.mjs` 与 MK1-MK16 |
 | 2026-11-12 | 技能来源徽标修复（技能路由补 `market` 字段）；套件安装上线：逐个成员验签、平铺安装、幂等复用、原子回滚、已安装套件卸载；新增 MK17-MK22 |
 | 2026-11-12 | 发布修复：manifest 必须带 1-16 个分类、导入技能默认 slug 加 `-mobius`、市场错误显示可读文案；会话 Skill 面板补来源徽标；用户消息悬停不再换时间（可复制）；欢迎页恢复「记忆和技能」单入口；新增 MK23-MK26 |
 | 2026-11-12 | 已导入/已安装状态反映到详情底部按钮；套件详情与列表提供「卸载套件」确认弹窗（列出成员）；搜索关键词高亮；新增 MK29-MK31 |

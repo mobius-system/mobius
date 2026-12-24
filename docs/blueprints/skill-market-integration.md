@@ -1,10 +1,10 @@
-# 极简模式接入 MedBuddy 技能市场 — 实现方案（v2 · 对齐正式接口）
+# 极简模式接入 NutshellAI 技能市场 — 实现方案（v2 · 对齐正式接口）
 
 > 日期：2026-11-12 ｜ 范围：Mobius 技能体系（极简模式 + 常规模式 + 后端 skills 路由）
-> 接口：MedBuddy 技能市场开放接口 v0.2（生产 `https://medbuddy.me/open/v1`）
+> 接口：NutshellAI 技能市场开放接口 v0.2（生产 `https://live.nutshellai.cn/open/v1`）
 > 状态：方案评审稿（未改代码）
 >
-> 目标：在**不改动 Mobius 内部技能编辑方式**的前提下，把 MedBuddy 技能市场接入
+> 目标：在**不改动 Mobius 内部技能编辑方式**的前提下，把 NutshellAI 技能市场接入
 > Mobius 的技能新建 / 技能库整理 / 会话注入链路。
 
 ---
@@ -23,7 +23,7 @@
 
 ## 2. 产品认知：技能市场的五个基本操作
 
-| 市场侧操作 | 产品含义 | MedBuddy 开放接口能力 | 对应 Mobius 落点 |
+| 市场侧操作 | 产品含义 | NutshellAI 开放接口能力 | 对应 Mobius 落点 |
 |---|---|---|---|
 | **技能市场** | 浏览、搜索、看详情、下载 | `GET /skills`、`GET /suites`、`GET /{kind}/{slug}/versions/{version}`、`/download` | 新增应用内市场面板（列表 + 搜索 + 详情 + 导入） |
 | **个人技能库** | 用户拥有/安装的技能集合 | 市场**不提供**个人库列表，只提供投稿状态查询 | 仍以 Mobius 本地技能库为唯一事实来源；本地记录投稿 ID |
@@ -31,7 +31,7 @@
 | **技能编辑** | 查看/修改 SKILL.md | 无 | **完全不动** |
 | **技能新建** | 手写 / 上传 / 从市场导入 | 目录 + 下载 | 现有 4 种方式之外增加「从技能市场导入」 |
 
-**核心判断**：MedBuddy 开放接口是 **只读目录 + 投稿审核** 模型，不是远程技能库。
+**核心判断**：NutshellAI 开放接口是 **只读目录 + 投稿审核** 模型，不是远程技能库。
 Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 - **导入** = 市场 ZIP → 验签 → 解包 → 落本地。
 - **导出** = 本地目录 → 打包 → 投稿 → 审核通过后进市场目录。
@@ -96,7 +96,7 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 | `SkillsManager` 头部 | 「技能市场」按钮（替换现有外链按钮位置） | 切到市场 Tab |
 | 会话 Skill 弹窗 | 右上角「去技能市场」 | 跳到 `?panel=context&tab=market`，保留会话 |
 | 常规模式 | `SkillsManager` 市场 Tab；`panels.tsx` 新建 Skill 弹窗同步 | 与极简模式共用组件 |
-| 外链兜底 | 市场面板内「在浏览器打开」 | 打开 MedBuddy 市场站点 |
+| 外链兜底 | 市场面板内「在浏览器打开」 | 打开 NutshellAI 市场站点 |
 
 > 不建议新增第 5 个一级导航，也不建议独立 `/skill-market` 路由：前者挤压导航，
 > 后者会让用户离开当前会话，违背极简模式「不打断」原则。
@@ -138,12 +138,12 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 │    └─ store.ts       投稿记录 / 幂等键 / 状态持久化                   │
 └──────────────────────────────┬───────────────────────────────────────┘
                                │ HTTPS + Bearer（服务端持有密钥）
-                     https://medbuddy.me/open/v1
+                     https://live.nutshellai.cn/open/v1
 ```
 
 ### 5.1 数据映射
 
-| 本地（Mobius） | 市场（MedBuddy） |
+| 本地（Mobius） | 市场（NutshellAI） |
 |---|---|
 | `SKILL.md` + 技能目录资源文件 | 技能 ZIP（`manifest.json` + `SKILL.md` + 附带文件） |
 | 技能目录名 | market `slug`（记录在旁路文件） |
@@ -155,8 +155,8 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 
 ```json
 {
-  "provider": "medbuddy",
-  "api_base": "https://medbuddy.me/open/v1",
+  "provider": "nutshellai",
+  "api_base": "https://live.nutshellai.cn/open/v1",
   "slug": "mobius-literature-outline",
   "version": "1.0.0",
   "sha256": "…",
@@ -178,7 +178,7 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 
 ### 6.1 鉴权与令牌
 
-- 端点：`POST https://medbuddy.me/open/v1/oauth/token`
+- 端点：`POST https://live.nutshellai.cn/open/v1/oauth/token`
 - HTTP Basic：用户名固定 `mobius`，密码为市场交付的应用密钥。
 - 表单：`grant_type=client_credentials`；scope 建议显式传
   `catalog:read package:download submission:write submission:read`
@@ -189,10 +189,10 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
   - 并发请求用 single-flight Promise，避免令牌风暴；
   - 业务请求 401 时清缓存并**只重试一次**。
 - 配置：
-  - `MEDBUDDY_MARKET_API_BASE`（默认 `https://medbuddy.me/open/v1`）
-  - `MEDBUDDY_MARKET_CLIENT_ID`（默认 `mobius`）
-  - `MEDBUDDY_MARKET_CLIENT_SECRET`（**密钥，单独交付**）
-  - `MEDBUDDY_MARKET_SIGNING_KEYS`（JSON，默认内置随附公钥）
+  - `NUTSHELLAI_MARKET_API_BASE`（默认 `https://live.nutshellai.cn/open/v1`）
+  - `NUTSHELLAI_MARKET_CLIENT_ID`（默认 `mobius`）
+  - `NUTSHELLAI_MARKET_CLIENT_SECRET`（**密钥，单独交付**）
+  - `NUTSHELLAI_MARKET_SIGNING_KEYS`（JSON，默认内置随附公钥）
   - 也可落在 `/data/protected_data/skill-market.json`（chmod 600），环境变量优先。
 - **密钥只存在服务端**；前端只能拿到「是否已配置」；日志脱敏。
 
@@ -398,7 +398,7 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
 1. **应用密钥未随消息交付**（接入说明写明「单独凭据渠道领取」）。
    需要把它写入服务器（不要贴进聊天记录）：建议
    `/data/protected_data/skill-market.json`（chmod 600）或环境变量
-   `MEDBUDDY_MARKET_CLIENT_SECRET`。拿到后才能联调目录/下载/投稿。
+   `NUTSHELLAI_MARKET_CLIENT_SECRET`。拿到后才能联调目录/下载/投稿。
 2. **技能 ZIP 的 `manifest.json` 完整规范未给出**（接入说明只写「按市场现行 ZIP 规则」）。
    需要以下任一：
    - 一份示例技能 ZIP 或 `manifest.json` 字段说明；
@@ -408,7 +408,7 @@ Mobius 内部仍以文件系统的 `SKILL.md` 目录为唯一事实来源：
    放在 M3。
 4. **是否有测试/预发环境**：目前只有生产。建议投稿联调用一个专门的测试 slug，
    避免污染正式目录；或由市场方提供测试租户。
-5. **市场站点链接格式**：如需「在浏览器打开」，需要知道详情页 URL 规则（`https://medbuddy.me/...`）。
+5. **市场站点链接格式**：如需「在浏览器打开」，需要知道详情页 URL 规则（`https://live.nutshellai.cn/...`）。
 
 ---
 
