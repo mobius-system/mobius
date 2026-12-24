@@ -1,0 +1,99 @@
+/**
+ * extension-bridge.ts — extension-scoped aliases for main-system capabilities.
+ *
+ * Extension frontends are only allowed to call /api/ext/*, /extension/<name>/* and
+ * the extension SDK. These aliases expose the minimum main-system routes they need
+ * (auth config/login, voice transcription, session read APIs, token stream) under
+ * /api/ext/* with an allowlist and extension-access checks.
+ */
+import express from 'express';
+import { authOrQuery } from '../middleware/auth';
+import { requireExtensionAccess } from '../services/extension-guest-agent';
+import { Sessions } from '../repositories/sessions';
+import { Projects } from '../repositories/projects';
+
+// Route modules use `export = router` / named router exports; require keeps the
+// CommonJS instance shared with server.js (same pattern as server.js mounts).
+const authRouter = require('./auth');
+const sessionsRouter = require('./sessions').router;
+const tokenStreamRouter = require('./token-stream-proxy').router;
+const assistantRouter = require('./assistant');
+
+/* Resolve an extension-owned session and verify the caller's extension access. */
+function checkExtensionSessionAccess(req: any, sessionId: string): { status: number; error: string } | null {
+  const session = Sessions.findById(sessionId);
+  if (!session) return { status: 404, error: '未找到' };
+  const project = session.project_id ? Projects.findById(session.project_id) : null;
+  if (!project || project.kind !== 'extension' || !project.extension_name) {
+    return { status: 403, error: '仅允许访问拓展会话' };
+  }
+  try {
+    requireExtensionAccess(req, project.extension_name);
+  } catch (error: any) {
+    return { status: error?.status || 500, error: error?.message || '拓展访问校验失败' };
+  }
+  return null;
+}
+
+/* /api/ext/auth/config and /api/ext/auth/login (same behavior as /api/auth). */
+export const extensionAuthRouter = express.Router();
+extensionAuthRouter.use((req, res, next) => {
+  const allowed = (req.method === 'GET' && (req.path === '/config' || req.path === '/branding'))
+    || (req.method === 'POST' && req.path === '/login');
+  if (!allowed) {
+    res.status(404).json({ error: '未找到拓展接口' });
+    return;
+  }
+  next();
+});
+extensionAuthRouter.use(authRouter);
+
+/* /api/ext/assistant/transcribe (same behavior as /api/assistant/transcribe). */
+export const extensionAssistantRouter = express.Router();
+extensionAssistantRouter.use((req, res, next) => {
+  if (req.method !== 'POST' || req.path !== '/transcribe') {
+    res.status(404).json({ error: '未找到拓展接口' });
+    return;
+  }
+  next();
+});
+extensionAssistantRouter.use(assistantRouter);
+
+/* /api/ext/sessions/:id/{events,status,groups,groups/:gid/entries} read APIs. */
+const SESSION_READ_PATH_RE = /^\/([^/]+)\/(?:events|status|groups(?:\/[^/]+\/entries)?)$/;
+export const extensionSessionsRouter = express.Router();
+extensionSessionsRouter.use(authOrQuery);
+extensionSessionsRouter.use((req, res, next) => {
+  const matched = req.method === 'GET' ? SESSION_READ_PATH_RE.exec(req.path || '') : null;
+  if (!matched) {
+    res.status(404).json({ error: '未找到拓展接口' });
+    return;
+  }
+  let sessionId = matched[1];
+  try { sessionId = decodeURIComponent(sessionId); } catch { /* keep raw */ }
+  const denied = checkExtensionSessionAccess(req, sessionId);
+  if (denied) {
+    res.status(denied.status).json({ error: denied.error });
+    return;
+  }
+  next();
+});
+extensionSessionsRouter.use(sessionsRouter);
+
+/* /api/ext/token_stream?session=<id> (same behavior as /api/token_stream, extension sessions only). */
+export const extensionTokenStreamRouter = express.Router();
+extensionTokenStreamRouter.use(authOrQuery);
+extensionTokenStreamRouter.use((req, res, next) => {
+  const sessionId = typeof req.query.session === 'string' ? req.query.session.trim() : '';
+  if (!sessionId) {
+    res.status(400).json({ error: 'session 必填' });
+    return;
+  }
+  const denied = checkExtensionSessionAccess(req, sessionId);
+  if (denied) {
+    res.status(denied.status).json({ error: denied.error });
+    return;
+  }
+  next();
+});
+extensionTokenStreamRouter.use(tokenStreamRouter);
