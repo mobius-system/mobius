@@ -114,7 +114,13 @@ raf = requestAnimationFrame(loop);
 // ── 实时 token 流 (SSE) ──────────────────────────────────────────────────
 function connectFeed() {
   try {
-    const es = new EventSource('/api/token_stream');
+    // token 流端点要求登录: EventSource 不能带 header, 所以把 JWT 放 query
+    // The token stream endpoint requires login; EventSource cannot send headers, so pass the JWT in the query
+    const streamToken = localStorage.getItem('cc-token') || '';
+    // 未登录不订阅, 避免 401 重连风暴
+    // Skip subscribing when logged out so EventSource does not retry against 401
+    if (!streamToken) return;
+    const es = new EventSource(`/api/token_stream?token=${encodeURIComponent(streamToken)}`);
     es.addEventListener('snapshot', (e) => {
       try {
         const data = JSON.parse(e.data);

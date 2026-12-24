@@ -28,7 +28,7 @@ def mount_gateway(app):
     from .medbuddy_adapter import catalog, key_issuer
 
     grants, secret = _settings()
-    issue_key = key_issuer(grants, os.environ['MOBIUS_AGENT_CONFIG_LEASE_KEY'])
+    issue_key = key_issuer()
     app.include_router(build_internal_router(secret=secret, catalog=catalog, issue_key=issue_key))
 
 

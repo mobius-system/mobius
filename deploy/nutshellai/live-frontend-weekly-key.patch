@@ -1,0 +1,299 @@
+--- a/src/lib/paths.ts
++++ b/src/lib/paths.ts
+@@ -17,6 +17,7 @@
+ export const USER_CODING_PLANS_PATH = '/console/account/plans'
+ export const USER_KEYS_PATH = '/console/account/keys'
+ export const USER_USAGE_PATH = '/console/account/usage'
++export const USER_WEEKLY_KEY_PATH = '/console/account/weekly-key'
+ export const USER_BALANCE_LEDGER_PATH = '/console/account/balance-ledger'
+ export const USER_TOPUP_HISTORY_PATH = '/console/account/topup-history'
+ export const USER_REDEMPTIONS_PATH = '/console/account/redemptions'
+--- a/src/app/layouts/AccountNavigation.tsx
++++ b/src/app/layouts/AccountNavigation.tsx
+@@ -1,5 +1,5 @@
+ import { Link, useRouterState } from '@tanstack/react-router'
+-import { Gauge, WalletCards, CreditCard, Bell, UserRound } from 'lucide-react'
++import { Gauge, WalletCards, CreditCard, Bell, UserRound, KeyRound } from 'lucide-react'
+ import { memo } from 'react'
+
+ import { ResponsiveSidebar } from '../../components/console/ConsoleNavigation'
+@@ -14,6 +14,7 @@
+       { path: paths.USER_CODING_PLANS_PATH, label: tx(locale, '我的套餐', 'My plan') },
+       { path: paths.USER_USAGE_PATH, label: tx(locale, '使用记录', 'Usage') },
+     ] },
++    { label: tx(locale, '刷新秘钥', 'Refresh key'), icon: KeyRound, pages: [{ path: paths.USER_WEEKLY_KEY_PATH, label: tx(locale, '刷新秘钥', 'Refresh key') }] },
+     { label: tx(locale, '钱包与账单', 'Wallet & billing'), icon: CreditCard, pages: [
+       { path: paths.USER_TOPUP_PATH, label: tx(locale, '钱包与充值', 'Wallet & top up') },
+       { path: paths.USER_BALANCE_LEDGER_PATH, label: tx(locale, '资金明细', 'Ledger') },
+--- a/src/lib/api/user-client.ts
++++ b/src/lib/api/user-client.ts
+@@ -240,6 +240,38 @@
+   })
+ }
+
++export interface WeeklyAvailKey {
++  api_key: string
++  role: string
++  expires_at: string
++  rotated: boolean
++}
++
++let previewWeeklyKeyState: WeeklyAvailKey = {
++  api_key: 'sk-nutshellai-preview0000000000000000000000000000000000000000000000000000000000',
++  role: 'weekly-avail-key',
++  expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
++  rotated: false,
++}
++
++export function getWeeklyAvailKey(signal?: AbortSignal): Promise<WeeklyAvailKey> {
++  if (publicConfig.previewWithoutLogin) return Promise.resolve({ ...previewWeeklyKeyState })
++  return userJson<WeeklyAvailKey>('/api/self/weekly-avail-key', { signal })
++}
++
++export function rotateWeeklyAvailKey(): Promise<WeeklyAvailKey> {
++  if (publicConfig.previewWithoutLogin) {
++    previewWeeklyKeyState = {
++      ...previewWeeklyKeyState,
++      api_key: `sk-nutshellai-preview${Math.random().toString(16).slice(2).padEnd(56, '0').slice(0, 56)}`,
++      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
++      rotated: true,
++    }
++    return Promise.resolve({ ...previewWeeklyKeyState })
++  }
++  return userJson<WeeklyAvailKey>('/api/self/weekly-avail-key/rotate', { method: 'POST' })
++}
++
+ export function listSelfKeys(signal?: AbortSignal): Promise<SelfKeyList> {
+   if (publicConfig.previewWithoutLogin) {
+     const keys = previewKeyStore()
+--- a/src/components/AccountOverview.tsx
++++ b/src/components/AccountOverview.tsx
+@@ -2,6 +2,7 @@
+ import { Link } from '@tanstack/react-router'
+ import { Wallet } from 'lucide-react'
+ import { AccountStanding } from './AccountStanding'
++import { WeeklyKeyCard } from './WeeklyKeyCard'
+ import { WalletCard } from './WalletCard'
+ import { useI18n } from '../i18n/I18nProvider'
+ import { PageHeader } from './console/ConsoleUi'
+@@ -17,6 +18,7 @@
+       <Link to={USER_TOPUP_PATH}><Wallet size={18} aria-hidden="true" />{t('account.topup')}</Link>
+     </nav>
+     <WalletCard overview />
++    <WeeklyKeyCard />
+     <AccountStanding />
+   </div>
+ })
+--- a/src/app/router.tsx
++++ b/src/app/router.tsx
+@@ -95,6 +95,7 @@
+ const UserInquiriesPage = lazyRouteComponent(() => import('./routes/user/UserInquiriesPage'), 'UserInquiriesPage')
+ const UserProfilePage = lazyRouteComponent(() => import('./routes/user/UserProfilePage'), 'UserProfilePage')
+ const UserCodingPlansPage = lazyRouteComponent(() => import('./routes/user/UserCodingPlansPage'), 'UserCodingPlansPage')
++const UserWeeklyKeyPage = lazyRouteComponent(() => import('./routes/user/UserWeeklyKeyPage'), 'UserWeeklyKeyPage')
+ const ModelCenterPage = lazyRouteComponent(() => import('./routes/AccountGuidePage'), 'AccountGuidePage')
+ const ExperienceCenterPage = lazyRouteComponent(() => import('./routes/AccountGuidePage'), 'AccountGuidePage')
+ const DataCenterPage = lazyRouteComponent(() => import('./routes/AccountGuidePage'), 'AccountGuidePage')
+@@ -125,6 +126,7 @@
+   ['/console/account/balance-ledger', '余额流水', 'Balance ledger'],
+   ['/console/account/profile', '个人中心', 'Profile'],
+   ['/console/account/plans', '模型套餐', 'Model plans'],
++  ['/console/account/weekly-key', '刷新秘钥', 'Refresh key'],
+   ['/console/admin/overview', '管理员总览', 'Admin overview'],
+   ['/console/admin/calls', '请求日志', 'Request log'],
+   ['/console/admin/recharges', '账户充值', 'Add funds'],
+@@ -660,6 +662,12 @@
+   component: UserUsagePage,
+ })
+
++const accountWeeklyKeyRoute = createRoute({
++  getParentRoute: () => accountRoute,
++  path: 'weekly-key',
++  component: UserWeeklyKeyPage,
++})
++
+ const accountBalanceLedgerRoute = createRoute({
+   getParentRoute: () => accountRoute,
+   path: 'balance-ledger',
+@@ -822,6 +830,7 @@
+       accountLiteratureRoute,
+       accountKeysRoute,
+       accountUsageRoute,
++      accountWeeklyKeyRoute,
+       accountBalanceLedgerRoute,
+       accountTopupHistoryRoute,
+       accountRedemptionsRoute,
+--- /dev/null
++++ b/src/components/WeeklyKeyCard.tsx
+@@ -0,0 +1,117 @@
++import { useQuery, useQueryClient } from '@tanstack/react-query'
++import { useState } from 'react'
++
++import { ActionButton } from './ActionButton'
++import { ModalDialog, Panel, StatusPanel } from './console/ConsoleUi'
++import { useI18n } from '../i18n/I18nProvider'
++import { getWeeklyAvailKey, rotateWeeklyAvailKey, type WeeklyAvailKey } from '../lib/api/user-client'
++import { copyText } from '../lib/clipboard'
++import { formatTime } from '../lib/format'
++import { ApiError } from '../lib/http'
++import { tx, type AppLocale } from '../lib/i18n'
++import '../design/weekly-key.css'
++
++function errorMessage(error: unknown, locale: AppLocale): string {
++  return error instanceof ApiError
++    ? error.detail || tx(locale, '请求失败', 'The request failed')
++    : error instanceof Error
++      ? error.message
++      : tx(locale, '请求失败', 'The request failed')
++}
++
++export function WeeklyKeyCard() {
++  const { locale } = useI18n()
++  const queryClient = useQueryClient()
++  const [copied, setCopied] = useState(false)
++  const [confirmOpen, setConfirmOpen] = useState(false)
++  const [rotating, setRotating] = useState(false)
++  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
++  const keyQuery = useQuery({
++    queryKey: ['user', 'weekly-avail-key'],
++    queryFn: ({ signal }) => getWeeklyAvailKey(signal),
++    staleTime: 0,
++    gcTime: 0,
++    refetchOnWindowFocus: false,
++    retry: false,
++  })
++  const data = keyQuery.data
++
++  async function copyKey() {
++    if (!data) return
++    setFeedback(null)
++    try {
++      await copyText(data.api_key)
++      setCopied(true)
++      setFeedback({ kind: 'success', text: tx(locale, '秘钥已复制', 'Key copied') })
++    } catch (error) {
++      setFeedback({ kind: 'error', text: errorMessage(error, locale) })
++    }
++  }
++
++  async function refreshKey() {
++    if (rotating) return
++    setRotating(true)
++    setFeedback(null)
++    try {
++      const next = await rotateWeeklyAvailKey()
++      queryClient.setQueryData<WeeklyAvailKey>(['user', 'weekly-avail-key'], next)
++      setCopied(false)
++      setConfirmOpen(false)
++      setFeedback({ kind: 'success', text: tx(locale, '秘钥已刷新，旧秘钥立即失效，请更新使用该秘钥的应用', 'Key refreshed. The old key is invalid now; update any app that uses it.') })
++    } catch (error) {
++      setFeedback({ kind: 'error', text: errorMessage(error, locale) })
++      throw error
++    } finally {
++      setRotating(false)
++    }
++  }
++
++  const heading = <Panel className="weekly-key-panel" title={tx(locale, 'NutshellAI 周期密钥', 'NutshellAI weekly key')}
++    hint={tx(locale, '每个账号一把，每 7 天自动刷新', 'One per account, refreshed every 7 days')}>
++    {keyQuery.isError ? (
++      <StatusPanel kind="error" title={tx(locale, '秘钥加载失败', 'Could not load key')} detail={errorMessage(keyQuery.error, locale)}
++        action={<ActionButton className="secondary-action" pending={keyQuery.isFetching} onClick={() => keyQuery.refetch()}>{tx(locale, '重试', 'Retry')}</ActionButton>} />
++    ) : !data ? (
++      <StatusPanel kind="loading" title={tx(locale, '正在获取秘钥', 'Loading key')} />
++    ) : (
++      <>
++        {feedback ? <div className={`inline-feedback feedback-${feedback.kind}`} role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</div> : null}
++        <code className="weekly-key-value">{data.api_key}</code>
++        <div className="weekly-key-meta">
++          <span>{tx(locale, '类型：weekly-avail-key', 'Type: weekly-avail-key')}</span>
++          <span>{tx(locale, `有效期至：${formatTime(data.expires_at, locale)}`, `Valid until: ${formatTime(data.expires_at, locale)}`)}</span>
++        </div>
++        <div className="weekly-key-actions">
++          <ActionButton className="secondary-action" pendingLabel={tx(locale, '正在复制', 'Copying…')} onClick={copyKey}>
++            {copied ? tx(locale, '已复制', 'Copied') : tx(locale, '复制秘钥', 'Copy key')}
++          </ActionButton>
++          <button className="primary-action" type="button" disabled={rotating} onClick={() => { setFeedback(null); setConfirmOpen(true) }}>
++            {tx(locale, '刷新秘钥', 'Refresh key')}
++          </button>
++        </div>
++        <p className="weekly-key-note">
++          {tx(locale, '这把秘钥用于在 Mobius 等应用中调用 NutshellAI 模型，用量记在当前账号。刷新后旧秘钥立即失效；到期后下一次读取会自动换新。', 'Use this key to call NutshellAI models from apps such as Mobius; usage bills the current account. Refreshing invalidates the old key immediately; an expired key is replaced automatically on the next read.')}
++        </p>
++      </>
++    )}
++  </Panel>
++
++  const confirm = <ModalDialog
++    open={confirmOpen}
++    title={tx(locale, '刷新秘钥', 'Refresh key')}
++    description={tx(locale, '刷新后旧秘钥立即失效，使用旧秘钥的应用会调用失败。', 'After refreshing, the old key stops working immediately and apps using it fail to call.')}
++    dangerous
++    closeDisabled={rotating}
++    onClose={() => { if (!rotating) setConfirmOpen(false) }}
++    footer={<>
++      <button className="secondary-action" type="button" disabled={rotating} onClick={() => setConfirmOpen(false)}>{tx(locale, '取消', 'Cancel')}</button>
++      <button className="danger-button" type="button" disabled={rotating} onClick={() => { void refreshKey().catch(() => undefined) }}>
++        {rotating ? tx(locale, '刷新中…', 'Refreshing…') : tx(locale, '确认刷新', 'Confirm refresh')}
++      </button>
++    </>}
++  >
++    <p>{tx(locale, '请确认要生成一把新的周期秘钥。', 'Confirm generating a new weekly key.')}</p>
++  </ModalDialog>
++
++  return <>{heading}{confirm}</>
++}
+--- /dev/null
++++ b/src/design/weekly-key.css
+@@ -0,0 +1,35 @@
++.weekly-key-panel .weekly-key-value {
++  display: block;
++  margin: 14px 0;
++  padding: 14px 16px;
++  border: 1px solid var(--console-line, #e2e6ee);
++  border-radius: 10px;
++  background: var(--console-bg, #f7f8fa);
++  color: var(--console-text, #1f2430);
++  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
++  font-size: 14px;
++  line-height: 1.6;
++  word-break: break-all;
++}
++.weekly-key-panel .weekly-key-meta {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px 20px;
++  margin: 0 0 14px;
++  color: var(--console-muted, #6b7280);
++  font-size: 13px;
++}
++.weekly-key-panel .weekly-key-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 10px;
++}
++.weekly-key-panel .weekly-key-note {
++  margin: 12px 0 0;
++  color: var(--console-muted, #6b7280);
++  font-size: 13px;
++  line-height: 1.6;
++}
++.weekly-key-panel .inline-feedback {
++  margin: 0 0 12px;
++}
+--- /dev/null
++++ b/src/app/routes/user/UserWeeklyKeyPage.tsx
+@@ -0,0 +1,13 @@
++import { PageHeader } from '../../../components/console/ConsoleUi'
++import { WeeklyKeyCard } from '../../../components/WeeklyKeyCard'
++import { useI18n } from '../../../i18n/I18nProvider'
++import { tx } from '../../../lib/i18n'
++
++export function UserWeeklyKeyPage() {
++  const { locale } = useI18n()
++  return <div className="console-portal">
++    <PageHeader eyebrow={tx(locale, '凭证管理', 'Credentials')} title={tx(locale, '刷新秘钥', 'Refresh key')}
++      description={tx(locale, '查看当前账号的 NutshellAI 周期秘钥，并可在需要时手动刷新。', 'View your account NutshellAI weekly key and refresh it manually when needed.')} />
++    <WeeklyKeyCard />
++  </div>
++}
