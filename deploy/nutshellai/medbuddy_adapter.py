@@ -56,9 +56,14 @@ async def _provision(grants: AgentConfigGrants, subject: UUID, target: str, expi
                     if error.code != 'api_key_not_found':
                         raise
                 await asyncio.to_thread(grants.forget_key, str(subject), item['id'])
+        # role='partner': account-only 模式只认 admin / 桌面设备 Key, 自助签发的 user Key
+        # 不进鉴权快照 (api_key_invalid). 该角色只能经本内部网关签发, 明文只回给 Mobius 服务端.
+        # role='partner': account-only mode only admits admin or desktop-device keys, so a
+        # self-service user key never enters the auth snapshot. Only this internal gateway
+        # issues the role, and the plaintext goes back to the Mobius server alone.
         result = await create_key(subject, CreateKeyBody(
             name=KEY_NAME, model_whitelist=[target], expires_at=expires_at,
-        ))
+        ), role='partner')
     except KeyServiceError as error:
         raise HTTPException(error.status_code, detail={'code': error.code, 'message': error.message}) from error
     await asyncio.to_thread(grants.remember_key, str(subject), result['api_key']['id'])

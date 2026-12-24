@@ -49,6 +49,7 @@ class MedBuddyAdapterTest(unittest.IsolatedAsyncioTestCase):
             lookup_account.assert_awaited_once_with({'sub': str(subject)}, include_wallet=False)
             owner, body = create_key.await_args.args
             self.assertEqual(owner, account)
+            self.assertEqual(create_key.await_args.kwargs, {'role': 'partner'})
             self.assertEqual(body.model_whitelist, ['claude-target'])
             self.assertEqual(grants.owned_keys(str(subject)), set())
             self.assertEqual(grants.owned_keys(str(account)), {47})

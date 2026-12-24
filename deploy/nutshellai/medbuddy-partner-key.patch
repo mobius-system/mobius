@@ -1,0 +1,46 @@
+diff --git a/utils/storage/pg_backend.py b/utils/storage/pg_backend.py
+--- a/utils/storage/pg_backend.py
++++ b/utils/storage/pg_backend.py
+@@ -78,8 +78,12 @@
+     # Old user-issued credentials stay in the ledger but no longer grant access.
+     # Desktop keys retain the session/auth_version/expiry checks above.
+     if account_only():
++        # 合作平台经服务端对接为其登录用户签发的短期 Key (role=partner) 也放行;
++        # 明文只留在对方服务端, 用量记在用户自己账上. 自助接口无法选择该角色.
++        # Partner platforms may issue short-lived keys for their verified users only
++        # through the server-to-server integration; self-service routes cannot pick this role.
+         return AUTH_SNAPSHOT_SQL + """
+-          and (k.role = 'admin' or exists (
++          and (k.role in ('admin', 'partner') or exists (
+             select 1 from public.desktop_device_keys d
+             where d.api_key_id = k.id and not d.logout_revoked
+           ))
+diff --git a/auth/key_service.py b/auth/key_service.py
+--- a/auth/key_service.py
++++ b/auth/key_service.py
+@@ -275,4 +275,11 @@
+-async def create_key(user_id, body: CreateKeyBody) -> dict:
++async def create_key(user_id, body: CreateKeyBody, *, role: str = "user") -> dict:
++    """为用户创建一把 API Key。
++
++    ``role`` 只能按关键字传入, 自助路由永远不会选择它; ``partner`` 留给已校验用户的
++    服务端对接 (明文不交给终端用户, 用量记在该用户账上)。
++    """
++    if role not in ("user", "partner"):
++        raise ValueError("role must be user|partner")
+     models = _normalize_models(body.model_whitelist)
+     allowed_ips = _normalize_ips(body.allowed_ips)
+     expires_at = _validate_expiry(body.expires_at, supplied=True)
+@@ -302,10 +309,10 @@
+                 f"""insert into public.api_keys (
+                       user_id, key_hash, key_prefix, name, role, status,
+                       quota_limit_cents, model_whitelist, allowed_ips, expires_at
+-                    ) values ($1,$2,$3,$4,'user','active',$5,$6,$7::inet[],$8)
++                    ) values ($1,$2,$3,$4,$9,'active',$5,$6,$7::inet[],$8)
+                     returning {KEY_COLUMNS}""",
+                 user_id, key_hash, plaintext[:11], body.name,
+-                body.quota_limit_cents, models, allowed_ips, expires_at,
++                body.quota_limit_cents, models, allowed_ips, expires_at, role,
+             )
+             await backend.notify_key_auth_change(
+                 conn, int(row["id"]), user_id, key_hash
