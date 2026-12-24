@@ -43,6 +43,7 @@ import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
 import { buildExtensionRsiInjection } from '../services/extension-rsi-widget';
+import { buildExtensionLoginInjection } from '../services/extension-login-widget';
 import { isWithin, joinWithin } from '../services/file-access';
 import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
 import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
@@ -702,6 +703,7 @@ staticRouter.get('/_ext/ext.js', sendExtSdk);
 
 const DESKTOP_PAGE_ACTIONS_FILE = path.join(__dirname, '..', 'assets', 'desktop-page-actions.js');
 const RSI_WIDGET_FILE = path.join(__dirname, '..', 'assets', 'extension-rsi-widget.js');
+const LOGIN_WIDGET_FILE = path.join(__dirname, '..', 'assets', 'extension-login-widget.js');
 const DESIGNER_EYE_PUBLIC_DIR = path.join(PUBLIC_DIR, 'designer-eye');
 
 const sendDesktopPageActions: express.RequestHandler = (_req, res) => {
@@ -719,6 +721,14 @@ const sendRsiWidget: express.RequestHandler = (_req, res) => {
 };
 staticRouter.get('/_sdk/rsi-widget.js', sendRsiWidget);
 staticRouter.get('/_ext/rsi-widget.js', sendRsiWidget);
+
+const sendLoginWidget: express.RequestHandler = (_req, res) => {
+  res.set('content-type', 'application/javascript; charset=utf-8');
+  res.set('cache-control', 'no-cache');
+  res.sendFile(LOGIN_WIDGET_FILE);
+};
+staticRouter.get('/_sdk/login-widget.js', sendLoginWidget);
+staticRouter.get('/_ext/login-widget.js', sendLoginWidget);
 
 const designerEyeStatic = express.static(DESIGNER_EYE_PUBLIC_DIR, {
   etag: true,
@@ -1052,8 +1062,9 @@ function injectDesktopHostBar(html: string, title: string, extensionName?: strin
   // 使用 defer 经典加载器，确保页面自带 import map 已解析后再启动 Designer Eye 模块图。
   // designer-eye/index.js 内部另有 window 单例保护。
   const designerEyeInjection = buildDesignerEyeLoaderInjection();
+  const loginInjection = extensionName ? buildExtensionLoginInjection(extensionName) : '';
   const rsiInjection = extensionName ? buildExtensionRsiInjection(extensionName) : '';
-  const injection = designerEyeInjection + desktopHostBarInjection(title) + desktopTabBarInjection() + rsiInjection;
+  const injection = designerEyeInjection + desktopHostBarInjection(title) + desktopTabBarInjection() + loginInjection + rsiInjection;
   if (/<head([^>]*)>/i.test(html)) {
     return html.replace(/<head([^>]*)>/i, `<head$1>\n${injection}`);
   }

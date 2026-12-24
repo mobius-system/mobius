@@ -49,16 +49,20 @@ function checkExtensionSessionAccess(req: any, sessionId: string): { status: num
   return null;
 }
 
-/* /api/ext/auth/config and /api/ext/auth/login (same behavior as /api/auth). */
+/* /api/ext/auth/{config,branding,me,external/start} and /api/ext/auth/login (same behavior as /api/auth). */
 export const extensionAuthRouter = express.Router();
 extensionAuthRouter.use((req, res, next) => {
-  const allowed = (req.method === 'GET' && (req.path === '/config' || req.path === '/branding'))
+  const allowed = (req.method === 'GET' && (req.path === '/config' || req.path === '/branding' || req.path === '/me' || req.path === '/external/start'))
     || (req.method === 'POST' && req.path === '/login');
   if (!allowed) {
     res.status(404).json({ error: '未找到拓展接口' });
     return;
   }
   next();
+});
+extensionAuthRouter.get('/me', authOrQuery, (req: express.Request, res: express.Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json((req as any).user);
 });
 extensionAuthRouter.use(authRouter);
 
