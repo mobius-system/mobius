@@ -23,6 +23,11 @@ const tokenStreamRouter = tokenStreamRouterModule.router;
 const assistantRouter = require('./assistant');
 const modelRegistry = require('../services/model-registry');
 const nonAdminProvider = require('../services/non-admin-model-provider');
+import {
+  postConsumeForClaims,
+  preConsumeForClaims,
+  verifyExtensionBillingToken,
+} from '../services/business-billing';
 
 /* Resolve an extension-owned session and verify the caller's extension access. */
 function checkExtensionSessionAccess(req: any, sessionId: string): { status: number; error: string } | null {
@@ -147,3 +152,41 @@ extensionModelsRouter.get('/', authOrQuery, async (req, res) => {
     res.status(error?.status || 500).json({ error: error?.message || '模型目录暂不可用' });
   }
 });
+
+/* /api/ext/business-billing/{pre,post}: internal bridge invoked by extension backends with a signed token. */
+export const extensionBusinessBillingRouter = express.Router();
+function billingBridgeRoute(kind: 'pre' | 'post'): express.RequestHandler {
+  return async (req: express.Request, res: express.Response) => {
+    try {
+      const claims = verifyExtensionBillingToken(req.headers.authorization);
+      const business = String((req.body && req.body.business) || '').trim();
+      if (!business) {
+        res.status(400).json({ ok: false, error: { type: 'business_billing_error', code: 'business_required', message: 'business 必填' } });
+        return;
+      }
+      if (kind === 'pre') {
+        const result = await preConsumeForClaims(claims, business);
+        res.status(result.status).json(result.body);
+        return;
+      }
+      const requestId = String((req.body && req.body.request_id) || '').trim();
+      if (!requestId) {
+        res.status(400).json({ ok: false, error: { type: 'business_billing_error', code: 'request_id_required', message: 'request_id 必填' } });
+        return;
+      }
+      const result = await postConsumeForClaims(claims, business, requestId);
+      res.status(result.status).json(result.body);
+    } catch (error: any) {
+      res.status(Number(error?.status) || 500).json({
+        ok: false,
+        error: {
+          type: 'business_billing_bridge_error',
+          code: error?.code || 'billing_bridge_error',
+          message: error?.message || '计费服务失败',
+        },
+      });
+    }
+  };
+}
+extensionBusinessBillingRouter.post('/pre', billingBridgeRoute('pre'));
+extensionBusinessBillingRouter.post('/post', billingBridgeRoute('post'));

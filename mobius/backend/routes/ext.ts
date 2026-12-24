@@ -45,6 +45,7 @@ import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader
 import { isWithin, joinWithin } from '../services/file-access';
 import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
 import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
+import { buildExtensionBusinessBillingContext } from '../services/business-billing';
 
 // ===== meta router =====
 const metaRouter = express.Router();
@@ -468,12 +469,14 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       const guest = ExtensionGuestRepo.findAgentBySessionId(sessionId);
       return guest && guestProfile && guest.project_id === project.id && guest.guest_uuid === guestProfile.guest_uuid ? guest : undefined;
     };
+    const businessBilling = buildExtensionBusinessBillingContext(user, extension_name);
     const result = await invokeHandler({
       entry,
       username: actor,
       display_name: user?.display_name || profile?.display_name,
       ext_main_payload: ext_main_payload === undefined ? {} : ext_main_payload,
       guestStorageDir,
+      business_billing: businessBilling,
       guestOperation: math && ['create_question', 'create_paper', 'ask_followup', 'delete_question'].includes(action)
         ? async (data: any) => {
           if (action === 'delete_question') {

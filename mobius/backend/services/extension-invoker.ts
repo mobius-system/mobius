@@ -32,7 +32,7 @@ import {
 
 const WORKER_BOOT_FILE = path.join(__dirname, 'extension-invoker-worker.js');
 
-function invokeHandler({ entry, username, display_name, ext_main_payload, readSessionStatuses, guestOperation, guestStorageDir }: any): Promise<any> {
+function invokeHandler({ entry, username, display_name, ext_main_payload, readSessionStatuses, guestOperation, guestStorageDir, business_billing }: any): Promise<any> {
   return new Promise((resolve) => {
     let settled = false;
     let timeout: NodeJS.Timeout;
@@ -49,6 +49,7 @@ function invokeHandler({ entry, username, display_name, ext_main_payload, readSe
           ext_data_dir: entry.data_dir,
           extension_name: entry.name,
           guestStorageDir,
+          business_billing: business_billing && typeof business_billing === 'object' ? business_billing : undefined,
           can_read_session_statuses: typeof readSessionStatuses === 'function',
           can_use_guest_operation: typeof guestOperation === 'function',
         },
