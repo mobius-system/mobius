@@ -35,5 +35,10 @@
       "payment_url": ""
     },
     "open": "developers"
+  },
+  "rsi": {
+    "enable": false,
+    "rsi_issue": "",
+    "rsi_session": ""
   }
 }
