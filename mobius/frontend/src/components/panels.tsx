@@ -4535,13 +4535,126 @@ function ModelAccessWizard({ onCreated }: { onCreated?: () => void }) {
   )
 }
 
-type AdminModelsMode = 'wizard' | 'file'
+type AdminModelsMode = 'wizard' | 'file' | 'nutshellai'
+
+type NutshellAIModelRow = { id: string; harness: 'codex' | 'claude-code' }
+
+// 果壳智算 (NutshellAI) 托管模型目录: 只读展示远程目录, 模型与计费由果壳智算统一管理.
+// NutshellAI managed model catalog: read-only view of the remote catalog.
+function NutshellAIModelsPanel() {
+  const [models, setModels] = useState<NutshellAIModelRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const load = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const data = await api('/api/admin/nutshellai-models') as { models?: NutshellAIModelRow[]; error?: string }
+      setModels(Array.isArray(data?.models) ? data.models : [])
+      if (data?.error) setError(data.error)
+    } catch (e: any) {
+      setModels([])
+      setError(e?.message || String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { load() }, [])
+
+  const groups: Array<{ harness: NutshellAIModelRow['harness']; label: string }> = [
+    { harness: 'claude-code', label: 'Claude Code' },
+    { harness: 'codex', label: 'Codex' },
+  ]
+
+  return (
+    <div className="rounded-lg border border-[var(--border-color)] bg-[var(--input-bg)] p-4">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+          以下模型由果壳智算 (NutshellAI) 统一提供并按用户账户计费，普通用户登录后自动可见；管理员无需在此配置。
+        </div>
+        <button type="button" onClick={load} disabled={loading}
+          className="inline-flex h-8 flex-shrink-0 items-center gap-1 rounded-md border border-[var(--border-color)] px-2.5 text-[length:var(--fs-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-60">
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}刷新
+        </button>
+      </div>
+
+      {error && (
+        <div className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[length:var(--fs-sm)] text-amber-400">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+          <Loader2 className="h-4 w-4 animate-spin" />正在加载果壳智算模型目录…
+        </div>
+      ) : models.length === 0 ? (
+        !error && (
+          <div className="py-6 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
+            果壳智算当前没有可用的模型
+          </div>
+        )
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {groups.map(group => {
+            const rows = models.filter(m => m.harness === group.harness)
+            return (
+              <div key={group.harness} className="rounded-md border border-[var(--border-color)] bg-[var(--bg-card)] p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[length:var(--fs-md)] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.label}</span>
+                  <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{rows.length} 个模型</span>
+                </div>
+                {rows.length === 0 ? (
+                  <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>暂无</div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {rows.map(row => (
+                      <span key={row.id}
+                        className="inline-flex items-center rounded-md border border-[var(--border-color)] px-2 py-1 font-mono text-[length:var(--fs-sm)]"
+                        style={{ color: 'var(--text-primary)' }}>
+                        {row.id}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function AdminModelsPanel() {
   const [mode, setMode] = useState<AdminModelsMode>('wizard')
   const [backend, setBackend] = useState<AdminModelsBackend>('claude-code')
   // 向导创建成功后 ping 一下文件配置子面板刷新 (子面板自身挂载时也会 load).
   const [wizardRefreshNonce, setWizardRefreshNonce] = useState(0)
+  // 是否启用果壳智算渠道 (NON_ADMIN_USER_MODEL_PROVIDER=nutshellai); 未就绪前保持旧文案.
+  // Whether the NutshellAI channel is active; keep legacy labels until loaded.
+  const [nutshellaiActive, setNutshellaiActive] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    api('/api/admin/model-provider')
+      .then((data: any) => { if (!cancelled) setNutshellaiActive(data?.provider === 'nutshellai') })
+      .catch(() => { if (!cancelled) setNutshellaiActive(false) })
+    return () => { cancelled = true }
+  }, [])
+
+  const tabs: Array<{ k: AdminModelsMode; label: string; desc: string; Icon: typeof WandSparkles }> = nutshellaiActive
+    ? [
+        { k: 'wizard', label: '向导模式（管理员专用模型）', desc: '逐步填写，自动生成配置', Icon: WandSparkles },
+        { k: 'file', label: '文件配置（管理员专用模型）', desc: '手动编辑三通道配置文件', Icon: FileText },
+        { k: 'nutshellai', label: '果壳智算模型', desc: '果壳智算统一提供，按用户计费', Icon: Sparkles },
+      ]
+    : [
+        { k: 'wizard', label: '向导模式', desc: '逐步填写，自动生成配置', Icon: WandSparkles },
+        { k: 'file', label: '文件配置', desc: '手动编辑三通道配置文件', Icon: FileText },
+      ]
 
   return (
     <section className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4" data-tour="admin-section-models">
@@ -4550,23 +4663,22 @@ function AdminModelsPanel() {
           模型接入
         </h3>
         <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
-          {mode === 'wizard'
-            ? '向导模式: 依次填写显示名称 / Harness / 模型真名 / 接入地址与秘钥, 自动生成配置文件'
-            : backend === 'claude-code'
-                ? '管理员导入的 Claude Code 模型走 --settings 直连, 不使用 proxychains'
-                : backend === 'codex'
-                  ? '管理员导入的 Codex 模型走 --profile <渠道>, 网络代理统一在系统设置按模型配置'
-                  : 'DeepSeek Harness 使用独立 Node 22 Runtime, 每个 Session 独立进程并保留原生会话'}
+          {mode === 'nutshellai'
+            ? '果壳智算模型: 由果壳智算 (NutshellAI) 统一提供并按用户账户计费, 管理员无需在此配置'
+            : mode === 'wizard'
+              ? '向导模式: 依次填写显示名称 / Harness / 模型真名 / 接入地址与秘钥, 自动生成配置文件'
+              : backend === 'claude-code'
+                  ? '管理员导入的 Claude Code 模型走 --settings 直连, 不使用 proxychains'
+                  : backend === 'codex'
+                    ? '管理员导入的 Codex 模型走 --profile <渠道>, 网络代理统一在系统设置按模型配置'
+                    : 'DeepSeek Harness 使用独立 Node 22 Runtime, 每个 Session 独立进程并保留原生会话'}
         </div>
       </div>
 
-      {/* 一级 Tab: 向导模式(默认) | 文件配置 —— 全宽卡片式, 两种接入方式一目了然
+      {/* 一级 Tab: 向导模式(默认) | 文件配置 | 果壳智算模型(仅 nutshellai 模式)
           (原有三通道整体移入文件配置作为二级 sub-tab) */}
-      <div className="mb-4 grid gap-2 sm:grid-cols-2" data-tour="admin-models-mode-tabs">
-        {([
-          { k: 'wizard', label: '向导模式', desc: '逐步填写，自动生成配置', Icon: WandSparkles },
-          { k: 'file', label: '文件配置', desc: '手动编辑三通道配置文件', Icon: FileText },
-        ] as Array<{ k: AdminModelsMode; label: string; desc: string; Icon: typeof WandSparkles }>).map(({ k, label, desc, Icon }) => {
+      <div className={`mb-4 grid gap-2 ${nutshellaiActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} data-tour="admin-models-mode-tabs">
+        {tabs.map(({ k, label, desc, Icon }) => {
           const active = mode === k
           return (
             <button key={k} type="button" onClick={() => setMode(k)}
@@ -4617,6 +4729,9 @@ function AdminModelsPanel() {
           </div>
           <FileModelsModeRenderer key={wizardRefreshNonce} backend={backend} />
         </div>
+      )}
+      {mode === 'nutshellai' && (
+        <NutshellAIModelsPanel />
       )}
     </section>
   )

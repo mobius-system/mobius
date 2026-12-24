@@ -41,6 +41,7 @@ import { isReservedAccount } from '../services/reserved-accounts';
 import { canCreateLocalAccount } from '../auth';
 import { UserBans } from '../repositories/user-bans';
 import { approveCloudUserAccess, cloudSubjectPattern, cloudWhitelistEnabled, pendingCloudUserAccess } from '../repositories/cloud-user-access';
+import { configuredNutshellAIAgentConfig, nonAdminModelProvider } from '../services/non-admin-model-provider';
 
 const router = express.Router();
 
@@ -1613,6 +1614,26 @@ router.post('/settings/proxy-envs-test', adminAuth, (req: express.Request, res: 
       });
   } catch (e) {
     res.status(500).json({ error: (e as Error)?.message || String(e) });
+  }
+});
+
+// ── 果壳智算渠道 (NutshellAI): 管理中心-模型接入 页签开关与只读模型目录 ──
+router.get('/model-provider', adminAuth, (_req: express.Request, res: express.Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ provider: nonAdminModelProvider() });
+});
+
+router.get('/nutshellai-models', adminAuth, async (_req: express.Request, res: express.Response) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (nonAdminModelProvider() !== 'nutshellai') {
+    res.json({ enabled: false, models: [] });
+    return;
+  }
+  try {
+    const models = await configuredNutshellAIAgentConfig().getModels();
+    res.json({ enabled: true, models });
+  } catch {
+    res.status(503).json({ enabled: true, models: [], error: '果壳智算模型目录暂不可用' });
   }
 });
 
