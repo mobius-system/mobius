@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /*
  * Move legacy math-student extension state into each visitor's configured
- * guest_storage_dir (Guests/<guest_uuid>/profile).
+ * guest_storage_dir (Guests/math-student/<guest_uuid>/profile).
  *
  * Older builds wrote questions.json/artifacts/uploads under
- * Guests/<username>/profile, Guests/<user_id>/profile or Guests/guest-<uuid>/profile.
- * The handler now only reads/writes Guests/<guest_uuid>/profile, so merge those
- * legacy directories into the matching visitor profile before deploying.
+ * Guests/math-student/<username>/profile, Guests/math-student/<user_id>/profile or
+ * Guests/math-student/guest-<uuid>/profile.
+ * The handler now only reads/writes Guests/math-student/<guest_uuid>/profile, so merge
+ * those legacy directories into the matching visitor profile before deploying.
  *
  * Usage:
  *   node scripts/migrate-math-student-guest-storage.js --db <path> --guests <Guests dir> [--apply]
  * Defaults: DB_PATH env / .deploy_data/data/test-gateway.db; EXTENSION_DATA_ROOT env /
- *           .deploy_data/protected_data/extension/math-student/Guests
+ *           .deploy_data/protected_data/extension/math-student/Guests/math-student
  */
 const fs = require('fs');
 const path = require('path');
@@ -26,8 +27,8 @@ const APPLY = process.argv.includes('--apply');
 const repoRoot = path.resolve(__dirname, '..', '..');
 const DB_PATH = arg('--db', process.env.DB_PATH || path.join(repoRoot, '.deploy_data', 'data', 'test-gateway.db'));
 const GUESTS_ROOT = path.resolve(arg('--guests', process.env.EXTENSION_DATA_ROOT
-  ? path.join(process.env.EXTENSION_DATA_ROOT, 'math-student', 'Guests')
-  : path.join(repoRoot, '.deploy_data', 'protected_data', 'extension', 'math-student', 'Guests')));
+  ? path.join(process.env.EXTENSION_DATA_ROOT, 'math-student', 'Guests', 'math-student')
+  : path.join(repoRoot, '.deploy_data', 'protected_data', 'extension', 'math-student', 'Guests', 'math-student')));
 const PROJECT_NAME = 'math-student';
 
 function log(...args) { console.log(...args); }
@@ -143,14 +144,14 @@ function main() {
     }
   }
 
-  // 1) Logged-in users: Guests/<user_id>/profile and Guests/<username>/profile -> Guests/<guest_uuid>/profile
+  // 1) Logged-in users: Guests/math-student/<user_id>/profile and Guests/math-student/<username>/profile -> Guests/math-student/<guest_uuid>/profile
   for (const [userId, profile] of profileByUser) {
     const target = path.join(GUESTS_ROOT, profile.guest_uuid, 'profile');
     migrateSource(path.join(GUESTS_ROOT, userId, 'profile'), target);
     const user = userById.get(userId);
     if (user?.username && user.username !== userId) migrateSource(path.join(GUESTS_ROOT, user.username, 'profile'), target);
   }
-  // 2) Anonymous guests: Guests/guest-<uuid>/profile -> Guests/<uuid>/profile
+  // 2) Anonymous guests: Guests/math-student/guest-<uuid>/profile -> Guests/math-student/<uuid>/profile
   for (const entry of fs.readdirSync(GUESTS_ROOT, { withFileTypes: true })) {
     if (!entry.isDirectory() || !entry.name.startsWith('guest-')) continue;
     const guestUuid = entry.name.slice('guest-'.length);

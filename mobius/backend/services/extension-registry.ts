@@ -220,8 +220,8 @@ function syncWithDb(found: Map<string, any>): void {
 function reload(): { count: number; errors: any[] } {
   const migrationErrors: any[] = [];
   try {
-    // 先把旧 guests/ 目录迁移为 Guests/，并同步更新已有访客会话的 mount_dir
-    // Migrate legacy guests/ directories to Guests/ and update stored guest agent mount_dir paths
+    // 先把旧 guests/ 与 Guests/ 迁移为 Guests/<extensionName>/，并同步更新已有访客会话的 mount_dir
+    // Migrate legacy guests/ and Guests/ dirs to Guests/<extensionName>/ and update stored guest mount_dir paths
     const dirMigration = migrateLegacyGuestDirs();
     if (dirMigration.migrated.length) {
       console.log(`[extension-registry] migrated guest dirs: ${dirMigration.migrated.join(', ')}`);
@@ -233,8 +233,8 @@ function reload(): { count: number; errors: any[] } {
     migrationErrors.push({ name: '__guest_dir_migration__', error: (e as Error).message });
   }
   try {
-    // 把启用了 guests 存储布局的拓展的旧 users/<key> 迁入 Guests/<key>/profile
-    // Move legacy users/<key> directories into Guests/<key>/profile for guest-storage extensions
+    // 把启用了 guests 存储布局的拓展的旧 users/<key> 迁入 Guests/<extensionName>/<key>/profile
+    // Move legacy users/<key> directories into Guests/<extensionName>/<key>/profile for guest-storage extensions
     const userDirMigration = migrateLegacyGuestUserDirs();
     if (userDirMigration.migrated.length) {
       console.log(`[extension-registry] migrated legacy user dirs: ${userDirMigration.migrated.join(', ')}`);

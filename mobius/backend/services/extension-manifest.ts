@@ -18,15 +18,18 @@ import { EXTENSION_ROOT, EXTENSION_DATA_ROOT } from '../config';
 
 export const MANIFEST_FILENAME = 'extension.json';
 
-/* Placeholder expanded to the extension's own data directory: EXTENSION_DATA_ROOT/<name>. */
-export const EXTENSION_DATA_ROOT_TOKEN = '{{EXTENSION_DATA_ROOT}}';
-const EXTENSION_DATA_ROOT_TOKEN_RE = /\{\{\s*EXTENSION_DATA_ROOT\s*\}\}/g;
+/* Placeholders: {{extensionDataRoot}} = ext_data_dir, {{extensionName}} = extension slug. */
+export const EXTENSION_DATA_ROOT_TOKEN = '{{extensionDataRoot}}';
+export const EXTENSION_NAME_TOKEN = '{{extensionName}}';
+const EXTENSION_DATA_ROOT_TOKEN_RE = /\{\{\s*(?:EXTENSION_DATA_ROOT|extensionDataRoot)\s*\}\}/gi;
+const EXTENSION_NAME_TOKEN_RE = /\{\{\s*extensionName\s*\}\}/g;
 
-/* Guest path templates use {{EXTENSION_DATA_ROOT}} = EXTENSION_DATA_ROOT/<name> (ext_data_dir). */
+/* Guest path templates live under <ext_data_dir>/Guests/<extensionName>/<guestUUID|Public>. */
 export const GUEST_PATH_DEFAULTS = Object.freeze({
-  mount_dir: '{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/work',
-  guest_storage_dir: '{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/profile',
-  public_storage_dir: '{{EXTENSION_DATA_ROOT}}/Guests/Public',
+  mount_dir: '{{extensionDataRoot}}/Guests/{{extensionName}}',
+  guest_agent_work_dir: '{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work',
+  guest_storage_dir: '{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/profile',
+  public_storage_dir: '{{extensionDataRoot}}/Guests/{{extensionName}}/Public',
 });
 
 /* Default guest-agent configuration shared by manifest filling and normalization. */
@@ -40,6 +43,7 @@ export function defaultGuestConfig(): any {
     skill_ids: [],
     memory_ids: [],
     mount_dir: GUEST_PATH_DEFAULTS.mount_dir,
+    guest_agent_work_dir: GUEST_PATH_DEFAULTS.guest_agent_work_dir,
     dirs: {
       guest_storage_dir: GUEST_PATH_DEFAULTS.guest_storage_dir,
       public_storage_dir: GUEST_PATH_DEFAULTS.public_storage_dir,
@@ -103,44 +107,84 @@ export function extensionDataDirFor(extName: string): string {
   return path.resolve(String(EXTENSION_DATA_ROOT), String(extName));
 }
 
-/* Expand {{EXTENSION_DATA_ROOT}} into the extension-level data directory. */
-export function expandExtensionDataRoot(extName: string, value: string): string {
-  return String(value || '').replace(EXTENSION_DATA_ROOT_TOKEN_RE, extensionDataDirFor(extName));
+/* Expand {{extensionDataRoot}} (and legacy {{EXTENSION_DATA_ROOT}}) + {{extensionName}}. */
+export function expandGuestTemplatePlaceholders(extName: string, value: string): string {
+  return String(value || '')
+    .replace(EXTENSION_DATA_ROOT_TOKEN_RE, extensionDataDirFor(extName))
+    .replace(EXTENSION_NAME_TOKEN_RE, String(extName));
 }
 
-/* Upgrade legacy guests/... templates to the new {{EXTENSION_DATA_ROOT}}/Guests/... layout. */
+/* Backwards-compatible alias used by older callers. */
+export function expandExtensionDataRoot(extName: string, value: string): string {
+  return expandGuestTemplatePlaceholders(extName, value);
+}
+
+/* Add {{extensionName}}/ after Guests/ when an old template lacks it. */
+function withExtensionNameSegment(rest: string, extName: string, field: string): string {
+  const fixPublic = (value: string) => (
+    field.endsWith('public_storage_dir') && value.toLowerCase() === 'public' ? 'Public' : value
+  );
+  const clean = String(rest || '').replace(/^\/+/, '');
+  if (/^\{\{\s*extensionName\s*\}\}(?:\/|$)/.test(clean) || clean === extName || clean.startsWith(`${extName}/`)) {
+    return clean;
+  }
+  return `${EXTENSION_NAME_TOKEN}/${fixPublic(clean)}`;
+}
+
+/*
+ * Upgrade legacy guest path templates to the latest
+ * {{extensionDataRoot}}/Guests/{{extensionName}}/... layout.
+ */
 export function upgradeLegacyGuestPathTemplate(extName: string, value: string, field = ''): string {
   const raw = String(value || '').trim().replace(/\\/g, '/');
   if (!raw) return raw;
-  const fixPublic = (rest: string) => (
-    field.endsWith('public_storage_dir') && rest.toLowerCase() === 'public' ? 'Public' : rest
-  );
   if (/^(?:\.\/)?guests\//i.test(raw)) {
     const rest = raw.replace(/^(?:\.\/)?guests\//i, '');
-    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(rest)}`;
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(rest, extName, field)}`;
   }
-  const tokenLegacy = /^\{\{\s*EXTENSION_DATA_ROOT\s*\}\}\/guests\/(.*)$/i.exec(raw);
+  const tokenLegacy = /^\{\{\s*(?:EXTENSION_DATA_ROOT|extensionDataRoot)\s*\}\}\/guests\/(.*)$/i.exec(raw);
   if (tokenLegacy) {
-    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(tokenLegacy[1])}`;
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(tokenLegacy[1], extName, field)}`;
   }
-  const legacyPrefix = `${extensionDataDirFor(extName).replace(/\\/g, '/')}/guests/`;
+  const extDataDir = extensionDataDirFor(extName).replace(/\\/g, '/');
+  const legacyPrefix = `${extDataDir}/guests/`;
   if (path.isAbsolute(raw) && raw.startsWith(legacyPrefix)) {
-    const rest = raw.slice(legacyPrefix.length);
-    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(rest)}`;
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(raw.slice(legacyPrefix.length), extName, field)}`;
+  }
+  // Previous default: .../Guests/<guestUUID>/... or .../Guests/Public without extensionName segment.
+  const tokenGuests = /^\{\{\s*(?:EXTENSION_DATA_ROOT|extensionDataRoot)\s*\}\}\/Guests\/(.*)$/i.exec(raw);
+  if (tokenGuests) {
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(tokenGuests[1], extName, field)}`;
+  }
+  if (/^(?:\.\/)?Guests\/(.+)$/.test(raw)) {
+    const rest = raw.replace(/^(?:\.\/)?Guests\//, '');
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(rest, extName, field)}`;
+  }
+  const absGuests = `${extDataDir}/Guests/`;
+  if (path.isAbsolute(raw) && raw.startsWith(absGuests)) {
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${withExtensionNameSegment(raw.slice(absGuests.length), extName, field)}`;
   }
   return raw;
 }
 
-/* Canonicalize any path inside the extension data directory into {{EXTENSION_DATA_ROOT}}/... form. */
+/* Canonicalize any path inside the extension data directory into {{extensionDataRoot}}/... form. */
 export function canonicalGuestPathTemplate(extName: string, value: string): string {
-  const raw = String(value || '').trim();
+  const raw = String(value || '').trim().replace(/\\/g, '/');
   if (!raw) return raw;
+  const tokenPrefix = /^\{\{\s*(?:EXTENSION_DATA_ROOT|extensionDataRoot)\s*\}\}\//i;
+  if (tokenPrefix.test(raw)) {
+    return raw.replace(tokenPrefix, `${EXTENSION_DATA_ROOT_TOKEN}/`);
+  }
   const extDataDir = extensionDataDirFor(extName);
-  const expanded = expandExtensionDataRoot(extName, raw);
+  const expanded = expandGuestTemplatePlaceholders(extName, raw);
   const abs = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(extDataDir, expanded);
   const rel = path.relative(extDataDir, abs);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return raw;
-  return `${EXTENSION_DATA_ROOT_TOKEN}/${rel.split(path.sep).join('/')}`;
+  const parts = rel.split(path.sep);
+  const tail = parts[0] === 'Guests' && parts[1] === String(extName)
+    ? ['Guests', EXTENSION_NAME_TOKEN, ...parts.slice(2)]
+    : parts;
+  return `${EXTENSION_DATA_ROOT_TOKEN}/${tail.join('/')}`;
 }
 
 /* Fill missing extension.json fields and return the canonical manifest plus a changed flag. */
@@ -181,6 +225,10 @@ export function fillManifestDefaults(extName: string, raw: any): { manifest: any
     // Blank path templates count as missing and fall back to defaults
     if (typeof source.guest.mount_dir === 'string' && !source.guest.mount_dir.trim()) {
       source.guest.mount_dir = GUEST_PATH_DEFAULTS.mount_dir;
+      changed = true;
+    }
+    if (typeof source.guest.guest_agent_work_dir === 'string' && !source.guest.guest_agent_work_dir.trim()) {
+      source.guest.guest_agent_work_dir = GUEST_PATH_DEFAULTS.guest_agent_work_dir;
       changed = true;
     }
     if (isPlainObject(source.guest.dirs)) {

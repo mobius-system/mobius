@@ -149,13 +149,16 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         <Field label="每位访客的并发会话上限" hint="0 表示不限">
           <input disabled={disabled} type="number" min={0} step={1} value={config.max_parallel_sessions ?? 0} onChange={(e) => patch({ max_parallel_sessions: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="guest agent mount dir (支持 {{EXTENSION_DATA_ROOT}} / {{guestUUID}} 占位符)" hint="默认 {{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/work；{{EXTENSION_DATA_ROOT}} 即该拓展数据目录；位于拓展 Guests/ 根内；容器同路径挂载">
+        <Field label="guest mount dir (拓展级 Guests 根目录，支持 {{extensionDataRoot}} / {{extensionName}} 占位符)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}；{{extensionDataRoot}} 即该拓展数据目录；容器同路径挂载">
           <input disabled={disabled} value={config.mount_dir || ''} onChange={(e) => patch({ mount_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="guest storage dir (guest profile，支持 {{EXTENSION_DATA_ROOT}} / {{guestUUID}} 占位符)" hint="默认 {{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/profile">
+        <Field label="guest agent work dir (访客工作目录，支持 {{extensionDataRoot}} / {{extensionName}} / {{guestUUID}} 占位符)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work；位于访客自己的子路径内">
+          <input disabled={disabled} value={config.guest_agent_work_dir || ''} onChange={(e) => patch({ guest_agent_work_dir: e.target.value })} className={inputCls} style={inputStyle} />
+        </Field>
+        <Field label="guest storage dir (guest profile，支持 {{extensionDataRoot}} / {{extensionName}} / {{guestUUID}} 占位符)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/profile">
           <input disabled={disabled} value={config.dirs?.guest_storage_dir || ''} onChange={(e) => patchDir('guest_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="public storage dir (支持 {{EXTENSION_DATA_ROOT}} 占位符，只读挂载)" hint="默认 {{EXTENSION_DATA_ROOT}}/Guests/Public">
+        <Field label="public storage dir (支持 {{extensionDataRoot}} / {{extensionName}} 占位符，只读挂载)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}/Public">
           <input disabled={disabled} value={config.dirs?.public_storage_dir || ''} onChange={(e) => patchDir('public_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
       </div>

@@ -2,9 +2,10 @@
  * extension-guest-config.ts — validation / path resolution for extension guest agent settings.
  *
  * All settings are stored in mobius/extension/<name>/extension.json (`guest` section).
- * Path templates use {{EXTENSION_DATA_ROOT}} = EXTENSION_DATA_ROOT/<name> (ext_data_dir),
- * e.g. {{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/work. Plain relative and absolute
- * values are canonicalized into this form; legacy guests/... paths are upgraded to Guests/.
+ * Path templates use {{extensionDataRoot}} = EXTENSION_DATA_ROOT/<name> (ext_data_dir)
+ * and {{extensionName}}, e.g. {{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work.
+ * Plain relative and absolute values are canonicalized into this form; legacy guests/...
+ * paths are upgraded to the Guests/<extensionName>/ layout.
  * Per-guest paths carry the `{{guestUUID}}` placeholder expanded when a guest is created.
  * Container mounts reuse the same absolute path (same-path bind mount).
  */
@@ -54,16 +55,17 @@ export interface GuestPathSet {
   virtualUserHome: string;
 }
 
-/* Return the absolute guests root directory for an extension: EXTENSION_DATA_ROOT/<name>/Guests. */
+/* Return the absolute guests root: <ext_data_dir>/Guests/<extensionName>. */
 export function guestsRootFor(extName: string): string {
-  return path.join(extensionDataDirFor(extName), 'Guests');
+  return path.join(extensionDataDirFor(extName), 'Guests', String(extName));
 }
 
 /* Default absolute directory templates for a project without stored guest config. */
-function defaultTemplates(extName: string): { mount_dir: string; guest_storage_dir: string; public_storage_dir: string } {
+function defaultTemplates(extName: string): { mount_dir: string; guest_agent_work_dir: string; guest_storage_dir: string; public_storage_dir: string } {
   const root = guestsRootFor(extName);
   return {
-    mount_dir: path.join(root, '{{guestUUID}}', 'work'),
+    mount_dir: root,
+    guest_agent_work_dir: path.join(root, '{{guestUUID}}', 'work'),
     guest_storage_dir: path.join(root, '{{guestUUID}}', 'profile'),
     public_storage_dir: path.join(root, 'Public'),
   };
@@ -102,7 +104,7 @@ function validateAbsoluteUnderRoot(value: string, field: string, root: string): 
   }
 }
 
-/* Resolve a stored template against {{EXTENSION_DATA_ROOT}} / EXTENSION_DATA_ROOT/<name>. */
+/* Resolve a stored template against {{extensionDataRoot}} / EXTENSION_DATA_ROOT/<name>. */
 function resolvePathTemplate(extName: string, value: string, field: string): string {
   const raw = String(value || '').trim();
   if (!raw) throw new Error(`${field} 不能为空`);
@@ -114,7 +116,7 @@ function resolvePathTemplate(extName: string, value: string, field: string): str
 
 /*
  * Validate one guest path template and return its canonical stored form
- * ({{EXTENSION_DATA_ROOT}}/... whenever it lives inside the extension data directory).
+ * ({{extensionDataRoot}}/... whenever it lives inside the extension data directory).
  */
 function normalizeGuestPathTemplate(
   extName: string,
@@ -123,7 +125,8 @@ function normalizeGuestPathTemplate(
   requireGuestUuid: boolean,
 ): string {
   const upgraded = upgradeLegacyGuestPathTemplate(extName, String(value || '').trim(), field);
-  if (requireGuestUuid && !upgraded.includes('{{guestUUID}}')) {
+  const hasGuestUuid = upgraded.includes('{{guestUUID}}');
+  if (requireGuestUuid && !hasGuestUuid) {
     throw new Error(`${field} 必须包含 {{guestUUID}} 以按访客隔离`);
   }
   const abs = resolvePathTemplate(extName, upgraded, field);
@@ -132,9 +135,9 @@ function normalizeGuestPathTemplate(
   if (expanded !== root && !expanded.startsWith(root + path.sep)) {
     throw new Error(`${field} 必须位于 ${root} 内`);
   }
-  // <guestUUID> 必须在顶层: mount_dir 与 guest_storage_dir 落在 Guests/<guestUUID>/ 下
-  // <guestUUID> must be top-level: mount_dir and guest_storage_dir live under Guests/<guestUUID>/
-  if (requireGuestUuid) {
+  // <guestUUID> 必须在顶层: 带占位符的路径必须落在 Guests/<extensionName>/<guestUUID>/ 下
+  // <guestUUID> must be top-level: templated paths must live under Guests/<extensionName>/<guestUUID>/
+  if (hasGuestUuid) {
     const guestTop = path.join(root, SAMPLE_GUEST_UUID);
     if (expanded !== guestTop && !expanded.startsWith(guestTop + path.sep)) {
       throw new Error(`${field} 必须位于 ${guestTop} 内`);
@@ -151,7 +154,8 @@ export function normalizeGuestConfig(project: any, raw: any): any {
   const src = raw && typeof raw === 'object' ? raw : {};
   const dirsSrc = src.dirs && typeof src.dirs === 'object' ? src.dirs : {};
 
-  const mountDir = normalizeGuestPathTemplate(extName, String(src.mount_dir || defaults.mount_dir).trim(), 'mount_dir', true);
+  const mountDir = normalizeGuestPathTemplate(extName, String(src.mount_dir || defaults.mount_dir).trim(), 'mount_dir', false);
+  const guestAgentWorkDir = normalizeGuestPathTemplate(extName, String(src.guest_agent_work_dir || src.guest_work_dir || defaults.guest_agent_work_dir).trim(), 'guest_agent_work_dir', true);
   const guestStorageDir = normalizeGuestPathTemplate(extName, String(dirsSrc.guest_storage_dir || defaults.dirs.guest_storage_dir).trim(), 'dirs.guest_storage_dir', true);
   const publicStorageDir = normalizeGuestPathTemplate(extName, String(dirsSrc.public_storage_dir || defaults.dirs.public_storage_dir).trim(), 'dirs.public_storage_dir', false);
 
@@ -167,6 +171,7 @@ export function normalizeGuestConfig(project: any, raw: any): any {
     max_parallel_sessions: readNonnegativeInteger(src.max_parallel_sessions, 'max_parallel_sessions'),
     session_prompt: prompt,
     mount_dir: mountDir,
+    guest_agent_work_dir: guestAgentWorkDir,
     model,
     skill_ids: contextIds(src.skill_ids),
     memory_ids: contextIds(src.memory_ids),
@@ -268,7 +273,13 @@ export function migrateLegacyGuestConfigs(): { migrated: number; dropped: boolea
   return { migrated, dropped, skipped };
 }
 
-/* Move legacy guests/ directories and stored guest agent mount_dir paths to the Guests/ layout. */
+/*
+ * Normalize on-disk guest directories into <ext_data_dir>/Guests/<extensionName>/:
+ *   - legacy guests/ -> Guests/
+ *   - entries directly under Guests/ (guest UUID dirs, user profile dirs, Public, _system)
+ *     are moved under Guests/<extensionName>/
+ *   - stored extension_guest_agents.mount_dir prefixes are rewritten accordingly
+ */
 export function migrateLegacyGuestDirs(): { migrated: string[]; skipped: string[] } {
   const migrated: string[] = [];
   const skipped: string[] = [];
@@ -280,39 +291,74 @@ export function migrateLegacyGuestDirs(): { migrated: string[]; skipped: string[
     if (!entry.isDirectory()) continue;
     const extName = entry.name;
     const extDataDir = path.join(root, extName);
-    const oldDir = path.join(extDataDir, 'guests');
-    const newDir = path.join(extDataDir, 'Guests');
+    const oldLower = path.join(extDataDir, 'guests');
+    const legacyUpper = path.join(extDataDir, 'Guests');
+    const newRoot = guestsRootFor(extName);
+    const migratedPrefixes: Array<[string, string]> = [];
     let moved = false;
     try {
-      if (fs.existsSync(oldDir)) {
-        if (!fs.existsSync(newDir)) { fs.renameSync(oldDir, newDir); moved = true; }
-        else { skipped.push(`${extName}: both guests/ and Guests/ exist`); }
+      if (fs.existsSync(oldLower)) {
+        if (!fs.existsSync(legacyUpper)) {
+          fs.renameSync(oldLower, legacyUpper);
+        } else {
+          movePathContents(oldLower, legacyUpper);
+          fs.rmSync(oldLower, { recursive: true, force: true });
+        }
+        migratedPrefixes.push([`${oldLower}${path.sep}`, `${newRoot}${path.sep}`]);
+        moved = true;
       }
-      if (fs.existsSync(newDir)) {
-        const oldPublic = path.join(newDir, 'public');
-        const newPublic = path.join(newDir, 'Public');
-        if (fs.existsSync(oldPublic) && !fs.existsSync(newPublic)) { fs.renameSync(oldPublic, newPublic); moved = true; }
+      if (fs.existsSync(legacyUpper)) {
+        fs.mkdirSync(newRoot, { recursive: true });
+        for (const child of fs.readdirSync(legacyUpper, { withFileTypes: true })) {
+          if (child.name === extName) continue;
+          let targetName = child.name;
+          if (targetName.toLowerCase() === 'public' && targetName !== 'Public' &&
+              !fs.existsSync(path.join(newRoot, 'Public')) && !fs.existsSync(path.join(newRoot, targetName))) {
+            targetName = 'Public';
+          }
+          const src = path.join(legacyUpper, child.name);
+          const dst = path.join(newRoot, targetName);
+          try {
+            if (!fs.existsSync(dst)) fs.renameSync(src, dst);
+            else if (child.isDirectory() && fs.statSync(dst).isDirectory()) {
+              movePathContents(src, dst);
+              fs.rmSync(src, { recursive: true, force: true });
+            } else {
+              skipped.push(`${extName}: migration target exists ${dst}`);
+            }
+            moved = true;
+          } catch (e) {
+            skipped.push(`${extName}/${child.name}: ${(e as Error).message}`);
+          }
+        }
+        if (path.resolve(legacyUpper) !== path.resolve(newRoot)) {
+          migratedPrefixes.push([`${legacyUpper}${path.sep}`, `${newRoot}${path.sep}`]);
+        }
       }
-      if (moved) {
-        // 更新已存访客会话的绝对 mount_dir 前缀
+      if (migratedPrefixes.length) {
+        // 更新已存访客会话的绝对 mount_dir 前缀 (避免重复添加 extensionName)
         // Rewrite stored absolute mount_dir prefixes for existing guest agents
         try {
           const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'extension_guest_agents'").get();
           if (table) {
             const rows = db.prepare('SELECT id, mount_dir FROM extension_guest_agents WHERE mount_dir IS NOT NULL').all() as Array<{ id: string; mount_dir: string }>;
-            const oldPrefix = `${oldDir}${path.sep}`;
+            const newPrefix = `${newRoot}${path.sep}`;
             const stmt = db.prepare('UPDATE extension_guest_agents SET mount_dir = ? WHERE id = ?');
             for (const row of rows) {
-              if (row.mount_dir === oldDir || row.mount_dir.startsWith(oldPrefix)) {
-                stmt.run(`${newDir}${row.mount_dir.slice(oldDir.length)}`, row.id);
+              if (row.mount_dir.startsWith(newPrefix)) continue;
+              for (const [oldPrefix, mapped] of migratedPrefixes) {
+                if (row.mount_dir === oldPrefix.slice(0, -1) || row.mount_dir.startsWith(oldPrefix)) {
+                  stmt.run(`${mapped}${row.mount_dir.slice(oldPrefix.length)}`, row.id);
+                  break;
+                }
               }
             }
           }
         } catch (e) {
           skipped.push(`${extName}: agent mount_dir update failed: ${(e as Error).message}`);
         }
-        migrated.push(extName);
       }
+      if (moved) migrated.push(extName);
     } catch (e) {
       skipped.push(`${extName}: ${(e as Error).message}`);
     }
@@ -338,7 +384,7 @@ function movePathContents(sourceDir: string, targetDir: string): void {
 
 /*
  * Move legacy per-user directories (<ext>/users/<key>) into the guest storage layout
- * (<ext>/Guests/<key>/profile) for extensions that opt into storage_layout=guests.
+ * (<ext>/Guests/<extensionName>/<key>/profile) for extensions with storage_layout=guests.
  */
 export function migrateLegacyGuestUserDirs(): { migrated: string[]; skipped: string[] } {
   const migrated: string[] = [];
@@ -381,14 +427,14 @@ export function migrateLegacyGuestUserDirs(): { migrated: string[]; skipped: str
   return { migrated, skipped };
 }
 
-/* Stable per-user directory key under Guests/<key> (same sanitization as extension handlers). */
+/* Stable per-user directory key under Guests/<extensionName>/<key> (same sanitization as handlers). */
 export function safeGuestUserKey(userKey: unknown): string {
   return String(userKey || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100) || 'unknown';
 }
 
 /*
  * Resolve configured guest mount/storage/public paths for a logged-in user's own subpath.
- * {{EXTENSION_DATA_ROOT}} expands to ext_data_dir and {{guestUUID}} to the user's key.
+ * {{extensionDataRoot}} expands to ext_data_dir and {{guestUUID}} to the user's key.
  */
 export function resolveGuestUserPaths(extName: string, userKey: unknown, config?: any): {
   guestKey: string;
@@ -411,11 +457,14 @@ export function resolveGuestUserPaths(extName: string, userKey: unknown, config?
     validateAbsoluteUnderRoot(expanded, field, guestsRootFor(extName));
     return path.resolve(expanded);
   };
-  const mountDir = resolveOne(cfg.mount_dir, 'mount_dir');
-  const storageDir = resolveOne(cfg.dirs?.guest_storage_dir, 'dirs.guest_storage_dir');
-  const publicDir = resolveOne(cfg.dirs?.public_storage_dir, 'dirs.public_storage_dir');
   const guestsRoot = guestsRootFor(extName);
   const guestRoot = path.join(guestsRoot, guestKey);
+  const defaultCfg = defaultGuestConfig();
+  const rawWorkDir = String(cfg.guest_agent_work_dir || cfg.guest_work_dir
+    || (cfg.mount_dir && String(cfg.mount_dir).includes('{{guestUUID}}') ? cfg.mount_dir : defaultCfg.guest_agent_work_dir)).trim();
+  const mountDir = resolveOne(rawWorkDir, 'guest_agent_work_dir');
+  const storageDir = resolveOne(cfg.dirs?.guest_storage_dir, 'dirs.guest_storage_dir');
+  const publicDir = resolveOne(cfg.dirs?.public_storage_dir, 'dirs.public_storage_dir');
   if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) {
     throw new Error('mount_dir 必须位于当前访客目录');
   }
@@ -429,8 +478,8 @@ export function resolveGuestUserPaths(extName: string, userKey: unknown, config?
 export function resolveGuestPaths(extName: string, guestUuid: string, config: any, sessionMountDir?: string | null): GuestPathSet {
   if (!GUEST_UUID_RE.test(String(guestUuid || ''))) throw new Error('guestUUID 非法');
   const defaults = defaultTemplates(extName);
-  // ✨ 核心：展开 {{EXTENSION_DATA_ROOT}} 与 {{guestUUID}} 得到访客真实绝对路径并校验边界
-  // ✨ Core: expand {{EXTENSION_DATA_ROOT}} and {{guestUUID}} into the guest's absolute path and validate bounds
+  // ✨ 核心：展开 {{extensionDataRoot}} 与 {{guestUUID}} 得到访客真实绝对路径并校验边界
+  // ✨ Core: expand {{extensionDataRoot}} and {{guestUUID}} into the guest's absolute path and validate bounds
   const extDataDir = extensionDataDirFor(extName);
   const resolveOne = (template: string, field: string): string => {
     const upgraded = upgradeLegacyGuestPathTemplate(extName, String(template || '').trim(), field);
@@ -442,11 +491,13 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
     validateAbsoluteUnderRoot(expanded, field, guestsRootFor(extName));
     return path.resolve(expanded);
   };
-  const mountDir = resolveOne(sessionMountDir || config?.mount_dir || defaults.mount_dir, 'mount_dir');
-  const storageDir = resolveOne(config?.dirs?.guest_storage_dir || defaults.guest_storage_dir, 'dirs.guest_storage_dir');
-  const publicDir = resolveOne(config?.dirs?.public_storage_dir || defaults.public_storage_dir, 'dirs.public_storage_dir');
   const guestsRoot = guestsRootFor(extName);
   const guestRoot = path.join(guestsRoot, guestUuid);
+  const rawMountDir = String(sessionMountDir || config?.guest_agent_work_dir || config?.guest_work_dir
+    || (config?.mount_dir && String(config.mount_dir).includes('{{guestUUID}}') ? config.mount_dir : defaults.guest_agent_work_dir)).trim();
+  const mountDir = resolveOne(rawMountDir, 'guest_agent_work_dir');
+  const storageDir = resolveOne(config?.dirs?.guest_storage_dir || defaults.guest_storage_dir, 'dirs.guest_storage_dir');
+  const publicDir = resolveOne(config?.dirs?.public_storage_dir || defaults.public_storage_dir, 'dirs.public_storage_dir');
   if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) throw new Error('mount_dir 必须位于当前访客目录');
   const homeDir = path.join(storageDir, 'home');
   const tmpDir = path.join(storageDir, 'tmp');
@@ -495,6 +546,7 @@ export function renderGuestPrompt(template: string, ctx: { guestUuid: string; pa
     guest_uuid: ctx.guestUuid,
     guest_dir: ctx.paths.guestRoot,
     mount_dir: ctx.paths.mountDir,
+    guest_agent_work_dir: ctx.paths.mountDir,
     guest_storage_dir: ctx.paths.storageDir,
     public_dir: ctx.paths.publicDir,
     question: String(ctx.question || ''),
