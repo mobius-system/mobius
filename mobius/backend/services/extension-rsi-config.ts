@@ -5,7 +5,7 @@
  *   - rsi.enable: boolean
  *   - rsi.rsi_issue: issue id under the same extension project (or empty)
  *   - rsi.rsi_session: session id under the selected issue / project (or empty)
- *   - rsi.leading_prompt: string prompt (or empty)
+ *   - rsi.leading_prompt: string prompt (defaults to DEFAULT_RSI_LEADING_PROMPT)
  */
 import { Issues } from '../repositories/issues';
 import { Sessions } from '../repositories/sessions';
