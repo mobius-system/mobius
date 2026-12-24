@@ -39,6 +39,7 @@
   "rsi": {
     "enable": false,
     "rsi_issue": "",
-    "rsi_session": ""
+    "rsi_session": "",
+    "leading_prompt": ""
   }
 }
