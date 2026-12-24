@@ -460,7 +460,8 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
   try {
     const math = extension_name === 'math-student';
     const action = ext_main_payload?.action;
-    const guestProfile = math && ['create_question', 'create_paper', 'ask_followup'].includes(action)
+    const mathStorageActions = new Set(['list_questions', 'create_question', 'create_paper', 'ask_followup', 'update_question', 'save_answer_artifact', 'get_answer_artifact', 'delete_question']);
+    const guestProfile = math && mathStorageActions.has(action)
       ? ensureExtensionGuestProfile(req, project, res.locals.extensionAccess.config) : profile;
     const guestStorageDir = math && guestProfile
       ? resolveGuestPaths(extension_name, guestProfile.guest_uuid, res.locals.extensionAccess.config).storageDir : undefined;
@@ -478,20 +479,18 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
         ? async (data: any) => {
           if (action === 'delete_question') {
             const guest = ownedGuest(data?.sessionId);
-            if (guest) await stopGuestAgent(guest.id, req);
-            const session = guest ? Sessions.findByIdForUser(guest.session_id, guest.virtual_user_id)
-              : user && !ExtensionGuestRepo.findAgentBySessionId(data?.sessionId) ? Sessions.findByIdForUser(data?.sessionId, user.id) : undefined;
+            if (!guest) return { found: false, terminated: false };
+            await stopGuestAgent(guest.id, req);
+            const session = Sessions.findByIdForUser(guest.session_id, guest.virtual_user_id);
             if (!session || session.project_id !== project.id) return { found: false, terminated: false };
-            const { bridge } = require('../bridge/instance');
-            const closed = guest ? null : await bridge.closeSessionAsync(session.session_id, session.model);
             Sessions.permanentDelete(session.session_id);
             require('../services/mobius-agent-history').deleteSessionData(session.session_id);
-            return { found: true, terminated: !!guest || !!closed?.killed };
+            return { found: true, terminated: true };
           }
           if (typeof data?.content !== 'string' || !data.content || data.content.length > 250000) throw new Error('访客提示词无效');
           const guest = action === 'ask_followup' ? ownedGuest(data.sessionId) : undefined;
           if (action === 'ask_followup' && guest) {
-            const executor = Users.findAuthById(guest.virtual_user_id);
+            const executor = Users.findById(guest.virtual_user_id);
             const result = await runSessionMessage({ user: executor, guestBillingActor: user, sessionId: guest.session_id,
               content: data.content, inputText: data.question, hasInputText: true, requestId: data.requestId,
               source: 'extension.math-student.ask-followup', kind: MOBIUS_KIND.extension });
@@ -503,7 +502,8 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
             if (!prior || prior.project_id !== project.id) throw new Error('该题没有可续聊的会话');
           }
           const created = await createGuestAgent({ extensionName: extension_name, req, input: data.question,
-            prepared: { content: data.content, model: user && nonAdminModelProvider() === 'nutshellai' ? data.model : undefined, requestId: data.requestId } });
+            prepared: { content: data.content, model: user?.role !== 'admin' && nonAdminModelProvider() === 'nutshellai'
+              ? data.model : 'deepseek-v4-flash', requestId: data.requestId } });
           const { id, session_id, project_id, issue_id, model } = created.agent;
           return { ok: true, id, session_id, project_id, issue_id, model };
         } : undefined,
@@ -511,27 +511,35 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
         ? (items: unknown[]) => {
           const statuses = [];
           const seen = new Set<string>();
-          const root = project.bind_path ? path.resolve(project.bind_path) : null;
           for (const item of items.slice(0, 200)) {
             const { session_id, active } = (item || {}) as { session_id?: unknown; active?: unknown };
             if (typeof session_id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(session_id)) continue;
             if (seen.has(session_id)) continue;
             seen.add(session_id);
             const guest = ownedGuest(session_id);
-            const session = guest ? Sessions.findByIdForUser(session_id, guest.virtual_user_id)
-              : user && !ExtensionGuestRepo.findAgentBySessionId(session_id) ? Sessions.findByIdForUser(session_id, user.id) : null;
+            if (!guest) {
+              // Legacy non-guest sessions: only read session metadata from the DB.
+              // Never probe project bind_path or flag files outside the guest storage dir.
+              const prior = user && !ExtensionGuestRepo.findAgentBySessionId(session_id)
+                ? Sessions.findByIdForUser(session_id, user.id) : null;
+              if (!prior || prior.project_id !== project.id) continue;
+              statuses.push({ session_id, agent_status: prior.agent_status, last_agent_event: prior.last_agent_event, last_active: prior.last_active, runtime: null,
+                ...(action === 'ask_followup' ? { round: 2 } : {}) });
+              continue;
+            }
+            const session = Sessions.findByIdForUser(session_id, guest.virtual_user_id);
             if (!session || session.project_id !== project.id) continue;
             const { agent_status, last_agent_event, last_active } = session;
             const last = Date.parse(last_agent_event || last_active || '');
             let runtime = null;
             if (active === true || ['running', 'waiting'].includes(agent_status || '') || !last || Date.now() - last < 10 * 60 * 1000) {
               try {
-                const { failed, working } = computeSessionRuntimeStatus({ session_id, model: session.model }, guest ? guestStorageDir : root);
+                const { failed, working } = computeSessionRuntimeStatus({ session_id, model: session.model }, guestStorageDir || null);
                 runtime = { failed, working };
               } catch { /* Keep the stored status when a runtime probe is unavailable. */ }
             }
             statuses.push({ session_id, agent_status, last_agent_event, last_active, runtime,
-              ...(action === 'ask_followup' && guest ? { round: getGroups(session_id).groups.length + 1 } : {}) });
+              ...(action === 'ask_followup' ? { round: getGroups(session_id).groups.length + 1 } : {}) });
           }
           return statuses;
         }

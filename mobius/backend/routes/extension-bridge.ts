@@ -32,11 +32,15 @@ function checkExtensionSessionAccess(req: any, sessionId: string): { status: num
   if (!project || project.kind !== 'extension' || !project.extension_name) {
     return { status: 403, error: '仅允许访问拓展会话' };
   }
+  let access: any;
   try {
-    requireExtensionAccess(req, project.extension_name);
+    access = requireExtensionAccess(req, project.extension_name);
   } catch (error: any) {
     return { status: error?.status || 500, error: error?.message || '拓展访问校验失败' };
   }
+  const user = access?.user;
+  if (!user) return { status: 401, error: '需要登录' };
+  if (session.user_id !== user.id) return { status: 403, error: '无权访问该会话' };
   return null;
 }
 

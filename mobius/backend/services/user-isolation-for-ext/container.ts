@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
+import { db } from '../../../db';
 import type { GuestPathSet } from '../extension-guest-config';
 import {
   containerNameFor, dockerSandboxAvailable, isDockerIsolation, sandboxImageRef,
@@ -101,16 +102,31 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   return name;
 }
 
-/* Reclaim only labelled guest containers after a full idle grace period. */
+/* Reclaim labelled guest containers after a full idle grace period. */
 export function reapIdleGuestContainers(now = Date.now()): void {
-  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`, '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}']);
+  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`,
+    '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}\t{{.Label "mobius.sandbox.guest"}}']);
   if (result.status !== 0) return;
   const activeProjects = new Set(ExtensionGuestRepo.listActiveAgents().map((agent) => agent.project_id));
   const present = new Set<string>();
   for (const row of result.stdout.trim().split('\n')) {
-    const [id, project] = row.split('\t');
+    const [id, project, guest] = row.split('\t');
     if (!id || !project) continue;
     present.add(id);
+    // Legacy shared-container layout (no per-guest label) does not isolate guests:
+    // retire it as soon as it is not hosting an active legacy session.
+    if (!guest) {
+      const userResult = docker(['inspect', id, '--format', '{{.Config.Labels "mobius.sandbox.user"}}']);
+      const userLabel = userResult.status === 0 ? userResult.stdout.trim() : '';
+      let active = false;
+      if (userLabel) {
+        try {
+          active = !!db.prepare("SELECT 1 FROM sessions_v2 WHERE user_id = ? AND agent_status IN ('running','waiting') LIMIT 1").get(userLabel);
+        } catch { active = false; }
+      }
+      if (!active && docker(['rm', '-f', id]).status === 0) lastActive.delete(id);
+      continue;
+    }
     if (activeProjects.has(project) || !lastActive.has(id)) lastActive.set(id, now);
     else if (now - lastActive.get(id)! >= SBX_IDLE_DESTROY_MS && docker(['rm', '-f', id]).status === 0) lastActive.delete(id);
   }
