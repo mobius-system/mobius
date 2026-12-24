@@ -41,7 +41,6 @@ import * as buildPipeline from '../services/extension-build-pipeline';
 // @ts-ignore — service 仍是 .js
 import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
-import { nonAdminModelProvider } from '../services/non-admin-model-provider';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
 import { isWithin, joinWithin } from '../services/file-access';
 import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
@@ -502,8 +501,7 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
             if (!prior || prior.project_id !== project.id) throw new Error('该题没有可续聊的会话');
           }
           const created = await createGuestAgent({ extensionName: extension_name, req, input: data.question,
-            prepared: { content: data.content, model: user?.role !== 'admin' && nonAdminModelProvider() === 'nutshellai'
-              ? data.model : 'deepseek-v4-flash', requestId: data.requestId } });
+            prepared: { content: data.content, requestId: data.requestId } });
           const { id, session_id, project_id, issue_id, model } = created.agent;
           return { ok: true, id, session_id, project_id, issue_id, model };
         } : undefined,

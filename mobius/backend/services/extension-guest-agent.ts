@@ -18,14 +18,14 @@ import { Issues } from '../repositories/issues';
 import { Sessions } from '../repositories/sessions';
 import { ExtensionGuestRepo } from '../repositories/extension-guest';
 import { effectiveProjectRole } from './access-control';
-import modelRegistry from './model-registry';
 import {
   ensureGuestDirectories, getExtensionProject, getExtensionProjectByName,
   getGuestConfig, renderGuestPrompt, resolveGuestPaths,
   virtualUsernameFor, GUEST_UUID_RE,
 } from './extension-guest-config';
+import { resolveGuestModelForRole } from './extension-guest-models';
 import { getGateDecision } from './extension-guest-billing';
-import { requireNutshellAIConfigGrant, resolveNutshellAIModelSelection, verifiedNutshellAISubject } from './non-admin-model-provider';
+import { requireNutshellAIConfigGrant, verifiedNutshellAISubject } from './non-admin-model-provider';
 import { assertGuestContainerAvailable } from './user-isolation-for-ext/container';
 import { runSessionMessage } from './session-message-runner';
 import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
@@ -405,7 +405,7 @@ export async function createGuestAgent(input: {
   input?: string;
   req: any;
   body?: any;
-  prepared?: { content: string; model?: string; requestId: string };
+  prepared?: { content: string; requestId: string };
 }): Promise<any> {
   requireExtensionAccess(input.req, input.extensionName);
   assertGuestAgentAvailable();
@@ -422,19 +422,15 @@ export async function createGuestAgent(input: {
   if (question.length > MAX_INPUT_LEN) throw httpError(`输入过长，请控制在 ${MAX_INPUT_LEN} 字以内`, 400);
   if (!question && !config.session_prompt) throw httpError('请输入内容', 400);
 
-  const modelKey = String(input.prepared?.model || config.model || '').trim();
-  if (!modelKey) throw httpError('该拓展项目尚未配置 guest agent 模型', 400, 'GUEST_MODEL_MISSING');
-  let resolvedModel;
-  if (nutshellSubject) {
-    try { resolvedModel = await resolveNutshellAIModelSelection(modelKey); }
-    catch { throw httpError('访客模型目录暂不可用', 503, 'GUEST_MODEL_CATALOG_UNAVAILABLE'); }
-  } else {
-    resolvedModel = modelRegistry.resolveSessionModelForCreate(modelKey);
+  // ✨ 核心：按请求者身份严格读取 extension.json 的模型字段，不做任何托底
+  // ✨ Core: read the role-specific model field strictly; no request/config/model fallback
+  const guestModelRole = billingActor?.role === 'admin' ? 'admin' : 'true_guest';
+  const guestModelField = guestModelRole === 'admin' ? 'guest_agent_model_for_admin' : 'guest_agent_model_for_true_guest';
+  const modelKey = config[guestModelField];
+  if (typeof modelKey !== 'string' || !modelKey.trim()) {
+    throw httpError(`该拓展项目未配置 ${guestModelField}`, 400, 'GUEST_MODEL_MISSING');
   }
-  if (!resolvedModel) throw httpError(`模型不可用：${modelKey}`, 400);
-  if (resolvedModel.backend !== 'tmux-claude-code') {
-    throw httpError(`guest agent 当前仅支持 claude-code 后端模型 (${resolvedModel.backend})`, 400, 'GUEST_BACKEND_UNSUPPORTED');
-  }
+  const resolvedModel = await resolveGuestModelForRole(guestModelRole, modelKey);
 
   // 计费闸门预检
   // Pre-check the resource consume gate before creating anything

@@ -78,7 +78,8 @@ import { verifySensitiveActionPassword } from '../services/sensitive-action-auth
 // @ts-ignore — service 仍是 .js
 import { recordAdminAuditIfCrossUser } from '../services/admin-audit';
 import { getGuestConfig, saveGuestConfig, normalizeGuestConfig } from '../services/extension-guest-config';
-import { configuredNutshellAIAgentConfig, nonAdminModelProvider, nutshellAIModelOption, resolveNutshellAIModelSelection } from '../services/non-admin-model-provider';
+import { resolveGuestModelForRole } from '../services/extension-guest-models';
+import { configuredNutshellAIAgentConfig, nonAdminModelProvider, nutshellAIModelOption } from '../services/non-admin-model-provider';
 import { assertGuestAgentAvailable } from '../services/extension-guest-agent';
 // @ts-ignore — service 仍是 .js
 import modelRegistry from '../services/model-registry';
@@ -2643,10 +2644,14 @@ router.get('/:id/extension-guest-model-options', auth, async (req: express.Reque
   }
   res.set('Cache-Control', 'private, no-store');
   try {
-    const options = nonAdminModelProvider() === 'nutshellai'
-      ? (await configuredNutshellAIAgentConfig().getModels()).map(nutshellAIModelOption)
-      : modelRegistry.listSessionModelOptions();
-    return res.json(options.filter(option => option.backend === 'tmux-claude-code'));
+    const localOptions = modelRegistry.listSessionModelOptions().filter(option => option.backend === 'tmux-claude-code');
+    if (nonAdminModelProvider() === 'nutshellai') {
+      const nutshellOptions = (await configuredNutshellAIAgentConfig().getModels())
+        .map(nutshellAIModelOption)
+        .filter(option => option.backend === 'tmux-claude-code');
+      return res.json({ provider: 'nutshellai', admin_options: localOptions, true_guest_options: nutshellOptions });
+    }
+    return res.json({ provider: 'share', admin_options: localOptions, true_guest_options: localOptions });
   } catch {
     return res.status(503).json({ error: '访客模型目录暂不可用' });
   }
@@ -2696,18 +2701,19 @@ router.patch('/:id/extension-guest-config', auth, async (req: express.Request, r
       external_urls: { ...base.external_urls, ...r.external_urls },
     };
     const normalized = normalizeGuestConfig(project, merged);
-    if (normalized.enabled) {
-      let option;
+    const modelChecks: Array<['admin' | 'true_guest', unknown]> = [
+      ['admin', normalized.guest_agent_model_for_admin],
+      ['true_guest', normalized.guest_agent_model_for_true_guest],
+    ];
+    for (const [role, modelKey] of modelChecks) {
+      if (!normalized.enabled && !modelKey) continue;
       try {
-        option = nonAdminModelProvider() === 'nutshellai'
-          ? await resolveNutshellAIModelSelection(normalized.model)
-          : modelRegistry.listSessionModelOptions().find(candidate => candidate.key === normalized.model);
-      } catch {
-        return res.status(503).json({ error: '访客模型目录暂不可用' });
+        await resolveGuestModelForRole(role, modelKey);
+      } catch (e: any) {
+        return res.status(e?.status || 400).json({ error: e?.message || '访客模型无效', code: e?.code || 'GUEST_MODEL_INVALID' });
       }
-      if (option?.backend !== 'tmux-claude-code') {
-        return res.status(400).json({ error: '请选择当前模式可用的访客模型' });
-      }
+    }
+    if (normalized.enabled) {
       try { assertGuestAgentAvailable(); } catch (e: any) {
         return res.status(e?.status || 503).json({ error: e?.message || 'guest agent 仅支持 docker 隔离模式', code: e?.code || 'DOCKER_MODE_REQUIRED' });
       }

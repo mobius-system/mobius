@@ -14,7 +14,11 @@ const extName = 'math-student-iso';
 const extensionRoot = path.join(root, 'extensions');
 fs.mkdirSync(path.join(extensionRoot, extName), { recursive: true });
 fs.writeFileSync(path.join(extensionRoot, extName, 'extension.json'), JSON.stringify({
-  name: extName, display_name: '高中教学辅助', guest: { enabled: true, open: 'developers' },
+  name: extName, display_name: '高中教学辅助', guest: {
+    enabled: true, open: 'developers',
+    guest_agent_model_for_admin: 'claude-example',
+    guest_agent_model_for_true_guest: 'claude-example',
+  },
 }));
 Object.assign(process.env, {
   MOBIUS_EXTENSION_ROOT: extensionRoot,

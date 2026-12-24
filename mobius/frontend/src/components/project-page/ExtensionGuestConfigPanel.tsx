@@ -25,7 +25,8 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   const [reason, setReason] = useState('')
   const [canEdit, setCanEdit] = useState(false)
   const [config, setConfig] = useState<any>(null)
-  const [models, setModels] = useState<any[]>([])
+  const [adminModels, setAdminModels] = useState<any[]>([])
+  const [trueGuestModels, setTrueGuestModels] = useState<any[]>([])
   const [contextOptions, setContextOptions] = useState<{ skills: PickItem[]; memories: PickItem[] }>({ skills: [], memories: [] })
   const [err, setErr] = useState('')
   const [okMsg, setOkMsg] = useState('')
@@ -47,10 +48,16 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   useEffect(() => { void load() }, [projectId])
   useEffect(() => {
     let active = true
-    setModels([])
-    api(`/api/projects/${projectId}/extension-guest-model-options`).then((arr: any) => {
-      const list = Array.isArray(arr) ? arr : (Array.isArray(arr?.options) ? arr.options : [])
-      if (active) setModels(list)
+    setAdminModels([]); setTrueGuestModels([])
+    api(`/api/projects/${projectId}/extension-guest-model-options`).then((r: any) => {
+      if (!active) return
+      if (Array.isArray(r)) {
+        setAdminModels(r); setTrueGuestModels(r)
+      } else {
+        const fallback = Array.isArray(r?.options) ? r.options : []
+        setAdminModels(Array.isArray(r?.admin_options) ? r.admin_options : fallback)
+        setTrueGuestModels(Array.isArray(r?.true_guest_options) ? r.true_guest_options : fallback)
+      }
     }).catch(() => { if (active) setErr('访客模型目录暂不可用') })
     return () => { active = false }
   }, [projectId])
@@ -120,11 +127,18 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
             <option value="everyone">所有人（含匿名访客）(everyone)</option>
           </select>
         </Field>
-        <Field label="模型" hint="当前仅支持 claude-code 后端模型">
-          <select disabled={disabled} value={config.model || ''} onChange={(e) => patch({ model: e.target.value })} className={inputCls} style={inputStyle}>
+        <Field label="Admin 使用的模型 guest_agent_model_for_admin" hint="admin 创建 guest agent 时使用；缺失/undefined/模型无效都会直接报错，不做托底。仅支持 claude-code 后端模型">
+          <select disabled={disabled} value={config.guest_agent_model_for_admin || ''} onChange={(e) => patch({ guest_agent_model_for_admin: e.target.value })} className={inputCls} style={inputStyle}>
             <option value="">请选择模型</option>
-            {models.map((m: any) => <option key={m.key} value={m.key}>{m.label || m.key}</option>)}
-            {config.model && !models.some((m: any) => m.key === config.model) && <option value={config.model}>{config.model}</option>}
+            {adminModels.map((m: any) => <option key={m.key} value={m.key}>{m.label || m.key}</option>)}
+            {config.guest_agent_model_for_admin && !adminModels.some((m: any) => m.key === config.guest_agent_model_for_admin) && <option value={config.guest_agent_model_for_admin}>{config.guest_agent_model_for_admin}</option>}
+          </select>
+        </Field>
+        <Field label="真实访客使用的模型 guest_agent_model_for_true_guest" hint="非 admin 访客创建 guest agent 时使用；缺失/undefined/模型无效都会直接报错，不做托底。仅支持 claude-code 后端模型">
+          <select disabled={disabled} value={config.guest_agent_model_for_true_guest || ''} onChange={(e) => patch({ guest_agent_model_for_true_guest: e.target.value })} className={inputCls} style={inputStyle}>
+            <option value="">请选择模型</option>
+            {trueGuestModels.map((m: any) => <option key={m.key} value={m.key}>{m.label || m.key}</option>)}
+            {config.guest_agent_model_for_true_guest && !trueGuestModels.some((m: any) => m.key === config.guest_agent_model_for_true_guest) && <option value={config.guest_agent_model_for_true_guest}>{config.guest_agent_model_for_true_guest}</option>}
           </select>
         </Field>
         <Field label="默认技能与记忆" hint="仅注入勾选的项目级或内置条目，不使用个人技能和记忆。">

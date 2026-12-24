@@ -40,6 +40,8 @@ export function defaultGuestConfig(): any {
     max_parallel_sessions: 0,
     session_prompt: '',
     model: '',
+    guest_agent_model_for_admin: undefined,
+    guest_agent_model_for_true_guest: undefined,
     skill_ids: [],
     memory_ids: [],
     mount_dir: GUEST_PATH_DEFAULTS.mount_dir,
@@ -91,6 +93,9 @@ function fillObjectDefaults(target: any, defaults: any): boolean {
   let changed = false;
   for (const [key, def] of Object.entries(defaults)) {
     if (isMissing(target[key])) {
+      // 默认值 undefined 的字段不自动填充：缺失时保持缺失，由 guest agent 校验显式报错.
+      // Fields whose default is undefined are left missing so guest-agent validation fails explicitly.
+      if (def === undefined) continue;
       target[key] = cloneJson(def);
       changed = true;
       continue;
