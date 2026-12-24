@@ -529,6 +529,30 @@ function adminReqUser(req: express.Request): { id: string; role: string; [k: str
   return (req as any).user as { id: string; role: string; [k: string]: any };
 }
 
+// 管理中心「项目权限」: 管理员需要看到并管理任意项目的成员角色, 不受项目成员/可见性限制.
+// Admin project-permissions panel: admins must see every project regardless of membership.
+router.get('/projects', adminAuth, (_req: express.Request, res: express.Response) => {
+  try {
+    const projects = (Projects.listAll() as any[])
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        kind: p.kind,
+        bind_path: p.bind_path,
+        extension_name: p.extension_name,
+        disabled: p.disabled,
+        created_by: p.created_by,
+        created_by_name: p.created_by_name,
+        created_by_username: p.created_by_username,
+      }))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN'));
+    res.json({ projects });
+  } catch (e) {
+    const err = e as RepoError;
+    res.status(err.status || 400).json({ error: err.message || String(e) });
+  }
+});
+
 router.get('/user-groups', adminAuth, (req: express.Request, res: express.Response) => {
   try {
     res.json(Users.listGroups());

@@ -420,8 +420,19 @@ function useErrorToast() {
 // ── 容器管理 (docker 用户隔离模式专属) ─────────────────────────────────────
 // 列出全部用户沙箱容器, 管理员可手动 重启 / 关闭; 附宿主侧 attach 命令,
 // 让管理员能直接进容器内 tmux 查看 agent (对应后端 /api/admin/sandboxes).
+type ExtensionSandboxRow = {
+  id: string
+  containerName: string
+  state: string
+  image: string
+  projectId: string
+  guestUuid: string | null
+  extensionName: string | null
+  projectName: string | null
+}
+
 function AdminSandboxesPanel() {
-  const [data, setData] = useState<{ method?: string; image?: string; idleDestroyMs?: number; sandboxes?: Array<Record<string, any>>; selfCheck?: { ok: boolean; ranAt: number; steps: Array<{ name: string; ok: boolean; detail: string }> } | null } | null>(null)
+  const [data, setData] = useState<{ method?: string; image?: string; idleDestroyMs?: number; sandboxes?: Array<Record<string, any>>; extensionSandboxes?: ExtensionSandboxRow[]; extensionSandboxesError?: string; selfCheck?: { ok: boolean; ranAt: number; steps: Array<{ name: string; ok: boolean; detail: string }> } | null } | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -461,8 +472,25 @@ function AdminSandboxesPanel() {
       setBusy(null)
     }
   }
+  const stopExtensionSandbox = async (sandbox: ExtensionSandboxRow) => {
+    if (!window.confirm(`确定关闭拓展访客容器 ${sandbox.containerName}？其中运行中的任务会一并终止。`)) return
+    setBusy(`extension:${sandbox.id}:stop`)
+    setNotice('')
+    setError('')
+    try {
+      await api(`/api/admin/sandboxes/extension/${encodeURIComponent(sandbox.id)}/stop`, { method: 'POST' })
+      setNotice(`已关闭 ${sandbox.containerName}`)
+      await load()
+    } catch (e) {
+      setError(friendlyApiError(e))
+    } finally {
+      setBusy(null)
+    }
+  }
   const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => {}) }
   const rows = data?.sandboxes || []
+  const extensionRows = data?.extensionSandboxes || []
+  const extensionStates: Record<string, string> = { running: '运行中', exited: '已停止', created: '已创建', paused: '已暂停', restarting: '重启中', removing: '删除中', dead: '异常退出' }
   const idleMs = Number(data?.idleDestroyMs) || 3 * 60 * 60 * 1000
   // 距上次活跃的相对时间
   const relActive = (ts: number) => {
@@ -481,8 +509,8 @@ function AdminSandboxesPanel() {
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
         <span>隔离方式: <span className="text-[var(--text-primary)]">{data?.method || '…'}</span></span>
         <span>镜像: <span className="text-[var(--text-primary)]">{data?.image || '—'}</span></span>
-        <span>共 {rows.length} 个容器</span>
-        <span>空闲 {Math.round(idleMs / 3_600_000)} 小时无鉴权请求即销毁</span>
+        <span>{data?.extensionSandboxesError ? `普通沙箱 ${rows.length} 个` : `共 ${rows.length + extensionRows.length} 个容器`}</span>
+        <span>普通沙箱空闲 {Math.round(idleMs / 3_600_000)} 小时无鉴权请求即销毁</span>
         <button type="button" onClick={() => void load()} className="rounded border border-[var(--border-color)] px-2 py-0.5 hover:bg-[var(--bg-hover)]">刷新</button>
       </div>
       {data?.selfCheck && (
@@ -513,11 +541,32 @@ function AdminSandboxesPanel() {
       )}
       {notice && <div className="rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs">{notice}</div>}
       {error && <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs">{error}</div>}
-      {rows.length === 0 && (
+      {data && !data.extensionSandboxesError && rows.length === 0 && extensionRows.length === 0 && (
         <div className="rounded border border-[var(--border-color)] px-3 py-6 text-center text-xs text-[var(--text-secondary)]">
-          当前没有运行中的沙箱容器（普通用户发起第一个任务时会自动创建）
+          当前没有沙箱容器（发起任务时会按需创建）
         </div>
       )}
+      {data?.extensionSandboxesError && <div className="rounded border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs">{data.extensionSandboxesError}</div>}
+      {extensionRows.map((sandbox) => (
+        <div key={sandbox.id} className="rounded-lg border border-[var(--border-color)] p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-[var(--text-primary)]">{sandbox.projectName || sandbox.extensionName || sandbox.projectId || '未知拓展'}</span>
+            <span className="rounded bg-[var(--bg-hover)] px-1.5 py-0.5 text-xs">拓展访客</span>
+            <span className={`rounded px-1.5 py-0.5 text-xs ${sandbox.state === 'running' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-[var(--bg-hover)] text-[var(--text-secondary)]'}`}>{extensionStates[sandbox.state] || sandbox.state}</span>
+            {['running', 'paused', 'restarting'].includes(sandbox.state) && (
+              <button type="button" disabled={!!busy} onClick={() => void stopExtensionSandbox(sandbox)}
+                className="ml-auto rounded border border-red-500/40 px-2.5 py-1 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50">
+                {busy === `extension:${sandbox.id}:stop` ? '关闭中…' : '关闭'}
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs text-[var(--text-secondary)]">
+            <span>容器: {sandbox.containerName}</span>
+            <span>镜像: {sandbox.image}</span>
+            {sandbox.guestUuid && <span>访客: {sandbox.guestUuid}</span>}
+          </div>
+        </div>
+      ))}
       {rows.map((sb) => (
         <div key={String(sb.user)} className="rounded-lg border border-[var(--border-color)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -8377,8 +8426,11 @@ type AdminPermissionProject = {
   name: string
   kind?: string
   bind_path?: string | null
+  extension_name?: string | null
+  disabled?: boolean | number
   created_by?: string
   created_by_name?: string
+  created_by_username?: string
 }
 
 type AdminPermissionMember = {
@@ -8416,13 +8468,13 @@ function AdminProjectPermissionsPanel() {
   const visibleProjects = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return projects
-    return projects.filter((p) => `${p.name || ''} ${p.id} ${p.created_by || ''}`.toLowerCase().includes(q))
+    return projects.filter((p) => `${p.name || ''} ${p.id} ${p.extension_name || ''} ${p.created_by || ''} ${p.created_by_username || ''}`.toLowerCase().includes(q))
   }, [projects, query])
 
   const loadProjects = async () => {
     setLoading(true)
     try {
-      const data = await api('/api/projects?all=true')
+      const data = await api('/api/admin/projects')
       const list = Array.isArray(data) ? data : (data?.projects || [])
       setProjects(list)
       if (!selectedId && list[0]?.id) setSelectedId(list[0].id)
@@ -8535,7 +8587,7 @@ function AdminProjectPermissionsPanel() {
           {visibleProjects.map((project) => (
             <button key={project.id} type="button" onClick={() => setSelectedId(project.id)} className="w-full rounded-md border px-3 py-2 text-left transition-colors" style={{ borderColor: selectedId === project.id ? 'rgba(96,165,250,0.55)' : 'transparent', background: selectedId === project.id ? 'rgba(59,130,246,0.12)' : 'transparent' }}>
               <div className="truncate text-[length:var(--fs-md)] font-medium" style={{ color: 'var(--text-primary)' }}>{project.name || project.id}</div>
-              <div className="mt-0.5 truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{project.kind || 'default'} · {project.created_by_name || project.created_by || '未知创建者'}</div>
+              <div className="mt-0.5 truncate text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>{project.kind === 'extension' ? (project.disabled ? '拓展(已失效)' : '拓展') : (project.kind || 'default')} · {project.created_by_name || project.created_by || '未知创建者'}</div>
             </button>
           ))}
           {!visibleProjects.length && <div className="py-6 text-center text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>暂无可管理项目</div>}
