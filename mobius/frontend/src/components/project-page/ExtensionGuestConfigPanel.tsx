@@ -162,6 +162,9 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         <Field label="每位访客的并发会话上限" hint="0 表示不限">
           <input disabled={disabled} type="number" min={0} step={1} value={config.max_parallel_sessions ?? 0} onChange={(e) => patch({ max_parallel_sessions: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
+        <Field label="每位访客每天反馈上限 max_feedback_a_guest_per_day" hint="每天每个访客只能反馈的次数上限，默认 5">
+          <input disabled={disabled} type="number" min={0} step={1} value={config.max_feedback_a_guest_per_day ?? 5} onChange={(e) => patch({ max_feedback_a_guest_per_day: Number(e.target.value) })} className={inputCls} style={inputStyle} />
+        </Field>
         <Field label="guest mount dir (拓展级 Guests 根目录，支持 {{extensionDataRoot}} / {{extensionName}} 占位符)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}；{{extensionDataRoot}} 即该拓展数据目录；容器同路径挂载">
           <input disabled={disabled} value={config.mount_dir || ''} onChange={(e) => patch({ mount_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
