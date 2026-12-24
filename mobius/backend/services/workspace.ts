@@ -4,6 +4,7 @@ import { spawnSync } from 'child_process';
 import { db } from '../../db';
 import { isWithin } from './file-access';
 import { guestPathsForSession } from './extension-guest-config';
+import { EXTENSION_DATA_ROOT } from '../config';
 
 interface SessionWorkspaceRow {
   project_id: string | null;
@@ -12,6 +13,8 @@ interface SessionWorkspaceRow {
   research_id: string | null;
   project_name: string | null;
   bind_path: string | null;
+  project_kind: string | null;
+  extension_name: string | null;
   use_worktree: number | null;
   worktree_branch: string | null;
   research_title: string | null;
@@ -61,8 +64,9 @@ function resolveSessionWorkspace(user: any, sessionId: string): any {
     return { error: `访客工作目录不可用：${(error as Error).message}` };
   }
   const session = db.prepare(`
-    SELECT s.project_id, s.issue_id, s.scope_type, s.research_id,
+    SELECT s.project_id, s.issue_id, s.scope_type, s.research_id, s.user_id,
            p.name as project_name, p.bind_path as bind_path,
+           p.kind as project_kind, p.extension_name as extension_name,
            i.use_worktree as use_worktree, i.worktree_branch as worktree_branch,
            r.title as research_title
     FROM sessions_v2 s
@@ -74,6 +78,30 @@ function resolveSessionWorkspace(user: any, sessionId: string): any {
 
   if (!session || !session.project_id) {
     return { error: 'Session 未关联到项目, 无法确定工作目录' };
+  }
+  // 隔离的普通用户运行拓展项目会话时，项目 bind_path 通常不在其沙箱挂载内；
+  // 使用该用户在本拓展下的私有数据目录作为 cwd (docker-sandbox 会挂载同一目录)。
+  // For isolated non-admin users, extension sessions run inside their per-user extension data
+  // directory (the same path is bind-mounted by docker-sandbox).
+  const extSessionUserId = user?.id || (session as any).user_id || null;
+  if (session.project_kind === 'extension' && session.extension_name && extSessionUserId) {
+    try {
+      const { isolationActiveFor } = require('./user-isolation');
+      if (isolationActiveFor(extSessionUserId)) {
+        const userExtRoot = path.join(String(EXTENSION_DATA_ROOT), String(session.extension_name), 'users', String(extSessionUserId));
+        const workDir = path.join(userExtRoot, 'work');
+        fs.mkdirSync(workDir, { recursive: true });
+        return {
+          workDir,
+          projectRoot: userExtRoot,
+          worktree: false,
+          branch: null,
+          projectName: session.project_name || '',
+        };
+      }
+    } catch (e) {
+      return { error: `拓展工作目录不可用：${(e as Error).message}` };
+    }
   }
   const bindPath = (session.bind_path || '').trim();
   if (!bindPath) {

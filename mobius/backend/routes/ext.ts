@@ -40,7 +40,6 @@ import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader
 import { isWithin, joinWithin } from '../services/file-access';
 import { requireExtensionAccess } from '../services/extension-guest-agent';
 import { resolveGuestPaths } from '../services/extension-guest-config';
-import { effectiveProjectRole } from '../services/access-control';
 
 // ===== meta router =====
 const metaRouter = express.Router();
@@ -463,7 +462,11 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       res.status(500).json({ ok: false, error: result.__error });
       return;
     }
-    if (!user || !effectiveProjectRole(user, project)) {
+    // 已登录且通过 requireExtensionAccess 的访客也可触发拓展自己的会话启动；
+    // 会话归属、模型权限与计费在 runSessionMessage 内继续校验。
+    // Logged-in guests admitted by requireExtensionAccess may start their own extension
+    // sessions; ownership, model access and billing are still enforced by runSessionMessage.
+    if (!user) {
       if (result.value && typeof result.value === 'object') delete result.value[POST_ACTIONS_KEY];
       res.json(result.value);
     } else {

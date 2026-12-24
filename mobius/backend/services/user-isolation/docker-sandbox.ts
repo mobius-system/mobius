@@ -20,7 +20,7 @@ import {
 import { exceptionPathsFor } from '../agent-sandbox';
 import { ensureTempRoot } from '../file-access';
 import { isReservedAccount } from '../reserved-accounts';
-import { APP_DIR } from '../../config';
+import { APP_DIR, EXTENSION_DATA_ROOT } from '../../config';
 import * as registry from './registry';
 import { sandboxEndpoint, startWithSandboxAddress, withSandboxAddress } from './network';
 
@@ -89,6 +89,17 @@ export function mountsFor(userId: string): Array<{ host: string; mode: 'rw' | 'r
 
   // 本人工作区 (含 .sbx-home 容器 HOME) 与例外项目
   for (const p of exceptionPathsFor(String(userId), null, workDir)) push(p, 'rw');
+  // 本人在各拓展项目下的私有数据目录 (题目产物 / 上传 / 提示词资料)
+  // Per-user extension data directories (artifacts, uploads, prompt assets).
+  try {
+    if (fs.existsSync(EXTENSION_DATA_ROOT)) {
+      for (const entry of fs.readdirSync(EXTENSION_DATA_ROOT, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const userData = path.join(EXTENSION_DATA_ROOT, entry.name, 'users', String(userId));
+        if (fs.existsSync(userData)) push(userData, 'rw');
+      }
+    }
+  } catch { /* best-effort */ }
   // per-user temp: TMPDIR 注入值与容器内路径一致 (display_images 产物后端可见)
   push(ensureTempRoot(userId), 'rw');
   // 本人 code-server 数据/扩展目录
