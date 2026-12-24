@@ -79,6 +79,7 @@ import { verifySensitiveActionPassword } from '../services/sensitive-action-auth
 import { recordAdminAuditIfCrossUser } from '../services/admin-audit';
 import { getGuestConfig, saveGuestConfig, normalizeGuestConfig } from '../services/extension-guest-config';
 import { resolveGuestModelForRole } from '../services/extension-guest-models';
+import { getRsiConfig, saveRsiConfig } from '../services/extension-rsi-config';
 import { configuredNutshellAIAgentConfig, nonAdminModelProvider, nutshellAIModelOption } from '../services/non-admin-model-provider';
 import { assertGuestAgentAvailable } from '../services/extension-guest-agent';
 // @ts-ignore — service 仍是 .js
@@ -668,6 +669,7 @@ interface ExtensionManifest {
   display_name: string;
   description: string;
   version: string;
+  rsi: { enable: boolean; rsi_issue: string; rsi_session: string };
 }
 
 interface ExtensionSkeletonResult {
@@ -694,6 +696,7 @@ function createExtensionSkeleton({ extensionName, displayName, description }: Ex
     display_name: safeDisplayName,
     description: safeDescription,
     version: '0.1.0',
+    rsi: { enable: false, rsi_issue: '', rsi_session: '' },
   };
 
   fs.mkdirSync(path.join(extRoot, 'backend'), { recursive: true });
@@ -2724,6 +2727,55 @@ router.patch('/:id/extension-guest-config', auth, async (req: express.Request, r
     res.json({ ok: true, config: saved });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message || '保存访客 Agent 配置失败' });
+  }
+});
+
+// ── 拓展项目 RSI 配置 (extension.json 顶层 rsi 段) ─────────────────────────
+// Extension RSI config endpoints (top-level rsi section in extension.json)
+router.get('/:id/extension-rsi-config', auth, (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const project = Projects.findById(String(req.params.id));
+  if (!project || project.kind !== 'extension') return res.status(404).json({ error: '未找到该拓展项目' });
+  const role = effectiveProjectRole(user, project);
+  if (user.role !== 'admin' && !role) return res.status(404).json({ error: '未找到该拓展项目' });
+  try {
+    const config = getRsiConfig(project);
+    const issues = (Issues.listForProject(project.id, undefined, user?.id) as any[])
+      .filter((issue: any) => canReadIssue(user, issue))
+      .map((issue: any) => ({ id: issue.id, title: issue.title, status: issue.status }));
+    let sessions: any[] = [];
+    if (config.rsi_issue) {
+      sessions = (Sessions.listForIssue(config.rsi_issue) as any[])
+        .filter((session: any) => canReadSession(user, session))
+        .map((session: any) => ({ session_id: session.session_id, name: session.name || '', issue_id: session.issue_id, model: session.model || '' }));
+    } else if (config.rsi_session) {
+      const session = Sessions.findById(config.rsi_session) as any;
+      if (session && session.project_id === project.id && canReadSession(user, session)) {
+        sessions = [{ session_id: session.session_id, name: session.name || '', issue_id: session.issue_id, model: session.model || '' }];
+      }
+    }
+    res.json({ ok: true, config, can_edit: user.role === 'admin' || role === 'owner' || role === 'developer', issues, sessions });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message || '读取 RSI 配置失败' });
+  }
+});
+
+// 修改 RSI 配置: 仅 owner/developer 或 admin
+router.patch('/:id/extension-rsi-config', auth, (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const project = Projects.findById(String(req.params.id));
+  if (!project || project.kind !== 'extension') return res.status(404).json({ error: '未找到该拓展项目' });
+  const role = effectiveProjectRole(user, project);
+  if (user.role !== 'admin' && role !== 'owner' && role !== 'developer') {
+    return res.status(403).json({ error: '只有项目所有者/开发者可以修改 RSI 配置' });
+  }
+  try {
+    const raw = req.body?.config && typeof req.body.config === 'object' ? req.body.config : req.body;
+    const saved = saveRsiConfig(project, raw, user.id);
+    try { require('../services/extension-registry').reload(); } catch {}
+    res.json({ ok: true, config: saved });
+  } catch (e: any) {
+    res.status(e?.status || 400).json({ error: e?.message || '保存 RSI 配置失败' });
   }
 });
 

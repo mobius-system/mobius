@@ -15,6 +15,7 @@ import { ProjectPackagePanel } from './ProjectPackagePanel'
 import { ProjectTodosPanel } from './ProjectTodosPanel'
 import { ProjectTeamPanel } from './ProjectTeamPanel'
 import { ExtensionGuestConfigPanel } from './ExtensionGuestConfigPanel'
+import { ExtensionRsiConfigPanel } from './ExtensionRsiConfigPanel'
 import { ProjectOverflowTabs, type OverflowTab } from './ProjectOverflowTabs'
 import { ExpandableTextarea } from '../expandable-textarea'
 import type { GitRepoDraft } from './types'
@@ -840,7 +841,10 @@ export function ProjectSettingsPanel({
       <div className={activePane === 'blueprints' && desktopWorkspace ? 'min-h-0 flex-1' : 'mt-3'}>
 
         {activePane === 'guest' && project.kind === 'extension' ? (
-          <ExtensionGuestConfigPanel projectId={project.id} />
+          <div>
+            <ExtensionGuestConfigPanel projectId={project.id} />
+            <ExtensionRsiConfigPanel projectId={project.id} />
+          </div>
         ) : activePane === 'assistant' && assistantProject && assistantAllowedFor(user) ? (
           <div className="p-3 w-full">
             <ProjectAssistantPresetPanel projectId={project.id} />

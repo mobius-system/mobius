@@ -32,6 +32,15 @@ export const GUEST_PATH_DEFAULTS = Object.freeze({
   public_storage_dir: '{{extensionDataRoot}}/Guests/{{extensionName}}/Public',
 });
 
+/* Default RSI configuration stored at extension.json top level (`rsi` section). */
+export function defaultRsiConfig(): any {
+  return {
+    enable: false,
+    rsi_issue: '',
+    rsi_session: '',
+  };
+}
+
 /* Default guest-agent configuration shared by manifest filling and normalization. */
 export function defaultGuestConfig(): any {
   return {
@@ -241,10 +250,17 @@ export function fillManifestDefaults(extName: string, raw: any): { manifest: any
     }
   }
 
+  if (isMissing(source.rsi) || !isPlainObject(source.rsi)) {
+    source.rsi = defaultRsiConfig();
+    changed = true;
+  } else if (fillObjectDefaults(source.rsi, defaultRsiConfig())) {
+    changed = true;
+  }
+
   // 固定字段顺序输出，未知字段保持原顺序追加在末尾
   // Emit known keys in fixed order, then append unknown keys in their original order
   const ordered: any = {};
-  for (const key of ['name', 'display_name', 'description', 'version', 'icon', 'project', 'guest']) {
+  for (const key of ['name', 'display_name', 'description', 'version', 'icon', 'project', 'guest', 'rsi']) {
     if (key in source) ordered[key] = source[key];
   }
   for (const key of Object.keys(source)) {
