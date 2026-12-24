@@ -164,12 +164,11 @@ export function normalizeGuestConfig(project: any, raw: any): any {
   if (!extName) throw new Error('不是拓展项目');
   const defaults = defaultGuestConfig();
   const src = raw && typeof raw === 'object' ? raw : {};
-  const dirsSrc = src.dirs && typeof src.dirs === 'object' ? src.dirs : {};
 
   const mountDir = normalizeGuestPathTemplate(extName, String(src.mount_dir || defaults.mount_dir).trim(), 'mount_dir', false);
   const guestAgentWorkDir = normalizeGuestPathTemplate(extName, String(src.guest_agent_work_dir || src.guest_work_dir || defaults.guest_agent_work_dir).trim(), 'guest_agent_work_dir', true);
-  const guestStorageDir = normalizeGuestPathTemplate(extName, String(dirsSrc.guest_storage_dir || defaults.dirs.guest_storage_dir).trim(), 'dirs.guest_storage_dir', true);
-  const publicStorageDir = normalizeGuestPathTemplate(extName, String(dirsSrc.public_storage_dir || defaults.dirs.public_storage_dir).trim(), 'dirs.public_storage_dir', false);
+  const guestStorageDir = normalizeGuestPathTemplate(extName, String(src.guest_storage_dir || defaults.guest_storage_dir).trim(), 'guest_storage_dir', true);
+  const publicStorageDir = normalizeGuestPathTemplate(extName, String(src.public_storage_dir || defaults.public_storage_dir).trim(), 'public_storage_dir', false);
 
   const prompt = String(src.session_prompt || '').slice(0, MAX_PROMPT_LEN);
   const guestModelForAdmin = readGuestModelField(src[GUEST_MODEL_FIELD_ADMIN]);
@@ -186,12 +185,10 @@ export function normalizeGuestConfig(project: any, raw: any): any {
     guest_agent_work_dir: guestAgentWorkDir,
     guest_agent_model_for_admin: guestModelForAdmin,
     guest_agent_model_for_true_guest: guestModelForTrueGuest,
+    guest_storage_dir: guestStorageDir,
+    public_storage_dir: publicStorageDir,
     skill_ids: contextIds(src.skill_ids),
     memory_ids: contextIds(src.memory_ids),
-    dirs: {
-      guest_storage_dir: guestStorageDir,
-      public_storage_dir: publicStorageDir,
-    },
     resource_consume_gate: normalizeGate(src.resource_consume_gate),
     custom_resource_gate: normalizeGate(src.custom_resource_gate),
     mock_token_balance: readNonnegativeInteger(src.mock_token_balance, 'mock_token_balance', 1000000),
@@ -265,10 +262,11 @@ export function migrateLegacyGuestConfigs(): { migrated: number; dropped: boolea
     try {
       const migratedGuest = { ...legacy };
       migratedGuest.mount_dir = stripLegacyGuestRoot(migratedGuest.mount_dir);
-      if (migratedGuest.dirs && typeof migratedGuest.dirs === 'object') {
-        migratedGuest.dirs = { ...migratedGuest.dirs };
-        migratedGuest.dirs.guest_storage_dir = stripLegacyGuestRoot(migratedGuest.dirs.guest_storage_dir);
-        migratedGuest.dirs.public_storage_dir = stripLegacyGuestRoot(migratedGuest.dirs.public_storage_dir);
+      if (migratedGuest.guest_storage_dir !== undefined) {
+        migratedGuest.guest_storage_dir = stripLegacyGuestRoot(migratedGuest.guest_storage_dir);
+      }
+      if (migratedGuest.public_storage_dir !== undefined) {
+        migratedGuest.public_storage_dir = stripLegacyGuestRoot(migratedGuest.public_storage_dir);
       }
       const normalized = normalizeGuestConfig({ extension_name: extName }, migratedGuest);
       const { manifest, changed } = fillManifestDefaults(extName, { ...current, guest: normalized });
@@ -479,13 +477,13 @@ export function resolveGuestUserPaths(extName: string, userKey: unknown, config?
   const rawWorkDir = String(cfg.guest_agent_work_dir || cfg.guest_work_dir
     || (cfg.mount_dir && String(cfg.mount_dir).includes('{{guestUUID}}') ? cfg.mount_dir : defaultCfg.guest_agent_work_dir)).trim();
   const mountDir = resolveOne(rawWorkDir, 'guest_agent_work_dir');
-  const storageDir = resolveOne(cfg.dirs?.guest_storage_dir, 'dirs.guest_storage_dir');
-  const publicDir = resolveOne(cfg.dirs?.public_storage_dir, 'dirs.public_storage_dir');
+  const storageDir = resolveOne(cfg.guest_storage_dir, 'guest_storage_dir');
+  const publicDir = resolveOne(cfg.public_storage_dir, 'public_storage_dir');
   if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) {
     throw new Error('mount_dir 必须位于当前访客目录');
   }
   if (storageDir !== guestRoot && !storageDir.startsWith(guestRoot + path.sep)) {
-    throw new Error('dirs.guest_storage_dir 必须位于当前访客目录');
+    throw new Error('guest_storage_dir 必须位于当前访客目录');
   }
   return { guestKey, guestsRoot, guestRoot, mountDir, storageDir, publicDir };
 }
@@ -516,8 +514,8 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
   const rawMountDir = String(sessionMountDir || config?.guest_agent_work_dir || config?.guest_work_dir
     || (config?.mount_dir && String(config.mount_dir).includes('{{guestUUID}}') ? config.mount_dir : defaults.guest_agent_work_dir)).trim();
   const mountDir = resolveOne(rawMountDir, 'guest_agent_work_dir');
-  const storageDir = resolveOne(config?.dirs?.guest_storage_dir || defaults.guest_storage_dir, 'dirs.guest_storage_dir');
-  const publicDir = resolveOne(config?.dirs?.public_storage_dir || defaults.public_storage_dir, 'dirs.public_storage_dir');
+  const storageDir = resolveOne(config?.guest_storage_dir || defaults.guest_storage_dir, 'guest_storage_dir');
+  const publicDir = resolveOne(config?.public_storage_dir || defaults.public_storage_dir, 'public_storage_dir');
   if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) throw new Error('mount_dir 必须位于当前访客目录');
   const homeDir = path.join(storageDir, 'home');
   const tmpDir = path.join(storageDir, 'tmp');

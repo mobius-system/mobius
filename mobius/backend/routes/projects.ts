@@ -2695,7 +2695,6 @@ router.patch('/:id/extension-guest-config', auth, async (req: express.Request, r
     const r = raw && typeof raw === 'object' ? raw : {};
     const merged = {
       ...base, ...r,
-      dirs: { ...base.dirs, ...r.dirs },
       resource_consume_gate: { ...base.resource_consume_gate, ...r.resource_consume_gate },
       custom_resource_gate: { ...base.custom_resource_gate, ...r.custom_resource_gate },
       external_urls: { ...base.external_urls, ...r.external_urls },

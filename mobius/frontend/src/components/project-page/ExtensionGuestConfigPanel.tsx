@@ -63,7 +63,6 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
   }, [projectId])
 
   const patch = (p: any) => setConfig((c: any) => ({ ...(c || {}), ...p }))
-  const patchDir = (k: string, v: string) => patch({ dirs: { ...(config?.dirs || {}), [k]: v } })
   const patchGate = (k: string, v: any) => patch({ resource_consume_gate: { ...(config?.resource_consume_gate || {}), [k]: v } })
   const patchCustomGate = (key: string, value: string) => patch({ custom_resource_gate: { ...(config?.custom_resource_gate || {}), [key]: value } })
   const patchUrl = (v: string) => patch({ external_urls: { ...(config?.external_urls || {}), payment_url: v } })
@@ -170,10 +169,10 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
           <input disabled={disabled} value={config.guest_agent_work_dir || ''} onChange={(e) => patch({ guest_agent_work_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="guest storage dir (guest profile，支持 {{extensionDataRoot}} / {{extensionName}} / {{guestUUID}} 占位符)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/profile">
-          <input disabled={disabled} value={config.dirs?.guest_storage_dir || ''} onChange={(e) => patchDir('guest_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
+          <input disabled={disabled} value={config.guest_storage_dir || ''} onChange={(e) => patch({ guest_storage_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
         <Field label="public storage dir (支持 {{extensionDataRoot}} / {{extensionName}} 占位符，只读挂载)" hint="默认 {{extensionDataRoot}}/Guests/{{extensionName}}/Public">
-          <input disabled={disabled} value={config.dirs?.public_storage_dir || ''} onChange={(e) => patchDir('public_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
+          <input disabled={disabled} value={config.public_storage_dir || ''} onChange={(e) => patch({ public_storage_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
       </div>
 

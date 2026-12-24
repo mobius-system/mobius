@@ -9,7 +9,7 @@
  *   2. `project` defaults to { sync: true }; `guest` defaults to defaultGuestConfig().
  *   3. Nested guest objects are filled recursively; arrays default to [] and are never merged.
  *   4. Explicit falsy values (false / 0 / "" / []) are preserved; only empty path templates
- *      (mount_dir / dirs.guest_storage_dir / dirs.public_storage_dir) fall back to defaults.
+ *      (mount_dir / guest_agent_work_dir / guest_storage_dir / public_storage_dir) fall back to defaults.
  *   5. Unknown fields are preserved so newer manifests are not stripped by older code.
  */
 import fs from 'fs';
@@ -45,10 +45,8 @@ export function defaultGuestConfig(): any {
     memory_ids: [],
     mount_dir: GUEST_PATH_DEFAULTS.mount_dir,
     guest_agent_work_dir: GUEST_PATH_DEFAULTS.guest_agent_work_dir,
-    dirs: {
-      guest_storage_dir: GUEST_PATH_DEFAULTS.guest_storage_dir,
-      public_storage_dir: GUEST_PATH_DEFAULTS.public_storage_dir,
-    },
+    guest_storage_dir: GUEST_PATH_DEFAULTS.guest_storage_dir,
+    public_storage_dir: GUEST_PATH_DEFAULTS.public_storage_dir,
     resource_consume_gate: { type: 'none', get_fn: 'dummy', report_consume_fn: 'dummy', allowed_to_use: true },
     custom_resource_gate: { type: 'none', get_fn: 'dummy', report_consume_fn: 'dummy', allowed_to_use: true },
     mock_token_balance: 1000000,
@@ -235,12 +233,10 @@ export function fillManifestDefaults(extName: string, raw: any): { manifest: any
       source.guest.guest_agent_work_dir = GUEST_PATH_DEFAULTS.guest_agent_work_dir;
       changed = true;
     }
-    if (isPlainObject(source.guest.dirs)) {
-      for (const key of ['guest_storage_dir', 'public_storage_dir'] as const) {
-        if (typeof source.guest.dirs[key] === 'string' && !source.guest.dirs[key].trim()) {
-          source.guest.dirs[key] = GUEST_PATH_DEFAULTS[key];
-          changed = true;
-        }
+    for (const key of ['guest_storage_dir', 'public_storage_dir'] as const) {
+      if (typeof source.guest[key] === 'string' && !source.guest[key].trim()) {
+        source.guest[key] = GUEST_PATH_DEFAULTS[key];
+        changed = true;
       }
     }
   }
