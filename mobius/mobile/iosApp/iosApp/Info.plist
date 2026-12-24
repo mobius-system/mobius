@@ -32,7 +32,7 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>MOMO_BASE_URL</key>
-	<string>https://cloud-17.agent-matrix.com</string>
+	<string>https://mobius.example.com</string>
 	<!-- 允许局域网/内网自建服务器走明文 HTTP（例如 http://192.168.x.x:33316），
 	     公网域名仍走 HTTPS，不受影响。 -->
 	<key>NSAppTransportSecurity</key>

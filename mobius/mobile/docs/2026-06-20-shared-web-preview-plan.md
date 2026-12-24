@@ -37,4 +37,4 @@
 - [ ] 运行 shared desktop tests，确认原生共享代码未回归。
 - [ ] 本地启动 Mobius 并用浏览器验证正式 extension URL。
 - [ ] 提交全部工作区变更，运行 `python3 start.py`。
-- [ ] 验证 cloud-17 正式 URL。
+- [ ] 验证生产网关正式 URL。

@@ -93,7 +93,7 @@ android {
         minSdk = 26
         val configuredBaseUrl = providers.gradleProperty("MOMO_BASE_URL")
             .orElse(providers.environmentVariable("MOMO_BASE_URL"))
-            .getOrElse("https://cloud-17.agent-matrix.com")
+            .getOrElse("https://mobius.example.com")
             .replace("\\", "\\\\")
             .replace("\"", "\\\"")
         buildConfigField("String", "MOMO_BASE_URL", "\"$configuredBaseUrl\"")

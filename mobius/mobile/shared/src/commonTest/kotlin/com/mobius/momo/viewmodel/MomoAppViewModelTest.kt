@@ -17,16 +17,16 @@ import kotlin.test.assertTrue
 class MomoAppViewModelTest {
     private val now = 1_800_000_000_000L
     private val validMetadata = StoredTokenMetadata(
-        baseUrl = "https://cloud-17.agent-matrix.com",
+        baseUrl = "https://mobius.example.com",
         savedAtEpochMillis = now - 60_000L,
         storageVersion = TOKEN_STORAGE_VERSION,
     )
 
     @Test
     fun blankTokenCannotRestoreSession() {
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", null, validMetadata, now))
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "", validMetadata, now))
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "   ", validMetadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", null, validMetadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "", validMetadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "   ", validMetadata, now))
     }
 
     @Test
@@ -37,7 +37,7 @@ class MomoAppViewModelTest {
 
     @Test
     fun missingMetadataCannotRestoreSession() {
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", null, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", null, now))
     }
 
     @Test
@@ -48,30 +48,30 @@ class MomoAppViewModelTest {
     @Test
     fun staleTokenCannotRestoreSession() {
         val metadata = validMetadata.copy(savedAtEpochMillis = now - TOKEN_MAX_AGE_MILLIS - 1L)
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", metadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", metadata, now))
     }
 
     @Test
     fun futureTokenTimestampCannotRestoreSession() {
         val metadata = validMetadata.copy(savedAtEpochMillis = now + 1L)
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", metadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", metadata, now))
     }
 
     @Test
     fun incompatibleStorageVersionCannotRestoreSession() {
         val metadata = validMetadata.copy(storageVersion = TOKEN_STORAGE_VERSION - 1)
-        assertFalse(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", metadata, now))
+        assertFalse(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", metadata, now))
     }
 
     @Test
     fun validMetadataCanRestoreSession() {
-        assertTrue(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", validMetadata, now))
+        assertTrue(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", validMetadata, now))
     }
 
     @Test
     fun trailingSlashDoesNotInvalidateSameBaseUrl() {
-        val metadata = validMetadata.copy(baseUrl = "https://cloud-17.agent-matrix.com/")
-        assertTrue(canAttemptTokenRestore("https://cloud-17.agent-matrix.com", "jwt-token", metadata, now))
+        val metadata = validMetadata.copy(baseUrl = "https://mobius.example.com/")
+        assertTrue(canAttemptTokenRestore("https://mobius.example.com", "jwt-token", metadata, now))
     }
 
     @Test

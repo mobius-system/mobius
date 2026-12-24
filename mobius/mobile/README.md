@@ -223,7 +223,7 @@ Android/CI 构建时可以使用：
 - `POST /api/sessions/:id/messages`
 
 注意：当前 Mobius 账号系统没有 `/api/auth/challenge`。客户端不再做 salt/challenge
-兼容，始终以 Mobius `/api/auth/config` 和 `/api/auth/login` 为准；cloud-17 当前返回
+兼容，始终以 Mobius `/api/auth/config` 和 `/api/auth/login` 为准；生产网关当前返回
 `password_required=false`，输入用户名即可登录。
 
 ## 安全存储

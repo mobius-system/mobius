@@ -50,7 +50,7 @@ actual fun createSecureStorage(): SecureStorage = IosSecureStorage()
 actual fun platformBuildBaseUrl(): String =
     (NSBundle.mainBundle.objectForInfoDictionaryKey("MOMO_BASE_URL") as? String)
         ?.takeIf { it.isNotBlank() }
-        ?: "https://cloud-17.agent-matrix.com"
+        ?: "https://mobius.example.com"
 
 // iOS: .ignoresSafeArea() 让 Compose 延伸到安全区, navigationBarsPadding 不可靠,
 // 用硬编码兜底 home indicator 高度. 仅用此值, 不叠加 navigationBarsPadding.

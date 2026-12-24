@@ -49,12 +49,15 @@ export class NutshellAiLoginProvider implements LoginProvider {
   constructor() {
     this.url = (process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL || 'https://live.nutshellai.cn').replace(/\/+$/, '');
     this.partnerKey = (process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY || '').trim();
-    this.origin = (process.env.USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN || 'https://cloud-17.agent-matrix.com').replace(/\/+$/, '');
+    // ✨ 重定向 origin 不内置默认值，必须由 USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN 显式配置：仓库里不写生产网关地址。
+    // ✨ The redirect origin has no built-in default; set USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN explicitly because the repository must not carry a production host.
+    this.origin = (process.env.USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN || '').replace(/\/+$/, '');
   }
 
   /* 启动自检：确认外部认证站配置完整且健康检查可达。Startup check: config complete and site reachable. */
   async health(): Promise<{ ok: true; detail: string } | { ok: false; reason: string }> {
     if (!/^https?:\/\//.test(this.url)) return { ok: false, reason: `USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL 不是合法 URL: ${this.url}` };
+    if (!/^https?:\/\//.test(this.origin)) return { ok: false, reason: `USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN 不是合法 URL: ${this.origin || '(未设置)'}` };
     if (this.partnerKey.length < 32) return { ok: false, reason: 'USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY 未设置或长度不足' };
     try {
       const res = await fetch(`${this.url}/auth/v1/health`, { signal: AbortSignal.timeout(5_000) });

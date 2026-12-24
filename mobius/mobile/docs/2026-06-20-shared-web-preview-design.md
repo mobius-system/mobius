@@ -2,7 +2,7 @@
 
 ## 目标
 
-`https://cloud-17.agent-matrix.com/extension/momo-mobile/` 必须作为 Android/iOS 小莫助理的开发期可视化入口，真实反映当前共享 UI、业务逻辑、图标按钮、附件、分身、主题、语音输入和语音播报。
+`<生产网关>/extension/momo-mobile/` 必须作为 Android/iOS 小莫助理的开发期可视化入口，真实反映当前共享 UI、业务逻辑、图标按钮、附件、分身、主题、语音输入和语音播报。
 
 ## 架构
 
