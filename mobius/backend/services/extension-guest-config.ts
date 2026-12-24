@@ -14,6 +14,7 @@ import fs from 'fs';
 import { EXTENSION_DATA_ROOT } from '../config';
 import { db } from '../../db';
 import { ExtensionGuestRepo } from '../repositories/extension-guest';
+import { tightenHostGuestRoot } from './user-isolation-for-ext/guest-permissions';
 import { VIRTUAL_USERNAME_PREFIX } from './reserved-accounts';
 import {
   canonicalGuestPathTemplate,
@@ -364,6 +365,9 @@ export function migrateLegacyGuestDirs(): { migrated: string[]; skipped: string[
     } catch (e) {
       skipped.push(`${extName}: ${(e as Error).message}`);
     }
+    try {
+      if (fs.existsSync(newRoot)) tightenHostGuestRoot(newRoot, path.join(newRoot, 'Public'));
+    } catch { /* best-effort */ }
   }
   return { migrated, skipped };
 }

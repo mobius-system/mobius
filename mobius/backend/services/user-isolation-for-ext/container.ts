@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
+import { repairGuestPermissionsInContainer, tightenHostGuestRoot } from './guest-permissions';
 import type { GuestPathSet } from '../extension-guest-config';
 import {
   containerNameFor, dockerSandboxAvailable, isDockerIsolation, sandboxImageRef,
@@ -73,6 +74,7 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   const name = extensionName ? guestContainerNameFor(extensionName) : containerNameFor(userId);
   const mounts = mountsFor(paths);
   let current = inspect(name);
+  let freshStart = false;
   if (current) {
     const labels = current.Config?.Labels;
     if (labels?.['mobius.sandbox.kind'] !== 'extension-guest' || labels['mobius.sandbox.project'] !== projectId || labels['mobius.sandbox.user'] !== userId) {
@@ -96,14 +98,22 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
     const created = withSandboxAddress(docker, (network) => docker(['create', '--network', network, ...args, sandboxImageRef(), 'sleep', 'infinity'], 120_000));
     if (created.status !== 0) throw new Error(`无法创建访客沙箱: ${created.stderr || created.error?.message}`);
     current = inspect(name);
+    freshStart = true;
   }
   if (!current) throw new Error('未找到访客沙箱');
   if (!current.State?.Running) {
     const started = startWithSandboxAddress(docker, current.Id, current.NetworkSettings?.Networks);
     if (started.status !== 0) throw new Error(`无法启动访客沙箱: ${started.stderr || started.error?.message}`);
     current = inspect(name);
+    freshStart = true;
   }
   if (!current?.State?.Running || !sandboxEndpoint(current.NetworkSettings?.Networks)) throw new Error('访客沙箱未取得网络地址');
+  // 容器创建/启动后立即修正全部访客目录权限，不等待某个访客开会话
+  // Repair all guest directory permissions on container create/start, not on a later session spawn.
+  tightenHostGuestRoot(paths.mountRoot || paths.guestsRoot, paths.publicDir);
+  if (freshStart) {
+    repairGuestPermissionsInContainer({ container: name, projectId, guestsRoot: paths.mountRoot || paths.guestsRoot, publicDir: paths.publicDir });
+  }
   lastActive.set(current.Id, Date.now());
   return name;
 }
