@@ -39,7 +39,6 @@ export function defaultGuestConfig(): any {
     open: 'developers',
     max_parallel_sessions: 0,
     session_prompt: '',
-    model: '',
     guest_agent_model_for_admin: undefined,
     guest_agent_model_for_true_guest: undefined,
     skill_ids: [],

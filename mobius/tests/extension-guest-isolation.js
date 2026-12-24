@@ -186,8 +186,8 @@ async function main() {
   assert.ok(options.memories.some(item => item.id === selectedMemory.id && item.scope === 'project'));
   assert.ok(!options.skills.some(item => item.id === personalSkill.id));
   assert.ok(!options.memories.some(item => item.id === personalMemory.id));
-  const config = guestConfig.saveGuestConfig(project, { model: 'claude-example', skill_ids: [skill.id], memory_ids: [selectedMemory.id] }, owner);
-  assert.equal(guestConfig.getGuestConfig(project).model, config.model);
+  const config = guestConfig.saveGuestConfig(project, { skill_ids: [skill.id], memory_ids: [selectedMemory.id] }, owner);
+  assert.ok(config);
   const settings = path.join(root, 'claude-settings.json');
   fs.writeFileSync(settings, '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:45630"}}');
 

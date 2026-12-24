@@ -2,8 +2,8 @@
  * extension-guest-models.ts — model resolution for extension guest agents.
  *
  * Two explicit model fields live in extension.json (`guest` section):
- *   - guest_agent_model_for_admin: used when an admin creates the guest agent.
- *   - guest_agent_model_for_true_guest: used for every non-admin requester.
+ *   - guest_agent_model_for_admin: used when a non-NutshellAI requester (e.g. admin) creates the guest agent.
+ *   - guest_agent_model_for_true_guest: used when a NutshellAI-authenticated user creates the guest agent.
  * Missing, undefined or invalid model values always throw; there is no fallback.
  */
 import modelRegistry from './model-registry';

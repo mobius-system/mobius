@@ -378,7 +378,6 @@ export function getPublicGuestConfig(extName: string, req: any): any {
     reason,
     enabled: !!config.enabled,
     open: config.open,
-    model: config.model,
     payment_url: config.external_urls?.payment_url || '',
     is_project_member: !!role,
     project_role: role,
@@ -422,10 +421,10 @@ export async function createGuestAgent(input: {
   if (question.length > MAX_INPUT_LEN) throw httpError(`输入过长，请控制在 ${MAX_INPUT_LEN} 字以内`, 400);
   if (!question && !config.session_prompt) throw httpError('请输入内容', 400);
 
-  // ✨ 核心：按请求者身份严格读取 extension.json 的模型字段，不做任何托底
-  // ✨ Core: read the role-specific model field strictly; no request/config/model fallback
-  const guestModelRole = billingActor?.role === 'admin' ? 'admin' : 'true_guest';
-  const guestModelField = guestModelRole === 'admin' ? 'guest_agent_model_for_admin' : 'guest_agent_model_for_true_guest';
+  // ✨ 核心：true guest = NutshellAI 登录用户；其他请求者（含 admin）走 admin 字段，禁止托底
+  // ✨ Core: true guest means a NutshellAI-authenticated user; all others (including admin) use the admin field, with no fallback
+  const guestModelRole = nutshellSubject ? 'true_guest' : 'admin';
+  const guestModelField = guestModelRole === 'true_guest' ? 'guest_agent_model_for_true_guest' : 'guest_agent_model_for_admin';
   const modelKey = config[guestModelField];
   if (typeof modelKey !== 'string' || !modelKey.trim()) {
     throw httpError(`该拓展项目未配置 ${guestModelField}`, 400, 'GUEST_MODEL_MISSING');

@@ -43,12 +43,10 @@ const OPEN_MODES: GuestOpenMode[] = ['developers', 'guests', 'everyone'];
 export const GUEST_MODEL_FIELD_ADMIN = 'guest_agent_model_for_admin';
 export const GUEST_MODEL_FIELD_TRUE_GUEST = 'guest_agent_model_for_true_guest';
 
-/* Read one required guest-agent model field; missing/null/empty stay undefined so validation can throw. */
-function readGuestModelField(value: unknown, field: string): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') throw new Error(`${field} 必须是字符串`);
-  const trimmed = value.trim() || undefined;
-  return trimmed;
+/* Read one guest-agent model field; non-strings/empty stay undefined so create-time validation throws. */
+function readGuestModelField(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.trim() || undefined;
 }
 
 export interface GuestPathSet {
@@ -174,28 +172,18 @@ export function normalizeGuestConfig(project: any, raw: any): any {
   const publicStorageDir = normalizeGuestPathTemplate(extName, String(dirsSrc.public_storage_dir || defaults.dirs.public_storage_dir).trim(), 'dirs.public_storage_dir', false);
 
   const prompt = String(src.session_prompt || '').slice(0, MAX_PROMPT_LEN);
-  const model = String(src.model || '').trim();
-  const guestModelForAdmin = readGuestModelField(src[GUEST_MODEL_FIELD_ADMIN], GUEST_MODEL_FIELD_ADMIN);
-  const guestModelForTrueGuest = readGuestModelField(src[GUEST_MODEL_FIELD_TRUE_GUEST], GUEST_MODEL_FIELD_TRUE_GUEST);
+  const guestModelForAdmin = readGuestModelField(src[GUEST_MODEL_FIELD_ADMIN]);
+  const guestModelForTrueGuest = readGuestModelField(src[GUEST_MODEL_FIELD_TRUE_GUEST]);
   const paymentUrl = String(src.external_urls?.payment_url || '').trim();
   if (paymentUrl && !/^https?:\/\//i.test(paymentUrl)) {
     throw new Error('external_urls.payment_url 必须是 http(s) URL');
   }
-  const enabled = !!src.enabled;
-  // ✨ 核心：启用 guest agent 的拓展必须显式配置两类模型，缺失/undefined 直接报错，禁止托底
-  // ✨ Core: enabled guest agents must configure both model fields; missing/undefined throws, no fallback
-  if (enabled) {
-    if (!guestModelForAdmin) throw new Error(`${GUEST_MODEL_FIELD_ADMIN} 缺失：启用 guest agent 的拓展必须配置该字段`);
-    if (!guestModelForTrueGuest) throw new Error(`${GUEST_MODEL_FIELD_TRUE_GUEST} 缺失：启用 guest agent 的拓展必须配置该字段`);
-  }
-
   return {
-    enabled,
+    enabled: !!src.enabled,
     max_parallel_sessions: readNonnegativeInteger(src.max_parallel_sessions, 'max_parallel_sessions'),
     session_prompt: prompt,
     mount_dir: mountDir,
     guest_agent_work_dir: guestAgentWorkDir,
-    model,
     guest_agent_model_for_admin: guestModelForAdmin,
     guest_agent_model_for_true_guest: guestModelForTrueGuest,
     skill_ids: contextIds(src.skill_ids),
