@@ -180,7 +180,6 @@ export function normalizeGuestConfig(project: any, raw: any): any {
   return {
     enabled: !!src.enabled,
     max_parallel_sessions: readNonnegativeInteger(src.max_parallel_sessions, 'max_parallel_sessions'),
-    max_feedback_a_guest_per_day: readNonnegativeInteger(src.max_feedback_a_guest_per_day, 'max_feedback_a_guest_per_day', 5),
     session_prompt: prompt,
     mount_dir: mountDir,
     guest_agent_work_dir: guestAgentWorkDir,

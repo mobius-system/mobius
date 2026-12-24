@@ -19,6 +19,7 @@ interface RsiConfig {
   rsi_issue: string
   rsi_session: string
   leading_prompt: string
+  max_feedback_a_guest_per_day: number
 }
 
 interface RsiIssueOption {
@@ -55,6 +56,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
         rsi_issue: r?.config?.rsi_issue || '',
         rsi_session: r?.config?.rsi_session || '',
         leading_prompt: r?.config?.leading_prompt || '',
+        max_feedback_a_guest_per_day: Number.isFinite(Number(r?.config?.max_feedback_a_guest_per_day)) ? Number(r.config.max_feedback_a_guest_per_day) : 5,
       })
       setCanEdit(!!r?.can_edit)
       setIssues(Array.isArray(r?.issues) ? r.issues : [])
@@ -86,7 +88,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
 
   const patch = (p: Partial<RsiConfig>) => {
     setOkMsg('')
-    setConfig((c) => ({ ...(c || { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '' }), ...p }))
+    setConfig((c) => ({ ...(c || { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '', max_feedback_a_guest_per_day: 5 }), ...p }))
   }
 
   const save = async () => {
@@ -102,6 +104,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
         rsi_issue: r?.config?.rsi_issue || '',
         rsi_session: r?.config?.rsi_session || '',
         leading_prompt: r?.config?.leading_prompt || '',
+        max_feedback_a_guest_per_day: Number.isFinite(Number(r?.config?.max_feedback_a_guest_per_day)) ? Number(r.config.max_feedback_a_guest_per_day) : 5,
       })
       setOkMsg('已保存')
     } catch (e: any) {
@@ -155,6 +158,10 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
           <textarea disabled={disabled} rows={4} value={config.leading_prompt || ''}
             onChange={(e) => patch({ leading_prompt: e.target.value })}
             className="w-full px-3 py-2 rounded-lg text-[length:var(--fs-md)] focus:outline-none" style={inputStyle} />
+        </Field>
+        <Field label="rsi.max_feedback_a_guest_per_day" hint="每天每个 guest 只能反馈的次数上限，默认 5">
+          <input disabled={disabled} type="number" min={0} step={1} value={config.max_feedback_a_guest_per_day ?? 5}
+            onChange={(e) => patch({ max_feedback_a_guest_per_day: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
       </div>
 

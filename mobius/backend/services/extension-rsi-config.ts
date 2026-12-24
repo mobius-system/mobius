@@ -6,6 +6,7 @@
  *   - rsi.rsi_issue: issue id under the same extension project (or empty)
  *   - rsi.rsi_session: session id under the selected issue / project (or empty)
  *   - rsi.leading_prompt: string prompt (defaults to DEFAULT_RSI_LEADING_PROMPT)
+ *   - rsi.max_feedback_a_guest_per_day: nonnegative integer per-guest daily feedback cap (default 5)
  */
 import { Issues } from '../repositories/issues';
 import { Sessions } from '../repositories/sessions';
@@ -23,7 +24,7 @@ function rsiError(message: string, status = 400): any {
 }
 
 /* Normalize the raw rsi object and reject invalid field types. */
-export function normalizeRsiConfig(raw: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string } {
+export function normalizeRsiConfig(raw: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   if (src.enable !== undefined && src.enable !== null && typeof src.enable !== 'boolean') {
     throw rsiError('rsi.enable 必须是布尔值');
@@ -33,11 +34,21 @@ export function normalizeRsiConfig(raw: any): { enable: boolean; rsi_issue: stri
     if (typeof value !== 'string') throw rsiError(`rsi.${field} 必须是字符串`);
     return trim ? value.trim() : value;
   };
+  let maxFeedback = 5;
+  if (src.max_feedback_a_guest_per_day !== undefined && src.max_feedback_a_guest_per_day !== null) {
+    if (typeof src.max_feedback_a_guest_per_day !== 'number'
+      || !Number.isSafeInteger(src.max_feedback_a_guest_per_day)
+      || src.max_feedback_a_guest_per_day < 0) {
+      throw rsiError('rsi.max_feedback_a_guest_per_day 必须是非负整数');
+    }
+    maxFeedback = src.max_feedback_a_guest_per_day;
+  }
   return {
     enable: src.enable === true,
     rsi_issue: readString(src.rsi_issue, 'rsi_issue'),
     rsi_session: readString(src.rsi_session, 'rsi_session'),
     leading_prompt: readString(src.leading_prompt, 'leading_prompt', false),
+    max_feedback_a_guest_per_day: maxFeedback,
   };
 }
 
@@ -62,7 +73,7 @@ export function validateRsiConfig(project: any, config: { rsi_issue: string; rsi
 }
 
 /* Read the current rsi config from extension.json with defaults filled. */
-export function getRsiConfig(project: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string } {
+export function getRsiConfig(project: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
   const extName = String(project?.extension_name || '').trim();
   if (!extName) throw rsiError('不是拓展项目');
   const { raw, error } = readManifestRaw(extName);
@@ -72,7 +83,7 @@ export function getRsiConfig(project: any): { enable: boolean; rsi_issue: string
 }
 
 /* Validate and persist the rsi section into extension.json. */
-export function saveRsiConfig(project: any, raw: any, actorId?: string): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string } {
+export function saveRsiConfig(project: any, raw: any, actorId?: string): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
   const extName = String(project?.extension_name || '').trim();
   if (!extName) throw rsiError('不是拓展项目');
   const normalized = normalizeRsiConfig(raw);

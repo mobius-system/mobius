@@ -42,6 +42,7 @@ export function defaultRsiConfig(): any {
     rsi_issue: '',
     rsi_session: '',
     leading_prompt: DEFAULT_RSI_LEADING_PROMPT,
+    max_feedback_a_guest_per_day: 5,
   };
 }
 
@@ -51,7 +52,6 @@ export function defaultGuestConfig(): any {
     enabled: false,
     open: 'developers',
     max_parallel_sessions: 0,
-    max_feedback_a_guest_per_day: 5,
     session_prompt: '',
     guest_agent_model_for_admin: undefined,
     guest_agent_model_for_true_guest: undefined,
