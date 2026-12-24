@@ -26,10 +26,10 @@ import {
 } from './extension-guest-config';
 import { getGateDecision } from './extension-guest-billing';
 import { requireNutshellAIConfigGrant, resolveNutshellAIModelSelection, verifiedNutshellAISubject } from './non-admin-model-provider';
-import { authenticatedUserForToken } from '../middleware/auth';
 import { assertGuestContainerAvailable } from './user-isolation-for-ext/container';
 import { runSessionMessage } from './session-message-runner';
 import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
+import { authenticatedUserForToken } from '../middleware/auth';
 import { MOBIUS_KIND } from './mobius-kinds';
 
 const GUEST_TOKEN_TYP = 'ext_guest';
@@ -100,16 +100,12 @@ export function isExtensionGuestRequest(req: any): boolean {
   for (const match of String(req.headers?.cookie || '').matchAll(/(?:^|;\s*)cc-token=([^;]+)/g)) {
     try { tokens.push(decodeURIComponent(match[1])); } catch { /* malformed cookie */ }
   }
-  return tokens.some(token => {
-    if (!token) return false;
-    if (verifyGuestToken(token)) return true;
-    const user = authenticatedUserForToken(token);
-    if (!user || user.role === 'admin') return false;
-    return !!db.prepare(`SELECT 1 FROM project_memberships AS membership
-      JOIN projects AS project ON project.id = membership.project_id
-      WHERE membership.user_id = ? AND membership.role = 'none' AND project.kind = 'extension'
-        AND project.disabled = 0 AND project.created_by <> membership.user_id LIMIT 1`).get(user.id);
-  });
+  // 登录账号即使在某拓展项目中是 none/访客身份，也仍是正常 Mobius 用户：项目访问权限由
+  // effectiveProjectRole 按项目判定，不应因单个项目的访客成员身份被全局限制到只能调拓展接口。
+  // A logged-in account with a none/guest membership in one extension project is still a normal
+  // Mobius user; per-project effectiveProjectRole governs project access, so only anonymous
+  // guest tokens are treated as extension-only requests here.
+  return tokens.some(token => !!token && verifyGuestToken(token));
 }
 
 /* Find or create the reserved virtual-user-<projectId> account for a project. */
