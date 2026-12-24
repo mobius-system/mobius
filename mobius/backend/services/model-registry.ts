@@ -19,7 +19,7 @@ import {
 } from '../config'
 import adminSettings from './admin-settings'
 import * as modelAccess from './model-access'
-import { parseNutshellAIModelKey, nutshellAIModelOption } from './non-admin-model-provider'
+import { nonAdminModelProvider, parseNutshellAIModelKey, nutshellAIModelOption } from './non-admin-model-provider'
 
 const BUILTIN_ORDER = ['codex', 'opus']
 // 内置 Claude (Opus) 在 model-access 表里的 seed key (= settings 文件 mobiusdefault.settings.json).
@@ -212,6 +212,19 @@ function resolveSessionModel(modelOrKey: any): any {
   // 4) 内置模型必须有明确配置文件.
   const builtin = builtinEntryFor(modelOrKey)
   if (builtin) return builtin
+  // 5) NutshellAI 托管模型 (nutshellai:<harness>:<id>): 仅在 nutshellai 模式下视为有效会话模型,
+  //    否则 model_available / checkCreateAllowed 会把托管会话误判为"模型已删除".
+  //    其启动配置由 prepareManagedModelLaunch 按账户签发, 不读本地 settings/toml.
+  //    Managed NutshellAI models are valid session models only in nutshellai mode, so
+  //    model_available and the prompt-limit check do not treat managed sessions as removed.
+  //    Launch options come from prepareManagedModelLaunch, never from local settings/toml files.
+  if (nonAdminModelProvider() === 'nutshellai') {
+    const remote = parseNutshellAIModelKey(modelOrKey)
+    if (remote) {
+      const option = nutshellAIModelOption(remote)
+      return { ...option, sessionModelValue: option.key, imported: false }
+    }
+  }
   return null
 }
 
