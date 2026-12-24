@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
-import { APP_DIR } from '../../config';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
 import type { GuestPathSet } from '../extension-guest-config';
 import {
@@ -41,30 +40,35 @@ function inspect(name: string) {
   throw new Error(`无法检查访客沙箱: ${result.stderr || result.error?.message}`);
 }
 
-/* Resolve the expected bind mounts without letting public storage alias a private tree. */
-function mountsFor(paths: GuestPathSet) {
-  const root = fs.realpathSync(paths.guestsRoot);
-  const publicDir = fs.realpathSync(paths.publicDir);
-  const publicTop = path.relative(root, publicDir).split(path.sep)[0];
-  if (!publicDir.startsWith(root + path.sep) || !publicTop || publicTop === '_system' || /^[\da-f-]{36}$/i.test(publicTop)) {
-    throw new Error('访客公共目录不能与访客私有目录重叠');
-  }
-  const mounts: Array<[string, 'rw' | 'ro']> = [[root, 'rw'], [publicDir, 'ro']];
-  for (const optional of [path.join(APP_DIR, 'mobius/deepseek-harness-runtime'), path.join(APP_DIR, 'mobius/scripts/cli')]) {
-    if (fs.existsSync(optional)) mounts.push([fs.realpathSync(optional), 'ro']);
-  }
-  return mounts;
+/* Container name unique to one guest inside an extension virtual user. */
+export function guestContainerNameFor(userId: string, guestUuid: string): string {
+  return containerNameFor(`${userId}-guest-${guestUuid}`);
 }
 
-/* Start or adopt a project-scoped container without registering it as a normal user sandbox. */
-export function ensureGuestContainer(userId: string, projectId: string, paths: GuestPathSet): string {
+/* Resolve the expected bind mounts to this guest's own mount_dir, guest_storage_dir and public storage. */
+function mountsFor(paths: GuestPathSet) {
+  const mountDir = fs.realpathSync(paths.mountDir);
+  const storageDir = fs.realpathSync(paths.storageDir);
+  const publicDir = fs.realpathSync(paths.publicDir);
+  for (const privateDir of [mountDir, storageDir]) {
+    if (publicDir === privateDir || publicDir.startsWith(privateDir + path.sep) ||
+        privateDir === publicDir || privateDir.startsWith(publicDir + path.sep)) {
+      throw new Error('访客公共目录不能与访客私有目录重叠');
+    }
+  }
+  return [[mountDir, 'rw'], [storageDir, 'rw'], [publicDir, 'ro']] as Array<[string, 'rw' | 'ro']>;
+}
+
+/* Start or adopt a guest-scoped container without registering it as a normal user sandbox. */
+export function ensureGuestContainer(userId: string, projectId: string, paths: GuestPathSet, guestUuid: string): string {
   assertGuestContainerAvailable();
-  const name = containerNameFor(userId);
+  const name = guestContainerNameFor(userId, guestUuid);
   const mounts = mountsFor(paths);
   let current = inspect(name);
   if (current) {
     const labels = current.Config?.Labels;
-    if (labels?.['mobius.sandbox.kind'] !== 'extension-guest' || labels['mobius.sandbox.project'] !== projectId || labels['mobius.sandbox.user'] !== userId) {
+    if (labels?.['mobius.sandbox.kind'] !== 'extension-guest' || labels['mobius.sandbox.project'] !== projectId
+        || labels['mobius.sandbox.user'] !== userId || labels['mobius.sandbox.guest'] !== guestUuid) {
       throw new Error('访客沙箱容器标签不匹配');
     }
     const actual = new Set((current.Mounts || []).map((mount: any) => `${mount.Source}:${mount.Destination}:${mount.RW ? 'rw' : 'ro'}`));
@@ -77,8 +81,8 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   if (!current) {
     const args = ['--name', name, '--memory', SBX_MEMORY, '--cpus', SBX_CPUS, '--pids-limit', String(SBX_PIDS_LIMIT),
       '--init', '--stop-timeout', '30', '--label', kind, '--label', `mobius.sandbox.project=${projectId}`,
-      '--label', `mobius.sandbox.user=${userId}`, '-u', '0:0', '-e', `HOME=${paths.virtualUserHome}`,
-      '-e', 'IS_SANDBOX=1', '-w', paths.virtualUserHome];
+      '--label', `mobius.sandbox.user=${userId}`, '--label', `mobius.sandbox.guest=${guestUuid}`,
+      '-u', '0:0', '-e', `HOME=${paths.homeDir}`, '-e', 'IS_SANDBOX=1', '-w', paths.homeDir];
     for (const [source, mode] of mounts) args.push('-v', `${source}:${source}:${mode}`);
     // ✨ Guest 容器由独立生命周期创建，不写入普通沙箱登记表
     // ✨ Provision guest containers without writing to the ordinary sandbox registry

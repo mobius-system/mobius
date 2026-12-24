@@ -155,7 +155,7 @@ const saveUpload: express.RequestHandler = (req, res) => {
           // Guests that already own a uid get the file handed over, or their own agent cannot read it
           // eslint-disable-next-line @typescript-eslint/no-var-requires
           const { adoptGuestPaths } = require('../services/user-isolation-for-ext/guest-runtime');
-          adoptGuestPaths(project.id, guestUid, [uploadDir]);
+          adoptGuestPaths(project.id, guestUid, [uploadDir], profile?.guest_uuid);
         } catch { /* 保持 0700; 下次开会话时 fixGuestPermissions 会补齐 */ }
       }
     }
@@ -538,23 +538,30 @@ const SDK_JS = [
   '',
 ].join('\n');
 
-staticRouter.get('/_sdk/ext.js', (_req: express.Request, res: express.Response) => {
+const sendExtSdk: express.RequestHandler = (_req, res) => {
   res.set('content-type', 'application/javascript; charset=utf-8');
   // SDK 随 mobius 部署变更, 非哈希文件名 → 1h 缓存, 到期重验.
+  // SDK changes with Mobius deploys; non-hashed URL is cached for 1h and revalidated.
   res.set('cache-control', 'public, max-age=3600');
   res.send(SDK_JS);
-});
+};
+// Guard allows /extension/_ext/*; keep /extension/_sdk/* for backwards compatibility.
+// guard 白名单为 /extension/_ext/*；_sdk 路径保留兼容旧拓展。
+staticRouter.get('/_sdk/ext.js', sendExtSdk);
+staticRouter.get('/_ext/ext.js', sendExtSdk);
 
 const DESKTOP_PAGE_ACTIONS_FILE = path.join(__dirname, '..', 'assets', 'desktop-page-actions.js');
 const DESIGNER_EYE_PUBLIC_DIR = path.join(PUBLIC_DIR, 'designer-eye');
 
-staticRouter.get('/_sdk/desktop-page-actions.js', (_req: express.Request, res: express.Response) => {
+const sendDesktopPageActions: express.RequestHandler = (_req, res) => {
   res.set('content-type', 'application/javascript; charset=utf-8');
   res.set('cache-control', 'public, max-age=300');
   res.sendFile(DESKTOP_PAGE_ACTIONS_FILE);
-});
+};
+staticRouter.get('/_sdk/desktop-page-actions.js', sendDesktopPageActions);
+staticRouter.get('/_ext/desktop-page-actions.js', sendDesktopPageActions);
 
-staticRouter.use('/_sdk/designer-eye', express.static(DESIGNER_EYE_PUBLIC_DIR, {
+const designerEyeStatic = express.static(DESIGNER_EYE_PUBLIC_DIR, {
   etag: true,
   lastModified: true,
   fallthrough: false,
@@ -562,7 +569,9 @@ staticRouter.use('/_sdk/designer-eye', express.static(DESIGNER_EYE_PUBLIC_DIR, {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('X-Content-Type-Options', 'nosniff');
   },
-}));
+});
+staticRouter.use('/_sdk/designer-eye', designerEyeStatic);
+staticRouter.use('/_ext/designer-eye', designerEyeStatic);
 
 // /extension/<name>/        → loading 或 index.html (注入 window.__EXT_NAME__)
 // /extension/<name>/<asset> → dist/<asset> (mime 白名单)

@@ -200,12 +200,12 @@ async function main() {
   const first = start(guestA, 'math-a1');
   const second = start(guestA, 'math-a2');
   const third = start(guestB, 'math-b1');
-  assert.equal(first.target.container, third.target.container);
+  assert.notEqual(first.target.container, third.target.container);
   assert.equal(first.target.tmuxSocket, second.target.tmuxSocket);
   assert.notEqual(first.target.tmuxSocket, third.target.tmuxSocket);
   assert.notEqual(first.target.uid, third.target.uid);
-  assert.equal(checked(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, container, 'id', '-u'])), String(third.target.uid));
-  assert.notEqual(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, container, 'test', '-r',
+  assert.equal(checked(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, third.target.container, 'id', '-u'])), String(third.target.uid));
+  assert.notEqual(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, third.target.container, 'test', '-r',
     path.join(first.paths.workOut, 'answer.txt')]).status, 0);
   assert.equal(routing.guestWindowExists('math-a1', hub), true);
   assert.equal(routing.guestWindowExists('math-a2', hub), true);
@@ -298,7 +298,8 @@ async function main() {
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => {
-  docker(['rm', '-f', container]);
+  const listed = docker(['ps', '-a', '--filter', 'label=mobius.sandbox.kind=extension-guest', '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.ID}}']);
+  for (const id of listed.stdout.trim().split('\n').filter(Boolean)) docker(['rm', '-f', id]);
   spawnSync('tmux', ['-L', process.env.MOBIUS_AGENT_TMUX_SOCKET, 'kill-server']);
   db.close();
   fs.rmSync(root, { recursive: true, force: true });

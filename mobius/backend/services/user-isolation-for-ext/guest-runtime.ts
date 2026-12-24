@@ -12,10 +12,10 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
 import {
-  ensureGuestDirectories, guestPathsForSession,
+  ensureGuestDirectories, guestPathsForSession, resolveGuestPaths,
 } from '../extension-guest-config';
-import { SBX_GATEWAY_IP, containerNameFor, isDockerIsolation } from '../user-isolation/config';
-import { ensureGuestContainer } from './container';
+import { SBX_GATEWAY_IP, isDockerIsolation } from '../user-isolation/config';
+import { ensureGuestContainer, guestContainerNameFor } from './container';
 
 const HOME = os.homedir();
 const HOST_GID = process.getgid?.() ?? 1000;
@@ -85,7 +85,7 @@ export function guestTargetForSession(sessionId: string | null | undefined): Gue
   const uid = Number(ctx.profile.container_uid || 0);
   if (!uid) return null;
   return targetFromPaths({
-    container: containerNameFor(ctx.agent.virtual_user_id),
+    container: guestContainerNameFor(ctx.agent.virtual_user_id, ctx.agent.guest_uuid),
     uid,
     gid: uid,
     guestUuid: ctx.agent.guest_uuid,
@@ -164,12 +164,15 @@ function fixGuestPermissions(target: GuestExecTarget, guestRoot: string, guestsR
 }
 
 /* Hand freshly written backend-owned guest paths to the guest's own uid (root inside the container). */
-export function adoptGuestPaths(projectId: string, uid: number, targets: string[]): boolean {
+export function adoptGuestPaths(projectId: string, uid: number, targets: string[], guestUuid?: string): boolean {
   if (!uid || !targets.length) return false;
-  const listed = dockerSync([
+  const args = [
     'ps', '--filter', 'label=mobius.sandbox.kind=extension-guest',
-    '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.Names}}',
-  ], 15000);
+    '--filter', `label=mobius.sandbox.project=${projectId}`,
+  ];
+  if (guestUuid) args.push('--filter', `label=mobius.sandbox.guest=${guestUuid}`);
+  args.push('--format', '{{.Names}}');
+  const listed = dockerSync(args, 15000);
   if (listed.status !== 0) return false;
   const container = String(listed.stdout || '').trim().split('\n').map((line) => line.trim()).filter(Boolean)[0];
   if (!container) return false;
@@ -210,10 +213,11 @@ export function ensureGuestRuntimeForSession(sessionId: string): GuestExecTarget
   const { agent, paths } = ctx;
   ensureGuestDirectories(paths);
   const uid = ExtensionGuestRepo.allocateUid(agent.project_id, agent.guest_uuid);
-  // ✨ 核心：确保 guest 虚拟用户容器存在并运行
-  // ✨ Core: ensure the guest virtual-user container exists and is running
-  ensureGuestContainer(agent.virtual_user_id, agent.project_id, paths);
-  const container = containerNameFor(agent.virtual_user_id);
+  // ✨ 核心：每个访客独立容器，只挂载该访客自己的 mount_dir / guest_storage_dir / public_storage_dir
+  // ✨ Core: one container per guest, mounting only this guest's own mount_dir/storage_dir/public dirs
+  const basePaths = resolveGuestPaths(String(ctx.project.extension_name), agent.guest_uuid, ctx.config);
+  ensureGuestContainer(agent.virtual_user_id, agent.project_id, basePaths, agent.guest_uuid);
+  const container = guestContainerNameFor(agent.virtual_user_id, agent.guest_uuid);
   const target = targetFromPaths({
     container, uid, gid: uid, guestUuid: agent.guest_uuid, projectId: agent.project_id,
     virtualUserId: agent.virtual_user_id, paths, sessionId: String(sessionId),
