@@ -77,10 +77,19 @@ app.use((req, res, next) => {
 const apiGzip = require('./backend/middleware/api-gzip').apiGzip;
 app.use(apiGzip);
 const { isExtensionGuestRequest } = require('./backend/services/extension-guest-agent');
+// Public login entry points must stay reachable even when the browser still carries a stale
+// token (for example an account whose explicit guest membership restricts main-system APIs).
+function isAuthEntryPath(req) {
+  const p = req.path || '';
+  return p === '/api/auth/config'
+    || p === '/api/auth/branding'
+    || p === '/api/auth/login'
+    || p.startsWith('/api/auth/external/');
+}
 app.use((req, res, next) => {
   const extensionApi = req.path.startsWith('/api/ext/');
   const extensionStatic = ['GET', 'HEAD'].includes(req.method) && req.path.startsWith('/extension/');
-  if (!extensionApi && !extensionStatic && isExtensionGuestRequest(req)) {
+  if (!extensionApi && !extensionStatic && !isAuthEntryPath(req) && isExtensionGuestRequest(req)) {
     return res.status(403).json({ error: '访客只能访问拓展接口', code: 'EXTENSION_GUEST_ONLY' });
   }
   next();

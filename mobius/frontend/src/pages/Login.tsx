@@ -34,7 +34,10 @@ export default function Login() {
   useEffect(() => {
     setMounted(true)
     setTimeout(() => usernameRef.current?.focus(), 400)
-    api('/api/auth/config')
+    // 公共登录配置不携带本地旧 token，避免受限账号的残留凭证挡住登录页渲染。
+    // Fetch public login config without any stale local token so restricted accounts still see the login form.
+    fetch('/api/auth/config', { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
       .then((r: { password_required?: boolean; register_enabled?: boolean; external_login_provider?: string; external_login_label?: string }) => {
         setPasswordRequired(!!r.password_required)
         setRegisterEnabled(!!r.register_enabled)

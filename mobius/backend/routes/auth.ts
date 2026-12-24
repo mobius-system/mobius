@@ -21,6 +21,7 @@ const router = express.Router();
 router.get('/config', (_req: express.Request, res: express.Response) => {
   const provider = getLoginProvider();
   const externalLogin = !provider.isLocal;
+  res.set('Cache-Control', 'no-store');
   res.json({
     password_required: ENABLE_PASSWORD_LOGIN || provider.interactiveLogin,
     external_login: externalLogin,
