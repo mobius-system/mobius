@@ -42,6 +42,7 @@ import * as buildPipeline from '../services/extension-build-pipeline';
 import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
+import { buildExtensionRsiInjection } from '../services/extension-rsi-widget';
 import { isWithin, joinWithin } from '../services/file-access';
 import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
 import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
@@ -700,6 +701,7 @@ staticRouter.get('/_sdk/ext.js', sendExtSdk);
 staticRouter.get('/_ext/ext.js', sendExtSdk);
 
 const DESKTOP_PAGE_ACTIONS_FILE = path.join(__dirname, '..', 'assets', 'desktop-page-actions.js');
+const RSI_WIDGET_FILE = path.join(__dirname, '..', 'assets', 'extension-rsi-widget.js');
 const DESIGNER_EYE_PUBLIC_DIR = path.join(PUBLIC_DIR, 'designer-eye');
 
 const sendDesktopPageActions: express.RequestHandler = (_req, res) => {
@@ -709,6 +711,14 @@ const sendDesktopPageActions: express.RequestHandler = (_req, res) => {
 };
 staticRouter.get('/_sdk/desktop-page-actions.js', sendDesktopPageActions);
 staticRouter.get('/_ext/desktop-page-actions.js', sendDesktopPageActions);
+
+const sendRsiWidget: express.RequestHandler = (_req, res) => {
+  res.set('content-type', 'application/javascript; charset=utf-8');
+  res.set('cache-control', 'no-cache');
+  res.sendFile(RSI_WIDGET_FILE);
+};
+staticRouter.get('/_sdk/rsi-widget.js', sendRsiWidget);
+staticRouter.get('/_ext/rsi-widget.js', sendRsiWidget);
 
 const designerEyeStatic = express.static(DESIGNER_EYE_PUBLIC_DIR, {
   etag: true,
@@ -1036,13 +1046,14 @@ function desktopTabBarInjection(): string {
 </script>`;
 }
 
-function injectDesktopHostBar(html: string, title: string): string {
-  // 拓展是独立 HTML 文档，不经过 Mobius React App。设计师之眼与桌面宿主栏一样
+function injectDesktopHostBar(html: string, title: string, extensionName?: string): string {
+  // 拓展是独立 HTML 文档，不经过 Mobius React App。设计师之眼、RSI 反馈挂件与桌面宿主栏一样
   // 必须在服务 index.html 时统一注入，才能覆盖纯静态、Vite/React 和首次编译 loading 页。
   // 使用 defer 经典加载器，确保页面自带 import map 已解析后再启动 Designer Eye 模块图。
   // designer-eye/index.js 内部另有 window 单例保护。
   const designerEyeInjection = buildDesignerEyeLoaderInjection();
-  const injection = designerEyeInjection + desktopHostBarInjection(title) + desktopTabBarInjection();
+  const rsiInjection = extensionName ? buildExtensionRsiInjection(extensionName) : '';
+  const injection = designerEyeInjection + desktopHostBarInjection(title) + desktopTabBarInjection() + rsiInjection;
   if (/<head([^>]*)>/i.test(html)) {
     return html.replace(/<head([^>]*)>/i, `<head$1>\n${injection}`);
   }
@@ -1098,7 +1109,7 @@ async function tick() {
 }
 tick();
 </script>
-</body></html>`, `${entry.display_name || entry.name} - 加载中`);
+</body></html>`, `${entry.display_name || entry.name} - 加载中`, entry.name);
 }
 
 function safeResolveAsset(distDir: string, rel: string): string | null {
@@ -1160,7 +1171,7 @@ async function serveExtension(req: express.Request, res: express.Response, name:
         /<head([^>]*)>/i,
         `<head$1>\n<script>window.__EXT_NAME__=${JSON.stringify(name)};</script>`
       );
-      const injected = injectDesktopHostBar(withExtName, entry.display_name || name);
+      const injected = injectDesktopHostBar(withExtName, entry.display_name || name, name);
       res.set('content-type', 'text/html; charset=utf-8');
       // 缓存安全: 用 no-store, 避免开发期 dist 重建后浏览器拿到老 html.
       res.set('cache-control', 'no-store');

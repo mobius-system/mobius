@@ -11,6 +11,7 @@ CREATE INDEX IF NOT EXISTS idx_nutshellai_login_grant_expiry ON nutshellai_login
 
 const insert = db.prepare('INSERT INTO nutshellai_login_grants (id, subject, grant, expires_at) VALUES (?, ?, ?, ?)');
 const select = db.prepare('SELECT grant FROM nutshellai_login_grants WHERE id = ? AND subject = ? AND expires_at > ?');
+const selectLatest = db.prepare('SELECT grant FROM nutshellai_login_grants WHERE subject = ? AND expires_at > ? ORDER BY expires_at DESC LIMIT 1');
 const purge = db.prepare('DELETE FROM nutshellai_login_grants WHERE expires_at <= ?');
 
 export function storeNutshellAILoginGrant(subject: string, grant: unknown): string | undefined {
@@ -26,4 +27,8 @@ export function loadNutshellAILoginGrant(subject: string, id: unknown): string |
   return typeof id === 'string'
     ? (select.get(id, subject, Date.now()) as { grant: string } | undefined)?.grant
     : undefined;
+}
+
+export function loadLatestNutshellAILoginGrant(subject: string): string | undefined {
+  return (selectLatest.get(subject, Date.now()) as { grant: string } | undefined)?.grant;
 }

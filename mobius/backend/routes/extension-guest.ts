@@ -12,6 +12,13 @@ import {
 } from '../services/extension-guest-agent';
 import { getGuestConfig } from '../services/extension-guest-config';
 import { getResourceUsage } from '../services/extension-guest-billing';
+import { getRsiConfig, validateRsiConfig } from '../services/extension-rsi-config';
+import { runSessionMessage } from '../services/session-message-runner';
+import { MOBIUS_KIND } from '../services/mobius-kinds';
+import { bindNutshellAIConfigGrant } from '../services/non-admin-model-provider';
+import { loadLatestNutshellAILoginGrant } from '../repositories/nutshellai-login-grants';
+import { Sessions } from '../repositories/sessions';
+import { Users } from '../repositories/users';
 import { proxyTokenStream } from './token-stream-proxy';
 
 const router = express.Router();
@@ -161,7 +168,85 @@ function reserved(req: express.Request, res: express.Response): void {
   } catch (error) { sendError(res, error); }
 }
 
-router.post('/report_to_mobius_ext_self_improve_agent', reserved);
+/*
+ * Resolve the account used to operate the configured RSI session.
+ * Prefer the requesting user (keeps their NutshellAI billing grant); otherwise load the
+ * session owner and re-attach their latest NutshellAI grant when available.
+ */
+function resolveRsiSessionActor(requestUser: any, session: any): any {
+  if (String(session.user_id) === String(requestUser.id)) return requestUser;
+  const owner = Users.findAuthById(String(session.user_id)) as any;
+  if (!owner) {
+    const err = new Error('RSI session 所属用户不存在') as any;
+    err.status = 404;
+    throw err;
+  }
+  if (owner.role === 'admin' || !owner.auth_subject || owner.auth_subject !== owner.id) return owner;
+  const grant = loadLatestNutshellAILoginGrant(String(owner.id));
+  const actor = { ...owner, login_provider: grant ? 'nutshellai' : null };
+  if (grant) bindNutshellAIConfigGrant(actor, grant);
+  return actor;
+}
+
+async function reportToMobiusExtSelfImproveAgent(req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const extensionName = String(req.body?.extension_name ?? req.query.extension_name ?? '').trim();
+    const access = requireExtensionAccess(req, extensionName);
+    const { user, project } = access;
+    if (!user) {
+      res.status(401).json({ ok: false, code: 'LOGIN_REQUIRED', error: '请先登录后再提交反馈' });
+      return;
+    }
+    const rawText = req.body?.content ?? req.body?.feedback ?? req.body?.text ?? req.body?.message ?? req.body?.input;
+    if (typeof rawText !== 'string' || !rawText.trim()) {
+      res.status(400).json({ ok: false, error: '反馈内容不能为空' });
+      return;
+    }
+    const text = rawText.trim();
+    if (text.length > 8000) {
+      res.status(400).json({ ok: false, error: '反馈内容过长，请控制在 8000 字以内' });
+      return;
+    }
+    const config = getRsiConfig(project);
+    if (!config.enable) {
+      res.status(400).json({ ok: false, code: 'RSI_DISABLED', error: '当前拓展未启用 RSI' });
+      return;
+    }
+    if (!config.rsi_issue || !config.rsi_session) {
+      res.status(400).json({ ok: false, code: 'RSI_CONFIG_INCOMPLETE', error: 'RSI 未配置 rsi_issue 或 rsi_session' });
+      return;
+    }
+    validateRsiConfig(project, config);
+    const session = Sessions.findById(config.rsi_session) as any;
+    if (!session) {
+      res.status(400).json({ ok: false, code: 'RSI_SESSION_INVALID', error: 'RSI session 不存在或无效' });
+      return;
+    }
+    const actor = resolveRsiSessionActor(user, session);
+    const content = `${config.leading_prompt || ''}${text}`;
+    const requestId = `rsi-report-${project.extension_name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const result = await runSessionMessage({
+      user: actor,
+      sessionId: config.rsi_session,
+      content,
+      requestId,
+      source: `extension.${project.extension_name}.rsi_report`,
+      kind: MOBIUS_KIND.extension,
+      logger: console,
+    } as any);
+    res.json({
+      ok: true,
+      session_id: result.session_id,
+      turn_number: result.turn_number,
+      request_id: requestId,
+      backend: result.backend,
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
+}
+
+router.post('/report_to_mobius_ext_self_improve_agent', reportToMobiusExtSelfImproveAgent);
 router.get('/goto_paypage', reserved);
 
 export default router;
