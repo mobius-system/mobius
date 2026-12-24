@@ -18,6 +18,7 @@ interface RsiConfig {
   enable: boolean
   rsi_issue: string
   rsi_session: string
+  leading_prompt: string
 }
 
 interface RsiIssueOption {
@@ -53,6 +54,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
         enable: !!r?.config?.enable,
         rsi_issue: r?.config?.rsi_issue || '',
         rsi_session: r?.config?.rsi_session || '',
+        leading_prompt: r?.config?.leading_prompt || '',
       })
       setCanEdit(!!r?.can_edit)
       setIssues(Array.isArray(r?.issues) ? r.issues : [])
@@ -84,7 +86,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
 
   const patch = (p: Partial<RsiConfig>) => {
     setOkMsg('')
-    setConfig((c) => ({ ...(c || { enable: false, rsi_issue: '', rsi_session: '' }), ...p }))
+    setConfig((c) => ({ ...(c || { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '' }), ...p }))
   }
 
   const save = async () => {
@@ -99,6 +101,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
         enable: !!r?.config?.enable,
         rsi_issue: r?.config?.rsi_issue || '',
         rsi_session: r?.config?.rsi_session || '',
+        leading_prompt: r?.config?.leading_prompt || '',
       })
       setOkMsg('已保存')
     } catch (e: any) {
@@ -147,6 +150,11 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
             ))}
             {sessionMissing && <option value={config.rsi_session}>{config.rsi_session}</option>}
           </select>
+        </Field>
+        <Field label="rsi.leading_prompt" hint="RSI 引导提示词（字符串）">
+          <textarea disabled={disabled} rows={4} value={config.leading_prompt || ''}
+            onChange={(e) => patch({ leading_prompt: e.target.value })}
+            className="w-full px-3 py-2 rounded-lg text-[length:var(--fs-md)] focus:outline-none" style={inputStyle} />
         </Field>
       </div>
 

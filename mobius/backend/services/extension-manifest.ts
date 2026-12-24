@@ -38,6 +38,7 @@ export function defaultRsiConfig(): any {
     enable: false,
     rsi_issue: '',
     rsi_session: '',
+    leading_prompt: '',
   };
 }
 

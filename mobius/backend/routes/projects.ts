@@ -669,7 +669,7 @@ interface ExtensionManifest {
   display_name: string;
   description: string;
   version: string;
-  rsi: { enable: boolean; rsi_issue: string; rsi_session: string };
+  rsi: { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string };
 }
 
 interface ExtensionSkeletonResult {
@@ -696,7 +696,7 @@ function createExtensionSkeleton({ extensionName, displayName, description }: Ex
     display_name: safeDisplayName,
     description: safeDescription,
     version: '0.1.0',
-    rsi: { enable: false, rsi_issue: '', rsi_session: '' },
+    rsi: { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '' },
   };
 
   fs.mkdirSync(path.join(extRoot, 'backend'), { recursive: true });
