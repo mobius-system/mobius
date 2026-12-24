@@ -27,7 +27,7 @@ import {
   EXTENSION_SYSTEM_USER_UUID,
 } from '../config';
 import { fillManifestDefaults, writeManifestFile, extensionRootDir } from './extension-manifest';
-import { normalizeGuestConfig, migrateLegacyGuestConfigs } from './extension-guest-config';
+import { normalizeGuestConfig, migrateLegacyGuestConfigs, migrateLegacyGuestDirs } from './extension-guest-config';
 
 const EXT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const MANIFEST_FILENAME = 'extension.json';
@@ -219,6 +219,19 @@ function syncWithDb(found: Map<string, any>): void {
 
 function reload(): { count: number; errors: any[] } {
   const migrationErrors: any[] = [];
+  try {
+    // 先把旧 guests/ 目录迁移为 Guests/，并同步更新已有访客会话的 mount_dir
+    // Migrate legacy guests/ directories to Guests/ and update stored guest agent mount_dir paths
+    const dirMigration = migrateLegacyGuestDirs();
+    if (dirMigration.migrated.length) {
+      console.log(`[extension-registry] migrated guest dirs: ${dirMigration.migrated.join(', ')}`);
+    }
+    for (const skipped of dirMigration.skipped) {
+      migrationErrors.push({ name: '__guest_dir_migration__', error: skipped });
+    }
+  } catch (e) {
+    migrationErrors.push({ name: '__guest_dir_migration__', error: (e as Error).message });
+  }
   try {
     // 先把旧 extension_guest_configs 表的配置迁入 extension.json 并删表，再做缺省填充与注册
     // Migrate legacy extension_guest_configs rows into extension.json and drop the table first

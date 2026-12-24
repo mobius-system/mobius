@@ -18,11 +18,15 @@ import { EXTENSION_ROOT, EXTENSION_DATA_ROOT } from '../config';
 
 export const MANIFEST_FILENAME = 'extension.json';
 
-/* Relative guest path templates, resolved against EXTENSION_DATA_ROOT/<name>. */
+/* Placeholder expanded to the extension's own data directory: EXTENSION_DATA_ROOT/<name>. */
+export const EXTENSION_DATA_ROOT_TOKEN = '{{EXTENSION_DATA_ROOT}}';
+const EXTENSION_DATA_ROOT_TOKEN_RE = /\{\{\s*EXTENSION_DATA_ROOT\s*\}\}/g;
+
+/* Guest path templates use {{EXTENSION_DATA_ROOT}} = EXTENSION_DATA_ROOT/<name> (ext_data_dir). */
 export const GUEST_PATH_DEFAULTS = Object.freeze({
-  mount_dir: 'guests/{{guestUUID}}/work',
-  guest_storage_dir: 'guests/{{guestUUID}}/profile',
-  public_storage_dir: 'guests/public',
+  mount_dir: '{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/work',
+  guest_storage_dir: '{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/profile',
+  public_storage_dir: '{{EXTENSION_DATA_ROOT}}/Guests/Public',
 });
 
 /* Default guest-agent configuration shared by manifest filling and normalization. */
@@ -94,15 +98,49 @@ function fillObjectDefaults(target: any, defaults: any): boolean {
   return changed;
 }
 
-/* Canonicalize an absolute path under EXTENSION_DATA_ROOT/<name> into a portable relative template. */
+/* Return the extension-level data directory EXTENSION_DATA_ROOT/<name> (ctx.ext_data_dir). */
+export function extensionDataDirFor(extName: string): string {
+  return path.resolve(String(EXTENSION_DATA_ROOT), String(extName));
+}
+
+/* Expand {{EXTENSION_DATA_ROOT}} into the extension-level data directory. */
+export function expandExtensionDataRoot(extName: string, value: string): string {
+  return String(value || '').replace(EXTENSION_DATA_ROOT_TOKEN_RE, extensionDataDirFor(extName));
+}
+
+/* Upgrade legacy guests/... templates to the new {{EXTENSION_DATA_ROOT}}/Guests/... layout. */
+export function upgradeLegacyGuestPathTemplate(extName: string, value: string, field = ''): string {
+  const raw = String(value || '').trim().replace(/\\/g, '/');
+  if (!raw) return raw;
+  const fixPublic = (rest: string) => (
+    field.endsWith('public_storage_dir') && rest.toLowerCase() === 'public' ? 'Public' : rest
+  );
+  if (/^(?:\.\/)?guests\//i.test(raw)) {
+    const rest = raw.replace(/^(?:\.\/)?guests\//i, '');
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(rest)}`;
+  }
+  const tokenLegacy = /^\{\{\s*EXTENSION_DATA_ROOT\s*\}\}\/guests\/(.*)$/i.exec(raw);
+  if (tokenLegacy) {
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(tokenLegacy[1])}`;
+  }
+  const legacyPrefix = `${extensionDataDirFor(extName).replace(/\\/g, '/')}/guests/`;
+  if (path.isAbsolute(raw) && raw.startsWith(legacyPrefix)) {
+    const rest = raw.slice(legacyPrefix.length);
+    return `${EXTENSION_DATA_ROOT_TOKEN}/Guests/${fixPublic(rest)}`;
+  }
+  return raw;
+}
+
+/* Canonicalize any path inside the extension data directory into {{EXTENSION_DATA_ROOT}}/... form. */
 export function canonicalGuestPathTemplate(extName: string, value: string): string {
   const raw = String(value || '').trim();
-  if (!raw || !path.isAbsolute(raw)) return raw;
-  const extDataDir = path.resolve(String(EXTENSION_DATA_ROOT), String(extName));
-  const abs = path.resolve(raw);
+  if (!raw) return raw;
+  const extDataDir = extensionDataDirFor(extName);
+  const expanded = expandExtensionDataRoot(extName, raw);
+  const abs = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(extDataDir, expanded);
   const rel = path.relative(extDataDir, abs);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return raw;
-  return rel.split(path.sep).join('/');
+  return `${EXTENSION_DATA_ROOT_TOKEN}/${rel.split(path.sep).join('/')}`;
 }
 
 /* Fill missing extension.json fields and return the canonical manifest plus a changed flag. */

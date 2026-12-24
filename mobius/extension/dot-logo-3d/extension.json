@@ -11,13 +11,13 @@
     "enabled": false,
     "max_parallel_sessions": 0,
     "session_prompt": "",
-    "mount_dir": "guests/{{guestUUID}}/work",
+    "mount_dir": "{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/work",
     "model": "",
     "skill_ids": [],
     "memory_ids": [],
     "dirs": {
-      "guest_storage_dir": "guests/{{guestUUID}}/profile",
-      "public_storage_dir": "guests/public"
+      "guest_storage_dir": "{{EXTENSION_DATA_ROOT}}/Guests/{{guestUUID}}/profile",
+      "public_storage_dir": "{{EXTENSION_DATA_ROOT}}/Guests/Public"
     },
     "resource_consume_gate": {
       "type": "none",
