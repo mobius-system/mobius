@@ -3415,50 +3415,6 @@ type HarnessModelForm = {
   enabled: boolean
 }
 
-type BestApiManagedModel = {
-  id: string
-  display_name: string
-  backend: 'codex' | 'claude_code' | 'deepseek_harness'
-  harness_id?: 'codex' | 'claude-code' | 'deepseek-harness'
-  protocol?: 'openai_responses' | 'anthropic_messages' | 'openai_chat_completions'
-  config_profile?: string
-  supported_harnesses?: Array<'codex' | 'claude-code' | 'deepseek-harness'>
-  key: string
-  session_model: string
-  endpoints: string[]
-  capabilities: string[]
-  // 后端实时核对 model-access 后的标注: true=仍在系统配置, false=已被手动删除, null/undefined=未知
-  configured?: boolean | null
-}
-
-type BestApiConnection = {
-  connected: boolean
-  default_base_url?: string
-  base_url?: string
-  api_base_url?: string
-  account_username?: string
-  account_display_name?: string | null
-  key_prefix?: string
-  credential_set?: boolean
-  catalog_version?: string | null
-  integration_schema_version?: number | null
-  connected_at?: string
-  synced_at?: string
-  model_count?: number
-  counts?: { codex: number; claude_code: number; deepseek_harness: number }
-  models?: BestApiManagedModel[]
-  catalog_changed?: boolean
-  auto_sync?: {
-    enabled: boolean
-    running: boolean
-    interval_seconds: number
-    last_checked_at?: string | null
-    last_updated_at?: string | null
-    last_error?: string | null
-    next_check_at?: string | null
-  }
-}
-
 type AdminModelsBackend = 'claude-code' | 'codex' | 'deepseek-harness'
 
 function defaultClaudeSettings(model = 'MiniMax-M3') {
@@ -3641,307 +3597,6 @@ function emptyHarnessForm(): HarnessModelForm {
     use_proxy: false,
     enabled: true,
   }
-}
-
-// BestAPI 已注入模型清单: 同步成功后明确展示「哪些模型进了系统配置、在会话模型
-// 选择器里叫什么、当前是否仍存在」, 避免"同步完成了但不知道能用什么、去哪找".
-const BESTAPI_BACKEND_BADGES: Record<BestApiManagedModel['backend'], { label: string; className: string }> = {
-  codex: { label: 'Codex', className: 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' },
-  claude_code: { label: 'Claude Code', className: 'border-blue-500/25 bg-blue-500/5 text-blue-300' },
-  deepseek_harness: { label: 'DeepSeek Harness', className: 'border-violet-500/25 bg-violet-500/5 text-violet-300' },
-}
-const BESTAPI_BACKEND_ORDER: BestApiManagedModel['backend'][] = ['claude_code', 'codex', 'deepseek_harness']
-
-function BestApiInjectedModels({ models }: { models: BestApiManagedModel[] }) {
-  if (!models.length) return null
-  const sorted = [...models].sort((a, b) =>
-    BESTAPI_BACKEND_ORDER.indexOf(a.backend) - BESTAPI_BACKEND_ORDER.indexOf(b.backend)
-    || a.display_name.localeCompare(b.display_name))
-  const missingCount = models.filter((model) => model.configured === false).length
-  return (
-    <div className="border-t border-blue-500/15 px-3.5 pb-3.5 pt-2.5">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <span className="text-[length:var(--fs-sm)] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          已注入系统配置的模型 · {models.length} 个
-        </span>
-        <span className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-          已持久写入模型配置，会话模型选择器中以「名称 · BestAPI」长期可用，选择即用
-        </span>
-      </div>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-[var(--border-color)]" style={{ background: 'var(--bg-card)' }}>
-        {sorted.map((model) => {
-          const badge = BESTAPI_BACKEND_BADGES[model.backend]
-          const harnessNote = (model.supported_harnesses || []).length > 1
-            ? `兼容 Harness: ${(model.supported_harnesses || []).join(' / ')}` : ''
-          return (
-            <div key={`${model.backend}:${model.key}`}
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[var(--border-color)] px-2.5 py-1.5 text-[length:var(--fs-sm)] last:border-b-0">
-              <span className={`flex-shrink-0 rounded border px-1.5 py-0.5 text-[length:var(--fs-xs)] ${badge.className}`}>{badge.label}</span>
-              <span className="min-w-0 max-w-[240px] truncate font-medium" title={model.display_name}
-                style={{ color: 'var(--text-primary)' }}>{model.display_name}</span>
-              <span className="min-w-0 max-w-[220px] truncate font-mono text-[length:var(--fs-xs)]" title={model.id}
-                style={{ color: 'var(--text-muted)' }}>{model.id}</span>
-              <span className="ml-auto flex-shrink-0 font-mono text-[length:var(--fs-xs)]" title={`会话模型选择器标识: ${model.session_model}`}
-                style={{ color: 'var(--text-secondary)' }}>{model.session_model}</span>
-              {model.configured === false
-                ? <span className="flex-shrink-0 rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[length:var(--fs-xs)] text-amber-300"
-                    title="该模型不在当前系统配置中（可能被手动删除），点击「立即同步全部模型」可恢复">配置缺失</span>
-                : model.configured
-                  ? <span className="flex-shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[length:var(--fs-xs)] text-emerald-300"
-                      title={harnessNote || '已在系统配置中，会话模型选择器可用'}>已注入</span>
-                  : null}
-            </div>
-          )
-        })}
-      </div>
-      {missingCount > 0 && (
-        <div className="mt-1.5 text-[length:var(--fs-xs)] text-amber-300">
-          {missingCount} 个模型不在当前系统配置中（可能被手动删除），点击「立即同步全部模型」可恢复。
-        </div>
-      )}
-    </div>
-  )
-}
-
-function BestApiSubscriptionPanel({ onSynced }: { onSynced: () => void }) {
-  const [connection, setConnection] = useState<BestApiConnection>({ connected: false })
-  const [baseUrl, setBaseUrl] = useState('https://8.130.13.45:3333')
-  const [apiKey, setApiKey] = useState('')
-  const [showApiKey, setShowApiKey] = useState(false)
-  const [reconfigure, setReconfigure] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [working, setWorking] = useState<'connect' | 'sync' | 'remove' | null>(null)
-  const [error, setError] = useState('')
-  const catalogVersionRef = useRef<string | null>(null)
-
-  const load = async (quiet = false) => {
-    if (!quiet) setLoading(true)
-    try {
-      const result = await api('/api/admin/model-access/bestapi') as BestApiConnection
-      const previousVersion = catalogVersionRef.current
-      setConnection(result?.connected ? result : { connected: false })
-      if (result?.base_url || result?.default_base_url) {
-        setBaseUrl((result.base_url || result.default_base_url) as string)
-      }
-      catalogVersionRef.current = result?.catalog_version || null
-      if (quiet && previousVersion && result?.catalog_version && previousVersion !== result.catalog_version) onSynced()
-      if (!quiet) setError('')
-    } catch (e: any) {
-      if (!quiet) setError(e?.message || String(e))
-    } finally {
-      if (!quiet) setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => { void load(true) }, 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const connect = async () => {
-    setWorking('connect')
-    try {
-      const result = await api('/api/admin/model-access/bestapi/connect', {
-        method: 'POST',
-        body: JSON.stringify({ base_url: baseUrl, api_key: apiKey }),
-      }) as BestApiConnection
-      setConnection(result)
-      catalogVersionRef.current = result.catalog_version || null
-      setApiKey('')
-      setShowApiKey(false)
-      setReconfigure(false)
-      setError('')
-      onSynced()
-    } catch (e: any) {
-      setError(e?.message || String(e))
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  const sync = async () => {
-    setWorking('sync')
-    try {
-      const result = await api('/api/admin/model-access/bestapi/sync', {
-        method: 'POST',
-        body: JSON.stringify({}),
-      }) as BestApiConnection
-      setConnection(result)
-      catalogVersionRef.current = result.catalog_version || null
-      setError('')
-      onSynced()
-    } catch (e: any) {
-      setError(e?.message || String(e))
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  // 一键删除: 清空该连接注入的全部模型并断开连接 (否则自动同步会立刻把模型加回来).
-  const removeAll = async () => {
-    const count = connection.model_count || (connection.models || []).length
-    if (!window.confirm(`确定删除 BestAPI 注入的全部 ${count} 个模型吗？\n\n这些模型会从 Mobius 模型配置中移除，连接状态一并清除（不再自动同步）。手动创建的模型不受影响。`)) return
-    setWorking('remove')
-    try {
-      await api('/api/admin/model-access/bestapi/models', { method: 'DELETE' })
-      setConnection({ connected: false })
-      catalogVersionRef.current = null
-      setError('')
-      onSynced()
-    } catch (e: any) {
-      setError(e?.message || String(e))
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  const counts = connection.counts || { codex: 0, claude_code: 0, deepseek_harness: 0 }
-  const supportedHarnesses = new Set(
-    (connection.models || []).flatMap((model) => model.supported_harnesses || []),
-  )
-  const autoSync = connection.auto_sync
-  const deployedHttpAlias = /^http:\/\/8\.130\.13\.45:3333(?:\/|$)/i.test(baseUrl.trim())
-  const insecureRemoteHttp = /^http:\/\//i.test(baseUrl.trim())
-    && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(baseUrl.trim())
-  const inputClass = 'h-9 w-full rounded-md border border-[var(--input-border)] bg-[var(--bg-card)] px-2 text-[length:var(--fs-md)] text-[var(--text-primary)] outline-none'
-  const connectedView = connection.connected && !reconfigure
-
-  return (
-    <div className="mb-4 overflow-hidden rounded-lg border border-blue-500/25 bg-blue-500/[0.04]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-500/15 px-3.5 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-400">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h4 className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>BestAPI 订阅</h4>
-              {connectedView && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[length:var(--fs-xs)] text-emerald-400">已连接</span>}
-            </div>
-            <div className="truncate text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
-              使用 API Key 读取全部可用模型与 Harness 契约，并自动配置到 Mobius
-            </div>
-          </div>
-        </div>
-        {loading && <Loader2 className="h-4 w-4 animate-spin text-blue-400" />}
-      </div>
-
-      {error && (
-        <div className="mx-3.5 mt-3 flex items-start gap-2 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-[length:var(--fs-md)] text-red-400">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          <span className="break-all">{error}</span>
-        </div>
-      )}
-
-      {connectedView ? (
-        <>
-        <div className={`grid gap-3 p-3.5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center ${(connection.models || []).length ? 'pb-2' : ''}`}>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--fs-md)]">
-              {connection.account_username && <span style={{ color: 'var(--text-primary)' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Key 身份：</span>
-                {connection.account_display_name || connection.account_username}
-              </span>}
-              <span className="truncate" style={{ color: 'var(--text-secondary)' }}>{connection.base_url}</span>
-              <span style={{ color: 'var(--text-muted)' }}>Key {connection.key_prefix || '已配置'}…</span>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[length:var(--fs-xs)]">
-              <span className="rounded border border-blue-500/20 bg-blue-500/5 px-2 py-1 text-blue-300">全部 {connection.model_count || 0}</span>
-              {connection.integration_schema_version === 1 && (
-                <span className="rounded border border-emerald-500/20 bg-emerald-500/5 px-2 py-1 text-emerald-300">
-                  Harness 契约 v1
-                </span>
-              )}
-              {autoSync?.enabled && (
-                <span className="rounded border border-cyan-500/20 bg-cyan-500/5 px-2 py-1 text-cyan-300">
-                  自动同步 · 每 {Math.max(1, Math.round(autoSync.interval_seconds / 60))} 分钟
-                </span>
-              )}
-              <span className="rounded border px-2 py-1" style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>Codex {counts.codex}</span>
-              <span className="rounded border px-2 py-1" style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>Claude Code {counts.claude_code}</span>
-              <span className="rounded border px-2 py-1" style={{ color: 'var(--text-muted)', borderColor: 'var(--border-color)' }}>DeepSeek Harness {counts.deepseek_harness}</span>
-              {supportedHarnesses.size > 0 && (
-                <span className="px-1 py-1" style={{ color: 'var(--text-muted)' }}>
-                  服务支持 {Array.from(supportedHarnesses).join(' / ')}
-                </span>
-              )}
-              {connection.synced_at && <span className="px-1 py-1" style={{ color: 'var(--text-muted)' }}>上次同步 {new Date(connection.synced_at).toLocaleString()}</span>}
-              {autoSync?.last_checked_at && (
-                <span className="px-1 py-1" style={{ color: 'var(--text-muted)' }}>
-                  上次目录检查 {new Date(autoSync.last_checked_at).toLocaleString()}
-                </span>
-              )}
-            </div>
-            {autoSync?.last_error && (
-              <div className="mt-2 rounded border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[length:var(--fs-sm)] text-amber-300">
-                自动同步失败，将在下个周期重试：{autoSync.last_error}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => { setApiKey(''); setShowApiKey(false); setReconfigure(true) }} disabled={!!working}
-              className="inline-flex h-9 items-center rounded-md border border-[var(--border-color)] px-3 text-[length:var(--fs-md)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-60"
-              style={{ color: 'var(--text-secondary)' }}>
-              重新配置 Key
-            </button>
-            <button type="button" onClick={sync} disabled={!!working}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-[length:var(--fs-md)] font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-60">
-              {working === 'sync' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              立即同步全部模型
-            </button>
-            <button type="button" onClick={removeAll} disabled={!!working || !(connection.model_count || (connection.models || []).length)}
-              title="删除 BestAPI 注入的全部模型并断开连接"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-red-500/40 px-3 text-[length:var(--fs-md)] font-medium text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-60">
-              {working === 'remove' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              删除全部模型
-            </button>
-          </div>
-        </div>
-        <BestApiInjectedModels models={connection.models || []} />
-        </>
-      ) : (
-        <div className="p-3.5">
-          <div className="grid gap-2 md:grid-cols-[1.1fr_1.4fr_auto] md:items-end">
-            <label className="min-w-0">
-              <div className="mb-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>BestAPI 服务地址</div>
-              <input className={inputClass} value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://8.130.13.45:3333" />
-            </label>
-            <label className="min-w-0">
-              <div className="mb-1 text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>BestAPI API Key</div>
-              <div className="relative">
-                <input className={`${inputClass} pr-9`} type={showApiKey ? 'text' : 'password'} value={apiKey}
-                  onChange={e => setApiKey(e.target.value)} autoComplete="new-password" placeholder="sk-..." />
-                <button type="button" onClick={() => setShowApiKey(v => !v)} title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                  className="absolute right-0 top-0 flex h-9 w-9 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-                  {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-            </label>
-            <button type="button" onClick={connect} disabled={!!working || !baseUrl.trim() || !apiKey.trim()}
-              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-blue-600 px-3 text-[length:var(--fs-md)] font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-60">
-              {working === 'connect' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shield className="h-3.5 w-3.5" />}
-              验证并同步
-            </button>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)' }}>
-            <span>验证成功后立即导入全部模型，后台默认每分钟检查目录版本并自动同步；API Key 仅保存到 Mobius 服务端本地模型配置。</span>
-            {connection.connected && <button type="button" onClick={() => { setApiKey(''); setShowApiKey(false); setReconfigure(false) }} className="text-blue-400 hover:text-blue-300">取消重新配置</button>}
-          </div>
-          {deployedHttpAlias && (
-            <div className="mt-2 rounded border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-[length:var(--fs-xs)] text-blue-300">
-              该部署端口实际使用 HTTPS；提交时会自动转换为 https://8.130.13.45:3333。
-            </div>
-          )}
-          {insecureRemoteHttp && !deployedHttpAlias && (
-            <div className="mt-2 rounded border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[length:var(--fs-xs)] text-amber-300">
-              公网 HTTP 会明文传输 API Key，建议改用 HTTPS。
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
 }
 
 // ── 模型接入向导 · 组件 ─────────────────────────────────────────────────
@@ -4880,14 +4535,13 @@ function ModelAccessWizard({ onCreated }: { onCreated?: () => void }) {
   )
 }
 
-type AdminModelsMode = 'wizard' | 'file' | 'bestapi'
+type AdminModelsMode = 'wizard' | 'file'
 
 function AdminModelsPanel() {
   const [mode, setMode] = useState<AdminModelsMode>('wizard')
   const [backend, setBackend] = useState<AdminModelsBackend>('claude-code')
   // 向导创建成功后 ping 一下文件配置子面板刷新 (子面板自身挂载时也会 load).
   const [wizardRefreshNonce, setWizardRefreshNonce] = useState(0)
-  const [bestApiRefreshNonce, setBestApiRefreshNonce] = useState(0)
 
   return (
     <section className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4" data-tour="admin-section-models">
@@ -4898,9 +4552,7 @@ function AdminModelsPanel() {
         <div className="text-[length:var(--fs-sm)]" style={{ color: 'var(--text-muted)' }}>
           {mode === 'wizard'
             ? '向导模式: 依次填写显示名称 / Harness / 模型真名 / 接入地址与秘钥, 自动生成配置文件'
-            : mode === 'bestapi'
-              ? 'BestAPI 订阅: 使用 API Key 读取全部可用模型与 Harness 契约, 并自动配置到 Mobius'
-              : backend === 'claude-code'
+            : backend === 'claude-code'
                 ? '管理员导入的 Claude Code 模型走 --settings 直连, 不使用 proxychains'
                 : backend === 'codex'
                   ? '管理员导入的 Codex 模型走 --profile <渠道>, 网络代理统一在系统设置按模型配置'
@@ -4908,13 +4560,12 @@ function AdminModelsPanel() {
         </div>
       </div>
 
-      {/* 一级 Tab: 向导模式(默认) | 文件配置 | BestAPI 订阅 —— 全宽卡片式, 三种接入方式一目了然
-          (原有三通道整体移入文件配置作为二级 sub-tab; BestAPI 订阅从常驻卡片移入第三 Tab) */}
-      <div className="mb-4 grid gap-2 sm:grid-cols-3" data-tour="admin-models-mode-tabs">
+      {/* 一级 Tab: 向导模式(默认) | 文件配置 —— 全宽卡片式, 两种接入方式一目了然
+          (原有三通道整体移入文件配置作为二级 sub-tab) */}
+      <div className="mb-4 grid gap-2 sm:grid-cols-2" data-tour="admin-models-mode-tabs">
         {([
           { k: 'wizard', label: '向导模式', desc: '逐步填写，自动生成配置', Icon: WandSparkles },
           { k: 'file', label: '文件配置', desc: '手动编辑三通道配置文件', Icon: FileText },
-          { k: 'bestapi', label: 'BestAPI 订阅', desc: 'API Key 一键导入全部模型', Icon: Sparkles },
         ] as Array<{ k: AdminModelsMode; label: string; desc: string; Icon: typeof WandSparkles }>).map(({ k, label, desc, Icon }) => {
           const active = mode === k
           return (
@@ -4933,11 +4584,6 @@ function AdminModelsPanel() {
             </button>
           )
         })}
-      </div>
-
-      {/* BestAPI 面板常挂载仅隐藏: 保留 30s 静默轮询/目录版本变化自动刷新文件配置列表的原有行为 */}
-      <div className={mode === 'bestapi' ? '' : 'hidden'}>
-        <BestApiSubscriptionPanel onSynced={() => setBestApiRefreshNonce(n => n + 1)} />
       </div>
 
       {mode === 'wizard' && (
@@ -4969,7 +4615,7 @@ function AdminModelsPanel() {
               })}
             </div>
           </div>
-          <FileModelsModeRenderer key={`${wizardRefreshNonce}-${bestApiRefreshNonce}`} backend={backend} />
+          <FileModelsModeRenderer key={wizardRefreshNonce} backend={backend} />
         </div>
       )}
     </section>
