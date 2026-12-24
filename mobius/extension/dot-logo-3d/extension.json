@@ -6,5 +6,36 @@
   "icon": "favicon.svg",
   "project": {
     "sync": true
+  },
+  "guest": {
+    "enabled": false,
+    "max_parallel_sessions": 0,
+    "session_prompt": "",
+    "mount_dir": "guests/{{guestUUID}}/work",
+    "model": "",
+    "skill_ids": [],
+    "memory_ids": [],
+    "dirs": {
+      "guest_storage_dir": "guests/{{guestUUID}}/profile",
+      "public_storage_dir": "guests/public"
+    },
+    "resource_consume_gate": {
+      "type": "none",
+      "get_fn": "dummy",
+      "report_consume_fn": "dummy",
+      "allowed_to_use": true
+    },
+    "custom_resource_gate": {
+      "type": "none",
+      "get_fn": "dummy",
+      "report_consume_fn": "dummy",
+      "allowed_to_use": true
+    },
+    "mock_token_balance": 1000000,
+    "mock_custom_balance": 1000,
+    "external_urls": {
+      "payment_url": ""
+    },
+    "open": "developers"
   }
 }
