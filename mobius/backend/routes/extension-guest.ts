@@ -20,6 +20,9 @@ import { loadLatestNutshellAILoginGrant } from '../repositories/nutshellai-login
 import { Sessions } from '../repositories/sessions';
 import { Users } from '../repositories/users';
 import { proxyTokenStream } from './token-stream-proxy';
+import {
+  releaseRsiFeedbackSlot, reserveRsiFeedbackSlot, rsiFeedbackDayKey,
+} from '../repositories/extension-rsi-feedback-usage';
 
 const router = express.Router();
 const bootstrapRouter = express.Router();
@@ -225,21 +228,49 @@ async function reportToMobiusExtSelfImproveAgent(req: express.Request, res: expr
     const actor = resolveRsiSessionActor(user, session);
     const content = `${config.leading_prompt || ''}${text}`;
     const requestId = `rsi-report-${project.extension_name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const result = await runSessionMessage({
-      user: actor,
-      sessionId: config.rsi_session,
-      content,
-      requestId,
-      source: `extension.${project.extension_name}.rsi_report`,
-      kind: MOBIUS_KIND.extension,
-      logger: console,
-    } as any);
+    // ✨ 核心：按 guest + 自然日原子占用反馈次数，超限直接拒绝
+    // ✨ Core: atomically reserve the daily per-guest feedback slot and reject when exceeded
+    const guestKey = `user:${user.id}`;
+    const day = rsiFeedbackDayKey();
+    const reservation = reserveRsiFeedbackSlot({
+      projectId: project.id,
+      guestKey,
+      day,
+      limit: config.max_feedback_a_guest_per_day,
+    });
+    if (!reservation.allowed) {
+      res.status(429).json({
+        ok: false,
+        code: 'RSI_FEEDBACK_LIMIT_EXCEEDED',
+        error: `每个访客每天最多提交 ${reservation.limit} 次反馈`,
+        limit: reservation.limit,
+        remaining: 0,
+      });
+      return;
+    }
+    let result: any;
+    try {
+      result = await runSessionMessage({
+        user: actor,
+        sessionId: config.rsi_session,
+        content,
+        requestId,
+        source: `extension.${project.extension_name}.rsi_report`,
+        kind: MOBIUS_KIND.extension,
+        logger: console,
+      } as any);
+    } catch (error) {
+      releaseRsiFeedbackSlot({ projectId: project.id, guestKey, day });
+      throw error;
+    }
     res.json({
       ok: true,
       session_id: result.session_id,
       turn_number: result.turn_number,
       request_id: requestId,
       backend: result.backend,
+      limit: reservation.limit,
+      remaining: reservation.remaining,
     });
   } catch (error) {
     sendError(res, error);

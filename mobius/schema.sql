@@ -540,6 +540,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_static_share_public_path
 CREATE INDEX IF NOT EXISTS idx_static_share_expires ON static_share_files(expires_at);
 CREATE INDEX IF NOT EXISTS idx_static_share_owner ON static_share_files(owner_id, created_at DESC);
 
+-- ===== RSI 反馈每日次数用量 =====
+CREATE TABLE IF NOT EXISTS extension_rsi_feedback_usage (
+  project_id TEXT NOT NULL,
+  guest_key TEXT NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (project_id, guest_key, day)
+);
+
 -- ===== 索引 =====
 CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_issue ON sessions(issue_id);
