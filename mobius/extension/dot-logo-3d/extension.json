@@ -10,6 +10,7 @@
   "guest": {
     "enabled": false,
     "max_parallel_sessions": 0,
+    "max_feedback_a_guest_per_day": 5,
     "session_prompt": "",
     "mount_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}",
     "guest_agent_work_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work",
