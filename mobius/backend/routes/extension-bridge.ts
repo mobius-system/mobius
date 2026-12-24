@@ -18,6 +18,8 @@ const authRouter = require('./auth');
 const sessionsRouter = require('./sessions').router;
 const tokenStreamRouter = require('./token-stream-proxy').router;
 const assistantRouter = require('./assistant');
+const modelRegistry = require('../services/model-registry');
+const nonAdminProvider = require('../services/non-admin-model-provider');
 
 /* Resolve an extension-owned session and verify the caller's extension access. */
 function checkExtensionSessionAccess(req: any, sessionId: string): { status: number; error: string } | null {
@@ -97,3 +99,26 @@ extensionTokenStreamRouter.use((req, res, next) => {
   next();
 });
 extensionTokenStreamRouter.use(tokenStreamRouter);
+
+/* /api/ext/models?extension_name=<name> — model options for extension frontends. */
+export const extensionModelsRouter = express.Router();
+extensionModelsRouter.get('/', authOrQuery, async (req, res) => {
+  try {
+    requireExtensionAccess(req, String(req.query.extension_name || '').trim());
+    res.set('Cache-Control', 'private, no-store');
+    const user = (req as any).user;
+    const registry = modelRegistry.default || modelRegistry;
+    if (nonAdminProvider.verifiedNutshellAISubject(user)) {
+      const models = await nonAdminProvider.configuredNutshellAIAgentConfig().getModels();
+      res.json(models.map(nonAdminProvider.nutshellAIModelOption));
+      return;
+    }
+    res.json(registry.listSessionModelOptions());
+  } catch (error: any) {
+    if (error?.code === 'NUTSHELLAI_LOGIN_REQUIRED') {
+      res.status(401).json({ error: error.message, code: error.code });
+      return;
+    }
+    res.status(error?.status || 500).json({ error: error?.message || '模型目录暂不可用' });
+  }
+});

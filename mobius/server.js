@@ -194,6 +194,7 @@ app.use('/api/ext/auth', extensionBridgeRoutes.extensionAuthRouter);
 app.use('/api/ext/assistant', extensionBridgeRoutes.extensionAssistantRouter);
 app.use('/api/ext/sessions', extensionBridgeRoutes.extensionSessionsRouter);
 app.use('/api/ext/token_stream', extensionBridgeRoutes.extensionTokenStreamRouter);
+app.use('/api/ext/models', extensionBridgeRoutes.extensionModelsRouter);
 app.use('/api/ext', (_req, res) => res.status(404).json({ error: '未找到拓展接口' }));
 app.use('/extension', extRoutes.staticRouter);
 // 桌面客户端 webhook: CI 发版后通知服务器同步产物到 /desktop-builds/。
