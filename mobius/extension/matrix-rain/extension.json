@@ -12,13 +12,11 @@
     "max_parallel_sessions": 0,
     "session_prompt": "",
     "mount_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}",
-    "model": "",
+    "guest_agent_work_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work",
+    "guest_storage_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/profile",
+    "public_storage_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/Public",
     "skill_ids": [],
     "memory_ids": [],
-    "dirs": {
-      "guest_storage_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/profile",
-      "public_storage_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/Public"
-    },
     "resource_consume_gate": {
       "type": "none",
       "get_fn": "dummy",
@@ -36,7 +34,6 @@
     "external_urls": {
       "payment_url": ""
     },
-    "open": "developers",
-    "guest_agent_work_dir": "{{extensionDataRoot}}/Guests/{{extensionName}}/{{guestUUID}}/work"
+    "open": "developers"
   }
 }
