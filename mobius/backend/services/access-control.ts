@@ -365,7 +365,11 @@ function canReadSession(user: any, sessionOrId: any): boolean {
   const session = sessionById(sessionOrId);
   if (!session || !user?.id) return false;
   const project = projectById(session.project_id);
-  if (!project || !effectiveProjectRole(user, project)) return false;
+  if (!project) return false;
+  // 拓展访客可在项目内创建自己的会话并查看其状态/事件；非成员或 none 成员只允许读取自己的会话。
+  // Extension guests may create and inspect their own sessions even without a project role.
+  if (project.kind === 'extension' && session.user_id === user.id) return true;
+  if (!effectiveProjectRole(user, project)) return false;
   // 固定教程会话仍可公开读取，但不授予操作权。
   if (isFixedLogoReviewSession(session)) return true;
   return true;

@@ -239,6 +239,7 @@ function finishLogin(req: express.Request, res: express.Response, user: any, nut
     JWT_SECRET,
     { expiresIn: '7d' },
   );
+  res.cookie('cc-token', token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000 });
   res.json({ token, user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir } });
 }
 

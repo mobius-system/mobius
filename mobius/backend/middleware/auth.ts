@@ -130,6 +130,20 @@ function extractToken(req: Request): string | undefined {
   return fromHeader || undefined;
 }
 
+const AUTH_COOKIE_NAME = 'cc-token';
+const AUTH_COOKIE_OPTIONS = { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: 7 * 24 * 60 * 60 * 1000 };
+
+function extractCookieToken(req: Request): string | undefined {
+  const match = String(req.headers.cookie || '').match(/(?:^|;\s*)cc-token=([^;]+)/);
+  if (!match) return undefined;
+  try { return decodeURIComponent(match[1]); } catch { return undefined; }
+}
+
+function rememberAuthCookie(res: Response, token: string | undefined): void {
+  if (!token) return;
+  try { res.cookie(AUTH_COOKIE_NAME, token, AUTH_COOKIE_OPTIONS); } catch { /* cookie helper unavailable */ }
+}
+
 // docker 隔离的心跳: 任意带 JWT 的鉴权请求都会续命/创建该用户的沙箱容器 (方案 A, 2026-10-13).
 function touchIsolationHeartbeat(dbUser: unknown): void {
   try {
@@ -151,6 +165,7 @@ function auth(req: Request, res: Response, next: NextFunction): void {
   }
   (req as any).user = result.user;
   touchIsolationHeartbeat(result.user);
+  rememberAuthCookie(res, token);
   next();
 }
 
@@ -183,7 +198,7 @@ function downloadAuth(req: Request, res: Response, next: NextFunction): void {
 }
 
 function authOrQuery(req: Request, res: Response, next: NextFunction): void {
-  const token = extractToken(req) || (req.query.token as string | undefined);
+  const token = extractToken(req) || (req.query.token as string | undefined) || extractCookieToken(req);
   if (!token) {
     res.status(401).json({ error: 'No token' });
     return;
@@ -195,6 +210,7 @@ function authOrQuery(req: Request, res: Response, next: NextFunction): void {
   }
   (req as any).user = result.user;
   touchIsolationHeartbeat(result.user);
+  rememberAuthCookie(res, token);
   next();
 }
 
