@@ -46,11 +46,14 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
 
   useEffect(() => { void load() }, [projectId])
   useEffect(() => {
-    api('/api/sessions/model-options').then((arr: any) => {
+    let active = true
+    setModels([])
+    api(`/api/projects/${projectId}/extension-guest-model-options`).then((arr: any) => {
       const list = Array.isArray(arr) ? arr : (Array.isArray(arr?.options) ? arr.options : [])
-      setModels(list.filter((m: any) => !m.backend || m.backend === 'tmux-claude-code'))
-    }).catch(() => {})
-  }, [])
+      if (active) setModels(list)
+    }).catch(() => { if (active) setErr('访客模型目录暂不可用') })
+    return () => { active = false }
+  }, [projectId])
 
   const patch = (p: any) => setConfig((c: any) => ({ ...(c || {}), ...p }))
   const patchDir = (k: string, v: string) => patch({ dirs: { ...(config?.dirs || {}), [k]: v } })

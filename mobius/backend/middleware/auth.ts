@@ -4,6 +4,8 @@ import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { JWT_SECRET } from '../config';
 import { Users } from '../repositories/users';
 import { isReservedAccount } from '../services/reserved-accounts';
+import { bindNutshellAIConfigGrant } from '../services/non-admin-model-provider';
+import { loadNutshellAILoginGrant } from '../repositories/nutshellai-login-grants';
 
 interface AuthPayload {
   id: string;
@@ -90,14 +92,20 @@ function inspectToken(token: string): Acceptance | Rejection {
   if (!id || isReservedAccount(id)) {
     return { ok: false, reason: !id ? 'missing_id' : 'reserved_account', id: id || undefined, tv };
   }
-  const dbUser = Users.findAuthById(id) as { token_version?: number } | undefined;
+  const dbUser = Users.findAuthById(id) as { token_version?: number; auth_subject?: string } | undefined;
   if (!dbUser) return { ok: false, reason: 'user_missing', id, tv };
   if (isReservedAccount(dbUser)) return { ok: false, reason: 'reserved_account', id, tv };
   // 旧令牌没有 tv 字段 → 按 0 处理 (与历史库默认值一致);
   // 改密后库里的 token_version 变成 1, 这些令牌立刻失效.
   const dbTv = Number(dbUser.token_version ?? 0);
   if (tv !== dbTv) return { ok: false, reason: 'token_version_mismatch', id, tv, db_tv: dbTv };
-  return { ok: true, user: dbUser };
+  const verifiedNutshellAI = typeof payload !== 'string' && payload.login_provider === 'nutshellai'
+    && dbUser.auth_subject === id;
+  const user = { ...dbUser, login_provider: verifiedNutshellAI ? 'nutshellai' : null };
+  if (verifiedNutshellAI && typeof payload !== 'string') {
+    bindNutshellAIConfigGrant(user, loadNutshellAILoginGrant(id, payload.agent_config_grant_id));
+  }
+  return { ok: true, user };
 }
 
 function authenticate(req: Request, token: string): Acceptance | Rejection {

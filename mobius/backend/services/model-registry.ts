@@ -19,6 +19,7 @@ import {
 } from '../config'
 import adminSettings from './admin-settings'
 import * as modelAccess from './model-access'
+import { parseNutshellAIModelKey, nutshellAIModelOption } from './non-admin-model-provider'
 
 const BUILTIN_ORDER = ['codex', 'opus']
 // 内置 Claude (Opus) 在 model-access 表里的 seed key (= settings 文件 mobiusdefault.settings.json).
@@ -229,6 +230,8 @@ function resolveSessionModelForCreate(modelOrKey: any): any {
 }
 
 function backendNameForSessionModel(modelOrKey: any): any {
+  const remote = parseNutshellAIModelKey(modelOrKey)
+  if (remote) return nutshellAIModelOption(remote).backend
   const resolved = resolveSessionModel(modelOrKey)
   if (resolved) return resolved.backend
   // 模型配置缺失 (典型场景: 管理员删除/禁用了某些会话仍在引用的导入模型).
@@ -244,6 +247,8 @@ function backendNameForSessionModel(modelOrKey: any): any {
 }
 
 function labelForSessionModel(modelOrKey: any): string {
+  const remote = parseNutshellAIModelKey(modelOrKey)
+  if (remote) return nutshellAIModelOption(remote).label
   return resolveSessionModel(modelOrKey)?.label || String(modelOrKey || '')
 }
 

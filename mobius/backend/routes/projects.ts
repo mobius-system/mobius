@@ -78,6 +78,7 @@ import { verifySensitiveActionPassword } from '../services/sensitive-action-auth
 // @ts-ignore — service 仍是 .js
 import { recordAdminAuditIfCrossUser } from '../services/admin-audit';
 import { getGuestConfig, saveGuestConfig, normalizeGuestConfig } from '../services/extension-guest-config';
+import { configuredNutshellAIAgentConfig, nonAdminModelProvider, nutshellAIModelOption, resolveNutshellAIModelSelection } from '../services/non-admin-model-provider';
 import { assertGuestAgentAvailable } from '../services/extension-guest-agent';
 // @ts-ignore — service 仍是 .js
 import modelRegistry from '../services/model-registry';
@@ -2634,6 +2635,23 @@ async function deleteProjectHandler(req: express.Request, res: express.Response)
 // Extension project guest agent config endpoints
 // 读取配置: 项目可读成员或 admin 可读, 返回配置与 docker 可用性
 // Read config for readable project members or admin, with docker availability
+router.get('/:id/extension-guest-model-options', auth, async (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  const project = Projects.findById(String(req.params.id));
+  if (!project || project.kind !== 'extension' || (user.role !== 'admin' && !effectiveProjectRole(user, project))) {
+    return res.status(404).json({ error: '未找到该拓展项目' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const options = nonAdminModelProvider() === 'nutshellai'
+      ? (await configuredNutshellAIAgentConfig().getModels()).map(nutshellAIModelOption)
+      : modelRegistry.listSessionModelOptions();
+    return res.json(options.filter(option => option.backend === 'tmux-claude-code'));
+  } catch {
+    return res.status(503).json({ error: '访客模型目录暂不可用' });
+  }
+});
+
 router.get('/:id/extension-guest-config', auth, (req: express.Request, res: express.Response) => {
   const user = userOf(req);
   const id = String(req.params.id);
@@ -2657,7 +2675,7 @@ router.get('/:id/extension-guest-config', auth, (req: express.Request, res: expr
 
 // 修改配置: 仅 owner/developer 或 admin, 非 docker 模式禁止 enabled=true
 // Update config: owner/developer/admin only; non-docker mode rejects enabled=true
-router.patch('/:id/extension-guest-config', auth, (req: express.Request, res: express.Response) => {
+router.patch('/:id/extension-guest-config', auth, async (req: express.Request, res: express.Response) => {
   const user = userOf(req);
   const id = String(req.params.id);
   const project = Projects.findById(id);
@@ -2679,6 +2697,17 @@ router.patch('/:id/extension-guest-config', auth, (req: express.Request, res: ex
     };
     const normalized = normalizeGuestConfig(project, merged);
     if (normalized.enabled) {
+      let option;
+      try {
+        option = nonAdminModelProvider() === 'nutshellai'
+          ? await resolveNutshellAIModelSelection(normalized.model)
+          : modelRegistry.listSessionModelOptions().find(candidate => candidate.key === normalized.model);
+      } catch {
+        return res.status(503).json({ error: '访客模型目录暂不可用' });
+      }
+      if (option?.backend !== 'tmux-claude-code') {
+        return res.status(400).json({ error: '请选择当前模式可用的访客模型' });
+      }
       try { assertGuestAgentAvailable(); } catch (e: any) {
         return res.status(e?.status || 503).json({ error: e?.message || 'guest agent 仅支持 docker 隔离模式', code: e?.code || 'DOCKER_MODE_REQUIRED' });
       }

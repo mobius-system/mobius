@@ -201,6 +201,18 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
 export function ensureGuestDirectories(paths: GuestPathSet): void {
   const dirs = [paths.guestsRoot, paths.guestRoot, paths.storageDir, paths.homeDir, paths.tmpDir, paths.mountDir, paths.workIn, paths.workOut, paths.publicDir, paths.sessionConfigRoot, paths.virtualUserHome];
   for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
+  // ✨ 访客私有目录在首次开会话前由后端用户持有, 必须是 0700: 否则同容器里别的访客 uid 能读
+  // ✨ Guest-private dirs are backend-owned until the first session; 0700 keeps other guest uids out
+  const privateDirs = [paths.guestRoot, paths.storageDir, paths.homeDir, paths.tmpDir, paths.mountDir, paths.workIn, paths.workOut, paths.sessionConfigRoot];
+  const backendUid = process.getuid?.();
+  for (const dir of privateDirs) {
+    try {
+      // 已交给访客 uid 的目录不能回退权限, 否则正在跑的会话会瞬间读不到自己的文件
+      // Never tighten a dir already handed to the guest uid, or a live session loses its own files
+      if (backendUid !== undefined && fs.statSync(dir).uid !== backendUid) continue;
+      fs.chmodSync(dir, 0o700);
+    } catch { /* best-effort */ }
+  }
   try { fs.chmodSync(paths.guestsRoot, 0o711); } catch { /* best-effort */ }
   try { fs.chmodSync(paths.virtualUserHome, 0o700); } catch { /* best-effort */ }
   try { fs.chmodSync(path.dirname(paths.virtualUserHome), 0o711); } catch { /* best-effort */ }

@@ -21,16 +21,28 @@
  *   - ?poll=1 返回 JSON 快照; ?session=<id> 过滤单会话.
  *   供主后端 /api/token_stream 反代 → matrix-rain 拓展消费.
  *
- * 仅监听 127.0.0.1:MOBIUS_TOKEN_PROXY_PORT, 无独立鉴权 (代理 token 已含全部信息,
- * 本机回环). 启动方式见 ecosystem.config.js 的 mobius-system-tokenproxy.
+ * 鉴权: /token_stream 不是公开端点. 每个请求必须带主后端签发的短期 stream grant
+ * (x-mobius-stream-grant, 30s), grant 决定可见范围:
+ *   - guest_token_stream {session}  只看这一个访客会话 (旧头 x-mobius-guest-stream 仍兼容)
+ *   - token_stream {uid, scope:'session', session}  只看自己点名的那一个会话
+ *   - token_stream {uid, scope:'own'}               看自己名下所有会话
+ *   - token_stream {uid, scope:'all'}               管理员: 除访客私有桶外的全部
+ * 没有 grant 一律 401; 访客私有桶 (privateStream) 永远只对访客自己的 grant 开放.
+ * Auth: /token_stream is not public. Every request must carry a short-lived grant
+ * minted by the main backend; no grant means 401, and guest buckets stay private.
+ *
+ * 监听 127.0.0.1:MOBIUS_TOKEN_PROXY_PORT; docker 模式下额外监听沙箱网关 IP 供容器内 agent 回连.
+ * 启动方式见 ecosystem.config.js 的 mobius-system-tokenproxy.
  */
 import express from 'express'
 import { randomUUID } from 'crypto'
 import jwt from 'jsonwebtoken'
 import { JWT_SECRET } from '../config'
+import { db } from '../../db'
 import { ExtensionGuestRepo } from '../repositories/extension-guest'
 import { recordAgentTokenUsage } from '../services/extension-guest-billing'
 import { decodeProxyToken, resolveUpstream, type UpstreamInfo } from './encoding'
+import { MANAGED_GRANT_PREFIX, managedModelBody, resolveManagedGrant } from './managed-grants'
 
 const PORT = parseInt(process.env.MOBIUS_TOKEN_PROXY_PORT || '45630', 10)
 const HOST = process.env.MOBIUS_TOKEN_PROXY_HOST || '127.0.0.1'
@@ -234,15 +246,22 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   const rawToken = (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
     ? authHeader.slice(7)
     : (typeof xApiKey === 'string' ? xApiKey : ''))
-  let up: UpstreamInfo
+  const managed = rawToken.startsWith(MANAGED_GRANT_PREFIX)
+  let up: UpstreamInfo | null
   try {
-    up = resolveUpstream(decodeProxyToken(rawToken))
+    up = managed ? resolveManagedGrant(rawToken, req.path) : resolveUpstream(decodeProxyToken(rawToken))
   } catch (e: any) {
     res.status(401).json({ error: 'invalid proxy token', detail: e?.message || String(e) })
     return
   }
-  if (!up.authToken) {
+  if (!up?.authToken) {
     res.status(401).json({ error: 'proxy token missing upstream auth' })
+    return
+  }
+
+  const managedBody = managed ? managedModelBody(req.body, up.model) : null
+  if (managed && !managedBody) {
+    res.status(403).json({ error: 'model not allowed for this session' })
     return
   }
 
@@ -250,6 +269,7 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   const upstreamHeaders: Record<string, string> = {}
   for (const [k, v] of Object.entries(req.headers)) {
     if (REQ_DROP_HEADERS.has(k.toLowerCase())) continue
+    if (managed && !['content-type', 'anthropic-version', 'anthropic-beta', 'accept'].includes(k.toLowerCase())) continue
     if (Array.isArray(v)) upstreamHeaders[k] = v.join(', ')
     else if (typeof v === 'string') upstreamHeaders[k] = v
   }
@@ -276,7 +296,10 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
       headers: upstreamHeaders,
       signal: ac.signal,
     }
-    if (hasBody) { upstreamInit.body = req; upstreamInit.duplex = 'half' }
+    if (managed) {
+      upstreamInit.body = managedBody
+      upstreamInit.redirect = 'error'
+    } else if (hasBody) { upstreamInit.body = req; upstreamInit.duplex = 'half' }
     resp = await fetch(upstreamUrl, upstreamInit)
   } catch (e: any) {
     req.off('aborted', onClientGone)
@@ -345,13 +368,22 @@ async function relay(req: express.Request, res: express.Response): Promise<void>
   reqEntry.cat_reason = acc.cat_reason
   flushRequest(bucket, reqEntry, Date.now())
   if (sessionId && sessionId !== 'unknown' && (acc.usage_in > 0 || acc.usage_out > 0)) {
-    void recordAgentTokenUsage({ sessionId, inputTokens: acc.usage_in, outputTokens: acc.usage_out })
+    void recordAgentTokenUsage({ sessionId, inputTokens: acc.usage_in, outputTokens: acc.usage_out, reportToGate: !managed })
       .catch((error: Error) => console.warn('[token-proxy] guest usage:', error.message))
   }
 }
 
 // ── Express app ─────────────────────────────────────────────────────────────
 const app = express()
+const parseManagedBody = express.json({ limit: '32mb' })
+app.use((req, res, next) => {
+  const authorization = req.headers.authorization || ''
+  const key = req.headers['x-api-key']
+  if (authorization.startsWith(`Bearer ${MANAGED_GRANT_PREFIX}`) || (typeof key === 'string' && key.startsWith(MANAGED_GRANT_PREFIX))) {
+    return parseManagedBody(req, res, next)
+  }
+  next()
+})
 // relay 路径直接把 req 当流交给上游 (不解析 body), 不能挂 express.json.
 // The relay hands req to upstream as a stream, so no body parser may be mounted here.
 // Anthropic: /v1/messages[/count_tokens]; OpenAI/Codex: /responses (兼容 /v1/responses).
@@ -364,24 +396,78 @@ app.get('/healthz', (_req, res) => {
   res.json({ ok: true, service: 'mobius-token-proxy', buckets: buckets.size, subscribers: subscribers.size, ts: Date.now() })
 })
 
+// ── stream grant: /token_stream 的唯一准入凭证 ──────────────────────────────
+type StreamGrant =
+  | { typ: 'guest_token_stream'; session: string }
+  | { typ: 'token_stream'; uid: string; scope: 'session' | 'own' | 'all'; session?: string }
+
+/* Read and verify the short-lived stream grant minted by the main backend. */
+function readStreamGrant(req: express.Request): StreamGrant | null {
+  const raw = String(req.headers['x-mobius-stream-grant'] || req.headers['x-mobius-guest-stream'] || '')
+  if (!raw) return null
+  try {
+    const grant = jwt.verify(raw, JWT_SECRET) as any
+    if (!grant || typeof grant === 'string') return null
+    // 访客 grant: 只放行它点名的那一个会话
+    // Guest grant: only the single session it names
+    if (grant.typ === 'guest_token_stream') {
+      return typeof grant.session === 'string' && grant.session
+        ? { typ: 'guest_token_stream', session: grant.session }
+        : null
+    }
+    if (grant.typ !== 'token_stream' || typeof grant.uid !== 'string' || !grant.uid) return null
+    const scope = grant.scope === 'session' || grant.scope === 'all' ? grant.scope : 'own'
+    const session = typeof grant.session === 'string' && grant.session ? grant.session : undefined
+    if (scope === 'session' && !session) return null
+    return { typ: 'token_stream', uid: grant.uid, scope, session }
+  } catch {
+    // 过期/签名不符/类型不认识一律当没有 grant
+    // Expired, mis-signed or unknown grants all count as "no grant"
+    return null
+  }
+}
+
+/* Resolve the owning user id of one Mobius session, or null when it is unknown. */
+function sessionOwner(sessionId: string): string | null {
+  try {
+    const row = db.prepare('SELECT user_id FROM sessions_v2 WHERE session_id = ?').get(sessionId) as { user_id?: string } | undefined
+    return row?.user_id ? String(row.user_id) : null
+  } catch {
+    // 查不到就按"不属于任何人"处理, 失败即拒绝
+    // Unknown sessions belong to nobody; fail closed
+    return null
+  }
+}
+
+/* Decide whether one grant may read one bucket; guest buckets stay guest-only. */
+function grantAllows(grant: StreamGrant, sessionId: string, privateStream: boolean): boolean {
+  if (grant.typ === 'guest_token_stream') return grant.session === sessionId
+  // 访客私有桶永远不对普通/管理员 grant 开放
+  // Guest buckets never open up to ordinary or admin grants
+  if (privateStream) return false
+  if (grant.scope === 'session') return grant.session === sessionId
+  if (grant.scope === 'all') return true
+  return sessionOwner(sessionId) === grant.uid
+}
+
 // /token_stream: SSE live tail (默认) 或 ?poll=1 JSON 快照. 支持 ?session=<id> 过滤.
 // SSE 加 ?only_latest=1 时跳过历史 snapshot, 只接收订阅建立后的 token.
-// 被主后端 /api/token_stream 反代; 纯只读 token 字符, 无敏感信息.
+// 被主后端 /api/token_stream 反代; 必须带主后端签发的 stream grant, 无 grant 一律 401.
 app.get('/token_stream', (req, res) => {
   const wantPoll = req.query.poll === '1' || req.query.poll === 'true'
   const session = typeof req.query.session === 'string' && req.query.session ? req.query.session : null
   const onlyLatest = Object.prototype.hasOwnProperty.call(req.query, 'only_latest')
-  let privateSession: string | null = null
-  try {
-    const grant = jwt.verify(String(req.headers['x-mobius-guest-stream'] || ''), JWT_SECRET)
-    if (typeof grant !== 'string' && grant.typ === 'guest_token_stream' && session && grant.session === session) privateSession = session
-  } catch { /* public subscribers have no grant */ }
+  const grant = readStreamGrant(req)
+  if (!grant) {
+    res.status(401).json({ error: 'stream grant required' })
+    return
+  }
 
   const snapshot = (): any[] => {
     const list: any[] = []
     for (const [sid, b] of buckets) {
       if (session && sid !== session) continue
-      if (b.privateStream && sid !== privateSession) continue
+      if (!grantAllows(grant, sid, b.privateStream)) continue
       list.push({ session: sid, agent: b.agent, last_activity: b.last_activity, reqs: b.reqs.slice() })
     }
     return list
@@ -402,7 +488,8 @@ app.get('/token_stream', (req, res) => {
   const subscriptionStartSequence = nextDeltaSequence
   const sub: Subscriber = (msg) => {
     if (session && msg.session !== session) return
-    if (buckets.get(msg.session)?.privateStream !== false && msg.session !== privateSession) return
+    const bucket = buckets.get(msg.session)
+    if (!bucket || !grantAllows(grant, msg.session, bucket.privateStream)) return
     if (onlyLatest && msg.seq <= subscriptionStartSequence) return
     if (res.writableEnded || res.destroyed) return
     const { seq: _seq, ...payload } = msg

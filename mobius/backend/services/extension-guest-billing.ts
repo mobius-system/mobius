@@ -131,12 +131,14 @@ async function recordAgentTokenUsage(input: {
   sessionId: string;
   inputTokens: number;
   outputTokens: number;
+  reportToGate?: boolean;
 }): Promise<void> {
   const agent = ExtensionGuestRepo.findAgentBySessionId(input.sessionId);
   if (!agent) return;
   // ✨ 核心：累计 guest agent token 用量并上报 gate
   // ✨ Core: accumulate guest agent token usage and report to the gate
   ExtensionGuestRepo.addTokenUsage(agent.id, input.inputTokens, input.outputTokens);
+  if (input.reportToGate === false) return;
   const project = getExtensionProject(agent.project_id);
   if (!project?.extension_name) return;
   await reportConsume(getGuestConfig(project), project.extension_name, {

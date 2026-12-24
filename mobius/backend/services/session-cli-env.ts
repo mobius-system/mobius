@@ -21,7 +21,24 @@ import jwt from 'jsonwebtoken'
 
 import { db } from '../../db'
 import { APP_DIR, JWT_SECRET, PORT } from '../config'
+import { ExtensionGuestRepo } from '../repositories/extension-guest'
 import { reminderHookBaseUrl } from './session-reminder-hook'
+
+/**
+ * True when this session belongs to an extension guest agent.
+ *
+ * Guest agents must never receive a Mobius API token: the virtual-user account is
+ * reserved and every CLI call would be rejected anyway, so handing the token to a
+ * prompt-injectable agent only creates a latent privilege-escalation primitive.
+ * Lookup failures fail closed (treated as guest).
+ */
+function isGuestSession(sessionId: string): boolean {
+  try {
+    return !!ExtensionGuestRepo.findAgentBySessionId(sessionId)
+  } catch {
+    return true
+  }
+}
 
 /**
  * Current token_version for a user (0 when the row is gone).
@@ -51,6 +68,8 @@ export interface SessionCliEnv {
   cliDir: string
   /** Variables exported into the session shell before the agent starts. */
   vars: Record<string, string>
+  /** True for extension guest sessions: no token and no CLI dir are exported. */
+  guest: boolean
 }
 
 /**
@@ -60,6 +79,8 @@ export interface SessionCliEnv {
  * are the user id (the field auth middleware reads) and the session id (for
  * auditing / log correlation). 7 day lifetime: a long-lived session that
  * outlives it must be respawned to get a fresh one.
+ *
+ * Guest sessions get an empty environment: they must not carry a Mobius token.
  */
 export function buildSessionCliEnv(input: SessionCliEnvInput): SessionCliEnv {
   const userId = String(input.userId || '').trim()
@@ -67,8 +88,15 @@ export function buildSessionCliEnv(input: SessionCliEnvInput): SessionCliEnv {
   if (!userId) throw new Error('buildSessionCliEnv: userId is required')
   if (!sessionId) throw new Error('buildSessionCliEnv: sessionId is required')
 
+  // 访客会话不签发令牌, 也不暴露 CLI 目录
+  // Guest sessions get no token and no CLI directory
+  if (isGuestSession(sessionId)) {
+    return { cliDir: path.join(APP_DIR, 'mobius', 'scripts', 'cli'), vars: {}, guest: true }
+  }
+
   return {
     cliDir: path.join(APP_DIR, 'mobius', 'scripts', 'cli'),
+    guest: false,
     vars: {
       MOBIUS_BASE: reminderHookBaseUrl({ isolated: !!input.isolated, backendPort: PORT }),
       // 所有 CLI 共用一枚令牌: 中间件只读 id 和 tv, session_id 仅用于审计与日志关联
@@ -87,9 +115,10 @@ export function buildSessionCliEnv(input: SessionCliEnvInput): SessionCliEnv {
  *
  * PATH is prepended rather than replaced so the session keeps the toolchain it
  * already had. Values are single-quoted; the callers pass the result through
- * their own shellQuote for the surrounding command.
+ * their own shellQuote for the surrounding command. Guest sessions export nothing.
  */
 export function sessionCliEnvExports(env: SessionCliEnv): string[] {
+  if (env.guest) return []
   const lines = [`export PATH=${shellQuote(env.cliDir)}:"$PATH"`]
   for (const [key, value] of Object.entries(env.vars)) {
     lines.push(`export ${key}=${shellQuote(value)}`)

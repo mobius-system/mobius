@@ -25,6 +25,7 @@ import {
   virtualUsernameFor, GUEST_UUID_RE,
 } from './extension-guest-config';
 import { getGateDecision } from './extension-guest-billing';
+import { requireNutshellAIConfigGrant, resolveNutshellAIModelSelection, verifiedNutshellAISubject } from './non-admin-model-provider';
 import { authenticatedUserForToken } from '../middleware/auth';
 import { assertGuestContainerAvailable } from './user-isolation-for-ext/container';
 import { runSessionMessage } from './session-message-runner';
@@ -132,6 +133,11 @@ function ensureVirtualUser(project: any): any {
   return Users.findById(id) as any;
 }
 
+function hasExplicitExtensionGuestMembership(projectId: string, userId: string): boolean {
+  return !!db.prepare("SELECT 1 FROM project_memberships WHERE project_id = ? AND user_id = ? AND role = 'none'")
+    .get(projectId, userId);
+}
+
 /* Enforce the open mode and resolve/issue the requesting guest's profile + token. */
 function resolveGuestIdentity(req: any, project: any, config: any, body: any, opts: { create: boolean }): {
   profile: any; guestToken: string | null; user: any | null;
@@ -141,7 +147,9 @@ function resolveGuestIdentity(req: any, project: any, config: any, body: any, op
   if (open === 'developers') {
     if (!user) throw httpError('该拓展仅对登录的项目开发者开放', 401, 'GUEST_LOGIN_REQUIRED');
     const role = effectiveProjectRole(user, project);
-    if (user.role !== 'admin' && role !== 'owner' && role !== 'developer') throw httpError('当前账号没有该拓展项目的开发权限', 403, 'GUEST_FORBIDDEN');
+    if (user.role !== 'admin' && role !== 'owner' && role !== 'developer' && !hasExplicitExtensionGuestMembership(project.id, user.id)) {
+      throw httpError('当前账号没有该拓展项目的访问权限', 403, 'GUEST_FORBIDDEN');
+    }
   } else if (open === 'guests') {
     if (!user) throw httpError('请先登录后使用访客 Agent', 401, 'GUEST_LOGIN_REQUIRED');
   } else if (open !== 'everyone') {
@@ -202,7 +210,9 @@ export function requireExtensionAccess(req: any, extensionName: unknown) {
   const config = getGuestConfig(project);
   if (user) {
     const role = effectiveProjectRole(user, project);
-    if (config.open === 'developers' && user.role !== 'admin' && role !== 'owner' && role !== 'developer') throw httpError('拓展仅对项目开发者开放', 403);
+    if (config.open === 'developers' && user.role !== 'admin' && role !== 'owner' && role !== 'developer' && !hasExplicitExtensionGuestMembership(project.id, user.id)) {
+      throw httpError('当前账号没有该拓展项目的访问权限', 403);
+    }
     const profile = ExtensionGuestRepo.findProfileForUser(project.id, user.id);
     if (profile && profile.status !== 'active') throw httpError('访客已禁用', 403);
     return { user, profile, project, config };
@@ -400,6 +410,9 @@ export async function createGuestAgent(input: {
   if (!project?.extension_name) throw httpError('未找到该拓展项目', 404);
   const config = getGuestConfig(project);
   if (!config.enabled) throw httpError('该拓展项目未启用访客 Agent', 403, 'GUEST_DISABLED');
+  const billingActor = optionalAuthUser(input.req);
+  const nutshellSubject = verifiedNutshellAISubject(billingActor);
+  if (nutshellSubject) requireNutshellAIConfigGrant(billingActor);
   const identity = resolveGuestIdentity(input.req, project, config, input.body, { create: true });
   const profile = identity.profile;
   const question = String(input.input ?? input.body?.question ?? '').trim();
@@ -408,7 +421,13 @@ export async function createGuestAgent(input: {
 
   const modelKey = String(config.model || '').trim();
   if (!modelKey) throw httpError('该拓展项目尚未配置 guest agent 模型', 400, 'GUEST_MODEL_MISSING');
-  const resolvedModel = modelRegistry.resolveSessionModelForCreate(modelKey);
+  let resolvedModel;
+  if (nutshellSubject) {
+    try { resolvedModel = await resolveNutshellAIModelSelection(modelKey); }
+    catch { throw httpError('访客模型目录暂不可用', 503, 'GUEST_MODEL_CATALOG_UNAVAILABLE'); }
+  } else {
+    resolvedModel = modelRegistry.resolveSessionModelForCreate(modelKey);
+  }
   if (!resolvedModel) throw httpError(`模型不可用：${modelKey}`, 400);
   if (resolvedModel.backend !== 'tmux-claude-code') {
     throw httpError(`guest agent 当前仅支持 claude-code 后端模型 (${resolvedModel.backend})`, 400, 'GUEST_BACKEND_UNSUPPORTED');
@@ -497,6 +516,7 @@ export async function createGuestAgent(input: {
     // ✨ Core: dispatch the guest agent's first prompt and start the container agent
     await runSessionMessage({
       user: virtualUser,
+      guestBillingActor: identity.user,
       sessionId,
       content,
       inputText: question,

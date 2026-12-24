@@ -147,6 +147,7 @@ export class NutshellAiLoginProvider implements LoginProvider {
       ok: true,
       identity: {
         subject: identity.subject,
+        agentConfigGrant: typeof identity.agent_config_grant === 'string' ? identity.agent_config_grant : undefined,
         phone: identity.phone,
         username: typeof identity.mobius_username === 'string' ? identity.mobius_username : undefined,
         displayName: typeof identity.display_name === 'string' ? identity.display_name.slice(0, 100) : undefined,

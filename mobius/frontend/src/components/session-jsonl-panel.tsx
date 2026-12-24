@@ -217,7 +217,10 @@ function SessionJsonlPanelInner({
       return
     }
 
-    const source = new EventSource(`/api/token_stream?session=${encodeURIComponent(sessionIdentity)}&only_latest=1`)
+    // token 流端点要求登录: EventSource 不能带 header, 所以把 JWT 放 query
+    // The token stream endpoint requires login; EventSource cannot send headers, so pass the JWT in the query
+    const streamToken = localStorage.getItem('cc-token') || ''
+    const source = new EventSource(`/api/token_stream?session=${encodeURIComponent(sessionIdentity)}&only_latest=1${streamToken ? `&token=${encodeURIComponent(streamToken)}` : ''}`)
     const handleToken = (event: MessageEvent<string>) => {
       let payload: { text?: unknown }
       try { payload = JSON.parse(event.data) } catch { return }

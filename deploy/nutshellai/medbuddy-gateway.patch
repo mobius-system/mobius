@@ -1,0 +1,13 @@
+diff --git a/proxy/stream_proxy.py b/proxy/stream_proxy.py
+--- a/proxy/stream_proxy.py
++++ b/proxy/stream_proxy.py
+@@ -2588,6 +2588,9 @@
+ app.include_router(self_billing_router)
+ app.include_router(public_catalog_router)
+ app.include_router(collection_router)
++from mobius_agent_config.wiring import mount_gateway
++
++mount_gateway(app)
+ app.include_router(mobius_integration_router)
+ app.include_router(redemption_router)
+ app.include_router(governance_router)

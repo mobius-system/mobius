@@ -38,7 +38,11 @@ const { Memories } = require('../backend/repositories/memories');
 const { recordAgentTokenUsage, getGateDecision, getResourceUsage } = require('../backend/services/extension-guest-billing');
 const { createServer } = require('node:http');
 const jwt = require('jsonwebtoken');
-const { isExtensionGuestRequest } = require('../backend/services/extension-guest-agent');
+const { authenticatedUserForToken } = require('../backend/middleware/auth');
+const { issueManagedGrant, resolveManagedGrant, managedModelBody } = require('../backend/token-proxy/managed-grants');
+const { prepareManagedModelLaunch } = require('../backend/services/managed-model-launch');
+const { loadNutshellAILoginGrant, storeNutshellAILoginGrant } = require('../backend/repositories/nutshellai-login-grants');
+const { isExtensionGuestRequest, requireExtensionAccess } = require('../backend/services/extension-guest-agent');
 const container = containerNameFor(owner);
 
 function docker(args) {
@@ -50,7 +54,77 @@ function checked(result) {
   return result.stdout.trim();
 }
 
+async function verifyManagedLaunch(userId) {
+  const origin = 'https://nutshell.example.test';
+  const credential = 'sk-test_fixture_1234567890';
+  const model = 'math-test';
+  const grant = 'x'.repeat(43);
+  const grantId = storeNutshellAILoginGrant(userId, grant);
+  assert.ok(grantId);
+  assert.notEqual(grantId, grant);
+  assert.equal(loadNutshellAILoginGrant(userId, grantId), grant);
+  assert.equal(loadNutshellAILoginGrant('different-user', grantId), undefined);
+  assert.equal(loadNutshellAILoginGrant(userId, grant), undefined);
+  const originalFetch = global.fetch;
+  const environment = {
+    USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL: origin,
+    USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY: 'test-partner-key',
+  };
+  const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
+  Object.assign(process.env, environment);
+  const launches = [];
+  try {
+    global.fetch = async (url, options) => {
+      assert.equal(url.origin, origin);
+      if (url.pathname === '/agent-config/get-models') {
+        return Response.json([{ id: model, harness: 'codex' }, { id: model, harness: 'claude-code' }]);
+      }
+      assert.equal(url.pathname, '/agent-config/get-config');
+      const request = JSON.parse(options.body);
+      assert.equal(request.subject, userId);
+      assert.equal(request.grant, grant);
+      assert.equal(request.model, model);
+      return new Response(request.harness === 'codex'
+        ? `model_provider = "nutshellai"\nmodel = "${model}"\n[model_providers.nutshellai]\nbase_url = "${origin}/v1"\nwire_api = "responses"\napi_key = "${credential}"\n`
+        : JSON.stringify({ model, env: { ANTHROPIC_BASE_URL: origin, ANTHROPIC_AUTH_TOKEN: credential } }));
+    };
+    for (const harness of ['codex', 'claude-code']) {
+      const sessionId = `test-managed-${harness}`;
+      const launch = await prepareManagedModelLaunch({ selection: `nutshellai:${harness}:${model}`, subject: userId, grant, userId, sessionId, guest: harness === 'claude-code' });
+      assert.ok(launch);
+      launches.push(launch);
+      const config = fs.readFileSync(launch.settingsPath || launch.codexConfigPath, 'utf8');
+      assert.ok(!config.includes(credential));
+      const ticket = harness === 'codex' ? launch.codexSecretValue : JSON.parse(config).env.ANTHROPIC_AUTH_TOKEN;
+      const upstream = resolveManagedGrant(ticket, harness === 'codex' ? '/responses' : '/v1/messages');
+      assert.equal(upstream.authToken, credential);
+      assert.equal(upstream.model, model);
+      assert.equal(upstream.sessionId, sessionId);
+    }
+  } finally {
+    for (const launch of launches) launch.cleanup?.();
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 async function main() {
+  const now = Date.now();
+  const upstream = { wire: 'anthropic', baseUrl: 'https://example.test', authToken: 'test-fixture', model: 'math-test', sessionId: 'math-test-session' };
+  const firstGrant = issueManagedGrant(upstream, 'first-test-subject', now);
+  const secondGrant = issueManagedGrant({ ...upstream, authToken: 'second-test-fixture' }, 'second-test-subject', now);
+  assert.notEqual(firstGrant, secondGrant);
+  assert.deepEqual(resolveManagedGrant(firstGrant, '/v1/messages', now), upstream);
+  assert.equal(resolveManagedGrant(secondGrant, '/v1/messages', now).authToken, 'second-test-fixture');
+  assert.equal(resolveManagedGrant(firstGrant, '/responses', now), null);
+  assert.equal(resolveManagedGrant(firstGrant, '/v1/messages', now + 3_600_000), null);
+  assert.equal(issueManagedGrant(upstream, 'first-test-subject', now + 100), firstGrant);
+  assert.deepEqual(resolveManagedGrant(firstGrant, '/v1/messages/count_tokens', now + 3_600_000), upstream);
+  assert.equal(managedModelBody({ model: 'different-model' }, upstream.model), null);
+  assert.equal(managedModelBody({ model: upstream.model }, upstream.model), '{"model":"math-test"}');
   db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
     VALUES (?, ?, ?, '', 'user', ?)`).run(owner, `virtual-user-${projectId}`, '数学访客账号', root);
   db.prepare(`INSERT INTO projects (id, name, created_by, kind, extension_name)
@@ -58,10 +132,21 @@ async function main() {
   const member = randomUUID();
   db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
     VALUES (?, ?, ?, '', 'user', ?)`).run(member, member, 'Extension test member', root);
+  await verifyManagedLaunch(member);
   const token = jwt.sign({ id: member, tv: 0 }, process.env.JWT_SECRET);
+  const externalToken = jwt.sign({ id: member, tv: 0, login_provider: 'nutshellai' }, process.env.JWT_SECRET);
+  assert.equal(authenticatedUserForToken(externalToken).login_provider, null);
+  db.prepare('UPDATE users SET auth_subject = ? WHERE id = ?').run(member, member);
+  assert.equal(authenticatedUserForToken(token).login_provider, null);
+  assert.equal(authenticatedUserForToken(externalToken).login_provider, 'nutshellai');
   const request = { headers: { authorization: `Bearer ${token}` }, url: '/api/projects' };
   assert.equal(isExtensionGuestRequest(request), false);
+  assert.throws(() => requireExtensionAccess(request, 'math-student'), { status: 403 });
   db.prepare("INSERT INTO project_memberships (project_id, user_id, role) VALUES (?, ?, 'none')").run(projectId, member);
+  const access = requireExtensionAccess(request, 'math-student');
+  assert.equal(access.project.id, projectId);
+  assert.equal(access.user.id, member);
+  assert.equal(access.config.open, 'developers');
   assert.equal(isExtensionGuestRequest(request), true);
   assert.equal(isExtensionGuestRequest({ headers: {}, url: `/api/projects?token=${token}` }), true);
   assert.equal(isExtensionGuestRequest({ headers: { cookie: `cc-token=${token}` } }), true);

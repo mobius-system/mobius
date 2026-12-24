@@ -1,0 +1,36 @@
+diff --git a/nutshellai/app.py b/nutshellai/app.py
+--- a/nutshellai/app.py
++++ b/nutshellai/app.py
+@@ -85,6 +85,10 @@
+ app.include_router(router)
+ app.include_router(admin_router)
+ app.include_router(login_router)
++from mobius_agent_config.wiring import mount_nutshellai
++from nutshellai.partner import require_partner
++
++app.state.mobius_agent_grants = mount_nutshellai(app, require_partner)
+
+
+ @app.exception_handler(HTTPException)
+diff --git a/nutshellai/login.py b/nutshellai/login.py
+--- a/nutshellai/login.py
++++ b/nutshellai/login.py
+@@ -320,7 +320,7 @@
+ @router.post("/auth/v1/token")
+-async def exchange_token(body: TokenBody, partner: str = Depends(require_partner)):
++async def exchange_token(body: TokenBody, request: Request, partner: str = Depends(require_partner)):
+     expected = base64.urlsafe_b64encode(hashlib.sha256(body.code_verifier.encode()).digest()).rstrip(b"=").decode()
+     server = None
+     if body.client_id.startswith('mobius-directory:'):
+         target = await asyncio.to_thread(audit.find_directory_code, _sha256(body.code), body.state, expected)
+         if not target or target['partner_name'] != partner or body.client_id != f"mobius-directory:{target['server_id']}":
+@@ -340,4 +340,9 @@
+         summary["mobius_username"] = username
+     if server:
+         summary['mobius_server_origin'] = server.origin
++    grants = request.app.state.mobius_agent_grants
++    if grants is not None and (row["client_id"] == "mobius" or server):
++        summary['agent_config_grant'] = await asyncio.to_thread(
++            grants.issue, partner, row['subject'],
++        )
+     return {"ok": True, "client_id": row["client_id"], "state": row["state"], **{k: v for k, v in summary.items() if k != "ok"}}

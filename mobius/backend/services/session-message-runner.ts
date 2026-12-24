@@ -9,6 +9,9 @@
  *        multiagent_send 用法提示 (后续通讯走 /api/multiagent_communication 直达).
  */
 import { Sessions } from '../repositories/sessions';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
+import { nonAdminModelProvider, requireNutshellAIConfigGrant, verifiedNutshellAISubject } from './non-admin-model-provider';
+import { prepareManagedModelLaunch } from './managed-model-launch';
 import { assertResearchAgentEnabled } from './research-agent-state';
 import { Messages } from '../repositories/messages';
 import { buildSessionContext, formatBody, wrapUserMessage } from './session-context';
@@ -97,6 +100,7 @@ function assembleInitialPrompt({ user, sessionId, workDir, content, logger }: {
 
 async function runSessionMessage({
   user,
+  guestBillingActor,
   sessionId,
   content,
   inputText = '',
@@ -110,6 +114,7 @@ async function runSessionMessage({
   urgent = false,
 }: {
   user?: any;
+  guestBillingActor?: any;
   sessionId?: any;
   content?: any;
   inputText?: any;
@@ -144,6 +149,22 @@ async function runSessionMessage({
   if (!user?.id) throw httpError('用户不可用', 401);
   const sess = findSessionOperable(normalizedSessionId, user);
   if (!sess) throw httpError(`session ${normalizedSessionId} 不存在或不属于你`, 404);
+  let billingSubject: string | null = null;
+  let managedGuest = false;
+  if (nonAdminModelProvider() === 'nutshellai') {
+    const guestAgent = ExtensionGuestRepo.findAgentBySessionId(normalizedSessionId);
+    managedGuest = !!guestAgent;
+    if (guestAgent) {
+      const profile = ExtensionGuestRepo.getProfile(guestAgent.guest_uuid);
+      if (!profile?.user_id || profile.status !== 'active' || profile.user_id !== guestBillingActor?.id) {
+        throw httpError('无法确认访客会话的计费账户', 403, 'guest_billing_account');
+      }
+    }
+    billingSubject = verifiedNutshellAISubject(guestAgent ? guestBillingActor : user);
+    if (billingSubject && !guestAgent && sess.user_id !== user.id) {
+      throw httpError('仅会话所属用户可以启动按账户计费的会话', 403, 'nutshellai_billing_account');
+    }
+  }
   try { assertSessionExecutionAvailable(user, normalizedSessionId); }
   catch (e) { throw httpError((e as Error).message, (e as any).status || 503, 'sandbox'); }
   assertResearchAgentEnabled(normalizedSessionId);
@@ -175,14 +196,27 @@ async function runSessionMessage({
   // 模型被管理员删除/禁用: 会话进入只读状态, 拒绝发消息, 提示"更换模型并继续".
   // modelLaunchOptionsFor 本身也会抛错, 但这里给出结构化 category='model_removed'
   // 和需求指定的提示文案, 便于前端精准识别并渲染更换模型入口.
-  if (!modelRegistry.resolveSessionModel(sess?.model)) {
+  let managedLaunch: Awaited<ReturnType<typeof prepareManagedModelLaunch>> = null;
+  if (billingSubject) {
+    const grant = requireNutshellAIConfigGrant(managedGuest ? guestBillingActor : user);
+    try {
+      managedLaunch = await prepareManagedModelLaunch({ selection: sess.model, subject: billingSubject, grant, userId: user.id, sessionId: normalizedSessionId, guest: managedGuest });
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'NUTSHELLAI_LOGIN_REQUIRED') {
+        throw httpError((error as Error).message, 401, 'NUTSHELLAI_LOGIN_REQUIRED');
+      }
+      throw httpError('无法获取 NutshellAI 会话配置', 503, 'nutshellai_config_unavailable');
+    }
+  }
+  if (billingSubject ? !managedLaunch : !modelRegistry.resolveSessionModel(sess?.model)) {
     throw httpError(
       '因之前使用的模型被管理员移除，本次会话不能继续，如需继续，请点击"更换模型并继续"。',
       409,
       'model_removed',
     );
   }
-  const modelLaunchOptions = modelRegistry.modelLaunchOptionsFor(sess);
+  const { cleanup: cleanupManagedConfig, ...managedLaunchOptions } = managedLaunch ?? { cleanup: undefined };
+  const modelLaunchOptions = managedLaunch ? managedLaunchOptions : modelRegistry.modelLaunchOptionsFor(sess);
   const backend = agents.get(modelLaunchOptions.backend);
 
   const lastTurnNum = Messages.maxTurnFor(normalizedSessionId) || 0;
@@ -303,6 +337,8 @@ async function runSessionMessage({
     try { Sessions.setIdle(normalizedSessionId, user.id); } catch {}
     try { Messages.insertSystem(normalizedSessionId, detail, turnNum, '启动失败'); } catch {}
     throw httpError(detail, 500, 'backend');
+  } finally {
+    try { cleanupManagedConfig?.(); } catch { /* best effort */ }
   }
 }
 

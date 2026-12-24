@@ -20,6 +20,7 @@ import { parsePcClientMetadata, pcClientMetadataForContinuation } from '../servi
 import { audit } from '../repositories/audit';
 // @ts-ignore — service 仍是 .js
 import * as modelRegistry from '../services/model-registry';
+import { configuredNutshellAIAgentConfig, nonAdminModelProvider, nutshellAIModelOption, resolveNutshellAIModelSelection, verifiedNutshellAISubject } from '../services/non-admin-model-provider';
 // @ts-ignore — service 仍是 .js
 import { useProxyForSession, withSessionProxyState } from '../services/session-proxy-state';
 // @ts-ignore — service 仍是 .js
@@ -110,6 +111,19 @@ function userOf(req: express.Request): AnyUser {
   return (req as any).user as AnyUser;
 }
 
+async function resolveModelSelection(user: AnyUser, model: unknown, res: express.Response) {
+  try {
+    const remote = verifiedNutshellAISubject(user);
+    const resolved = remote ? await resolveNutshellAIModelSelection(model) : modelRegistry.resolveSessionModelForCreate(model);
+    if (!resolved) res.status(remote ? 400 : 503).json({ error: '目标模型不可用，请重新选择' });
+    return resolved;
+  } catch (error: any) {
+    if (error?.code === 'NUTSHELLAI_LOGIN_REQUIRED') res.status(401).json({ error: error.message, code: error.code });
+    else res.status(503).json({ error: '模型目录暂不可用' });
+    return null;
+  }
+}
+
 const PROMPT_STATS_BACKENDS = [
   { key: 'codex', backendName: 'tmux-codex' },
   { key: 'claude_code', backendName: 'tmux-claude-code' },
@@ -184,13 +198,27 @@ router.get('/prompt-stats', auth, (req: express.Request, res: express.Response) 
   });
 });
 
-router.get('/model-options', auth, (_req: express.Request, res: express.Response) => {
-  res.json(modelRegistry.listSessionModelOptions());
+router.get('/model-options', auth, async (req: express.Request, res: express.Response) => {
+  const user = userOf(req);
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    if (verifiedNutshellAISubject(user)) {
+      const models = await configuredNutshellAIAgentConfig().getModels();
+      return res.json(models.map(nutshellAIModelOption));
+    }
+    return res.json(modelRegistry.listSessionModelOptions());
+  } catch (error: any) {
+    if (error?.code === 'NUTSHELLAI_LOGIN_REQUIRED') {
+      return res.status(401).json({ error: error.message, code: error.code });
+    }
+    return res.status(503).json({ error: '模型目录暂不可用' });
+  }
 });
 
 // 全局默认模型偏好 (系统级默认): 任意登录用户可读, 用于前端新建表单预填 (项目无默认时回落).
 // 未设置时 model 为 null, 前端再回落到内置 'codex'.
-router.get('/default-model', auth, (_req: express.Request, res: express.Response) => {
+router.get('/default-model', auth, (req: express.Request, res: express.Response) => {
+  if (userOf(req).role !== 'admin' && nonAdminModelProvider() === 'nutshellai') return res.json({ model: null });
   res.json({ model: modelRegistry.globalDefaultModelKey() });
 });
 
@@ -515,8 +543,8 @@ router.patch('/:id/model', auth, async (req: express.Request, res: express.Respo
   if (!session) { res.status(404).json({ error: '未找到或无权修改' }); return; }
   const newModel = String(req.body?.model || '').trim();
   if (!newModel) { res.status(400).json({ error: 'model 不能为空' }); return; }
-  const resolved = modelRegistry.resolveSessionModelForCreate(newModel);
-  if (!resolved) { res.status(400).json({ error: '目标模型不可用，请重新选择' }); return; }
+  const resolved = await resolveModelSelection(user, newModel, res);
+  if (!resolved) return;
   // 若旧 agent 仍活跃, 关停它 (模型变了, 旧进程的 settings/profile 已失效).
   try {
     const backend = backendForSession(session);
@@ -2285,11 +2313,8 @@ issueScoped.post('/', auth, async (req: express.Request, res: express.Response) 
 
   // 前端传内置短键或管理员导入模型 key; 非法/缺省回退默认模型.
   // 导入模型仍来自管理员白名单, 不直接把用户串塞进 --model.
-  const resolvedModel = modelRegistry.resolveSessionModelForCreate(model);
-  if (!resolvedModel) {
-    res.status(503).json({ error: '没有可用的模型，请先在管理后台配置模型（或检查 ~/.claude/mobiusdefault.settings.json 是否存在）' });
-    return;
-  }
+  const resolvedModel = await resolveModelSelection(user, model, res);
+  if (!resolvedModel) return;
   const limitCheck = modelPromptLimits.checkCreateAllowed(user.id, resolvedModel.key);
   if (!limitCheck.allowed) {
     res.status(limitCheck.status as any).json({

@@ -163,6 +163,23 @@ function fixGuestPermissions(target: GuestExecTarget, guestRoot: string, guestsR
   }
 }
 
+/* Hand freshly written backend-owned guest paths to the guest's own uid (root inside the container). */
+export function adoptGuestPaths(projectId: string, uid: number, targets: string[]): boolean {
+  if (!uid || !targets.length) return false;
+  const listed = dockerSync([
+    'ps', '--filter', 'label=mobius.sandbox.kind=extension-guest',
+    '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.Names}}',
+  ], 15000);
+  if (listed.status !== 0) return false;
+  const container = String(listed.stdout || '').trim().split('\n').map((line) => line.trim()).filter(Boolean)[0];
+  if (!container) return false;
+  // 与 fixGuestPermissions 同一套口径: 属主给访客 uid, 组留给后端用户, 其他访客一律无权限
+  // Same shape as fixGuestPermissions: owner = guest uid, group = backend user, no access for other guests
+  const quoted = targets.map(shellQuote).join(' ');
+  const cmd = `chown -R ${uid}:${HOST_GID} ${quoted} && find ${quoted} -type d -exec chmod 2770 {} + && find ${quoted} -type f -exec chmod 660 {} +`;
+  return dockerSync(['exec', '-u', '0', container, 'bash', '-lc', cmd], 30000).status === 0;
+}
+
 /* Start the per-guest tmux server and agent hub sessions under its UID. */
 function ensureGuestTmux(target: GuestExecTarget): void {
   const envArgs = ['-u', `${target.uid}:${target.gid}`,

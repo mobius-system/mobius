@@ -1,0 +1,20 @@
+# NutshellAI agent configuration
+
+This directory contains the Mobius-facing configuration contract and gateway adapter. These modules are not automatically deployed by Mobius `start.py`.
+
+## Runtime wiring
+
+- Install this directory as the private `mobius_agent_config` package in both service virtual environments before applying the application patches. Set `MOBIUS_AGENT_CONFIG_ENABLED=1`, `MOBIUS_AGENT_CONFIG_DB` (an absolute path in a private writable directory, e.g. `/opt/nutshellai/data/`) and the same `MOBIUS_AGENT_CONFIG_INTERNAL_SECRET` in both services. Without the enable flag, the routers stay unmounted. Set `MOBIUS_AGENT_CONFIG_MODEL_ORIGIN` in NutshellAI if the client-facing HTTPS origin differs from `https://live.nutshellai.cn`; it must match Mobius's configured origin.
+- Store the grant object returned by `mount_nutshellai` for the existing login handler. Issue a grant only after the existing NutshellAI PKCE code exchange succeeds for a Mobius partner. Include `agent_config_grant` in that exchange response, not in a browser redirect. Use the same partner identity and canonical account UUID for issuance and lookup.
+- Mount `build_router` under `/agent-config` on `live.nutshellai.cn`, with the existing partner authentication and no-store on all responses. Do not fall through to the live SPA. Mobius sends partner authentication plus `subject`, `grant`, `model` and `harness` to `POST /agent-config/get-config`.
+- Run `medbuddy_adapter` in the gateway's runtime/configuration context so it uses its model routing, prices and API key storage. Mount `build_internal_router` on the loopback gateway with a dedicated shared secret, never exposed through Nginx. The public configuration service calls it through `GatewayClient` only after verifying the user's grant. Do not expose a subject-only key issuance API to partners or browsers.
+- Apply `live-nginx.patch` from the Nginx configuration root and install `mobius-agent-config-loopback.conf` alongside the existing configuration that defines `medbuddy_api`. The private listener at `127.0.0.1:7591` and the public inference routes follow the same upstream across handovers. Validate the port is free and run `nginx -t` before reloading. Verify both public virtual hosts reject the internal route before enabling the gateway.
+- `medbuddy_adapter` resolves the verified SMS subject to the active business account using MedBuddy's shared-identity mapping. It resolves public model aliases per protocol; the Key whitelist uses the canonical target while the configuration keeps the public model ID. The gateway remains responsible for admission, usage, pricing and settlement.
+- Set `MOBIUS_AGENT_CONFIG_LEASE_KEY` only in MedBuddy to a Fernet key generated with `Fernet.generate_key()`. Keep it stable across handovers and outside the database. Keep the database and its lease-lock directory on the same private local filesystem for both MedBuddy workers. Existing credentials are not revoked merely by rotating the lease encryption key; coordinate rotation with lease expiry or Key revocation.
+
+## Acceptance order
+
+1. Verify the public paths serve the intended authenticated routes, that a rejected grant creates no Key, and that a valid SMS login carries a billing grant through Mobius without exposing it in the browser session token.
+2. In the logged-in browser, create a normal Mobius project and make a short call using a managed model. Record the task/run time and match it to the authenticated user's MedBuddy ledger entry; distinguish balance debits from plan usage.
+3. Grant the account explicit `none` on `math-student`, select a managed Claude Code model, and ask a short ordinary math question. Verify the isolated session and the rendered answer, then reconcile a second ledger entry for the same user. Run this after the normal project test because explicit guest membership restricts main-system access.
+4. For each call, reconcile the gateway's actual settled model, token usage (including cache), applicable rate/plan, and rounding. A UI response or a changed balance alone does not prove correct pricing.

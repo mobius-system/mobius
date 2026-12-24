@@ -71,6 +71,7 @@ export interface ExternalExchangeParams {
 /** Normalized identity returned by an external provider after a successful code exchange. */
 export interface ExternalIdentity {
   subject: string;
+  agentConfigGrant?: string;
   phone: string;
   username?: string;
   displayName?: string;

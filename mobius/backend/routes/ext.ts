@@ -131,7 +131,7 @@ const saveUpload: express.RequestHandler = (req, res) => {
     return;
   }
   try {
-    fs.mkdirSync(uploadDir, { recursive: true });
+    fs.mkdirSync(uploadDir, { recursive: true, mode: 0o700 });
     // multer 把 originalname 当 latin1 解码, UTF-8 中文会变乱码字节被 safeFileName 替换成下划线。
     // 先 latin1→utf8 还原真实文件名 (纯 ASCII 不受影响), 让中文文件名正确保留。
     const rawName = Buffer.from(file.originalname, 'latin1').toString('utf8');
@@ -140,10 +140,27 @@ const saveUpload: express.RequestHandler = (req, res) => {
     const dest = safeResolveUnder(uploadDir, stampedName);
     if (!dest) throw new Error('bad destination');
     fs.renameSync(file.path, dest);
+    if (!user) {
+      // 匿名访客的上传目录必须挡住同一容器里别的访客 uid; 后端自己仍以属主身份可读
+      // Anonymous guest uploads must stay out of other guest uids' reach; the backend still reads them as owner
+      try { fs.chmodSync(uploadDir, 0o700); fs.chmodSync(dest, 0o600); } catch { /* best-effort */ }
+      const guestUid = Number(profile?.container_uid || 0);
+      if (guestUid) {
+        try {
+          // 已分配 uid 的访客: 交给自己的 uid, 否则它自己的 agent 读不到刚传的文件
+          // Guests that already own a uid get the file handed over, or their own agent cannot read it
+          // eslint-disable-next-line @typescript-eslint/no-var-requires
+          const { adoptGuestPaths } = require('../services/user-isolation-for-ext/guest-runtime');
+          adoptGuestPaths(project.id, guestUid, [uploadDir]);
+        } catch { /* 保持 0700; 下次开会话时 fixGuestPermissions 会补齐 */ }
+      }
+    }
     res.json({
       ok: true,
       file: {
-        path: dest,
+        // 宿主绝对路径只回给登录用户; 匿名访客拿到的是宿主目录结构, 不该外泄
+        // Host absolute paths only go to logged-in users; anonymous guests must not learn the host layout
+        ...(user ? { path: dest } : {}),
         name: originalName,
         stored_name: stampedName,
         size: file.size,

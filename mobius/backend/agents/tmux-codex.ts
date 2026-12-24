@@ -1643,7 +1643,11 @@ class TmuxCodexBackend extends AgentBackend {
     // 先剥 withproxy 后缀: 数字雨会话重启时 runtime 里存的就是那个名字.
     const profileKey = normalizeCodexChannel(baseProfileKeyOf(codexChannel || codexProfileKey))
     // A Codex profile maps to $CODEX_HOME/<profile>.config.toml.
-    const expectedConfigPath = path.join(CODEX_HOME, `${profileKey}.config.toml`)
+    const managedProfile = /^mobiusmanaged[a-p]{32}$/.test(profileKey)
+    const expectedConfigPath = path.join(managedProfile ? codexHomeFor(userId) : CODEX_HOME, `${profileKey}.config.toml`)
+    if (managedProfile && (codexConfigPath !== expectedConfigPath || !codexSecretValue?.startsWith('mpg1.'))) {
+      throw new Error('Managed Codex configuration requires a freshly authorized session')
+    }
     // The profile config must exist before launch.
     if (!fs.existsSync(expectedConfigPath)) {
       // Fail hard on a missing config so Codex never starts on the wrong profile.
@@ -1666,7 +1670,7 @@ class TmuxCodexBackend extends AgentBackend {
     let withProxyPath: string | null = null
     let withProxyToken: string | null = null
     let withHookProfilePath: string | null = null
-    if (captureStream) {
+    if (captureStream && !managedProfile) {
       try {
         const baseUrl = tomlStringValue(configText, 'base_url')
         const authToken = secretValue || resolveCodexConfigSecretValue(configText, codexSecretValue)

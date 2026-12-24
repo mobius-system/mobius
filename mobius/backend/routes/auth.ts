@@ -13,6 +13,8 @@ import type { ExternalHttpResult } from '../auth/login-provider';
 import { cloudUsernameAvailable, cloudUsernamePattern, findOrProvisionFromIdentity, UsernameConflictError } from '../auth/identity-store';
 import { AUTH } from '../config';
 import { cloudSubjectPattern, requestCloudUserAccess } from '../repositories/cloud-user-access';
+import { nonAdminModelProvider } from '../services/non-admin-model-provider';
+import { storeNutshellAILoginGrant } from '../repositories/nutshellai-login-grants';
 
 const router = express.Router();
 
@@ -98,7 +100,8 @@ router.post('/external/exchange', async (req, res, next) => {
     if (!outcome.user || outcome.blocked || outcome.user.role !== 'user') {
       return res.status(403).json({ error: '此账号已封禁或删除，请联系 Mobius 管理员', code: 'ACCOUNT_BANNED' });
     }
-    return finishLogin(req, res, outcome.user);
+    const nutshellLogin = provider.kind === 'nutshellai' ? { agentConfigGrant: identity.agentConfigGrant } : undefined;
+    return finishLogin(req, res, outcome.user, nutshellLogin);
   } catch (error) {
     if (error instanceof UsernameConflictError) return res.status(409).json({ error: error.message, code: 'USERNAME_CONFLICT' });
     return next(error);
@@ -190,7 +193,7 @@ router.post('/login', async (req: express.Request, res: express.Response) => {
   return finishLogin(req, res, user);
 });
 
-function finishLogin(req: express.Request, res: express.Response, user: any) {
+function finishLogin(req: express.Request, res: express.Response, user: any, nutshellLogin?: { agentConfigGrant?: string }) {
   // 保留账号 (如 system) 只是拓展项目 URL 的命名空间占位, 永远不能登录.
   if (isReservedAccount(user)) {
     console.warn(`[auth] rejected login for reserved account "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
@@ -202,6 +205,9 @@ function finishLogin(req: express.Request, res: express.Response, user: any) {
   if (Users.isBanned(user.id)) {
     console.warn(`[auth] rejected login for banned user "${user.username}" (${user.id}) from ${req.ip || 'unknown'}`);
     return res.status(403).json({ error: '账号已被封禁', code: 'ACCOUNT_BANNED' });
+  }
+  if (user.role !== 'admin' && nonAdminModelProvider() === 'nutshellai' && !nutshellLogin) {
+    return res.status(401).json({ error: '请通过 NutshellAI 短信登录', code: 'NUTSHELLAI_LOGIN_REQUIRED' });
   }
   try { assertUserIsolationAvailable(user); } catch (e) {
     return res.status((e as any).status || 503).json({ error: (e as Error).message, code: 'AGENT_SANDBOX_UNAVAILABLE' });
@@ -223,8 +229,12 @@ function finishLogin(req: express.Request, res: express.Response, user: any) {
 
   // JWT: id 是 uuid (鉴权 / 外键), username 是登录名 (前端拼 /u/<username>/ URL). work_dir 路径不变.
   // JWT carries the uuid id for auth and the username for URL building; work_dir paths are unchanged.
+  const grantId = nutshellLogin && storeNutshellAILoginGrant(user.id, nutshellLogin.agentConfigGrant);
+  if (user.role !== 'admin' && nonAdminModelProvider() === 'nutshellai' && !grantId) {
+    return res.status(503).json({ error: 'NutshellAI 暂未签发计费授权', code: 'NUTSHELLAI_BILLING_GRANT_MISSING' });
+  }
   const token = jwt.sign(
-    { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0) },
+    { id: user.id, username: user.username, display_name: user.display_name, role: user.role, work_dir: user.work_dir, tv: Number((user as any).token_version ?? 0), ...(nutshellLogin ? { login_provider: 'nutshellai', agent_config_grant_id: grantId } : {}) },
     JWT_SECRET,
     { expiresIn: '7d' },
   );

@@ -266,7 +266,7 @@ class DeepSeekHarnessBackend extends AgentBackend {
     const env = {
       ...process.env,
       ...(opts.runtimeEnv || {}),
-      ...(cliEnv ? { ...cliEnv.vars, PATH: `${cliEnv.cliDir}:${process.env.PATH || ''}` } : {}),
+      ...(cliEnv && !cliEnv.guest ? { ...cliEnv.vars, PATH: `${cliEnv.cliDir}:${process.env.PATH || ''}` } : {}),
       DEEPSEEK_API_KEY: String(opts.harnessSecretValue || ''),
       DEEPSEEK_BASE_URL: String(opts.harnessBaseUrl || 'https://api.deepseek.com'),
       DSH_CWD: cwd,
