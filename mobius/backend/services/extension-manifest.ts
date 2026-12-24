@@ -216,6 +216,12 @@ export function readManifestRaw(extName: string, dir?: string): { raw: any; erro
   }
 }
 
+/* Whether the extension opts into storing user data in the configured guest directories. */
+export function extensionUsesGuestStorage(extName: string): boolean {
+  const { raw, error } = readManifestRaw(extName);
+  return !error && !!raw && typeof raw === 'object' && !Array.isArray(raw) && raw.storage_layout === 'guests';
+}
+
 /* Atomically write extension.json (tmp file + rename, preserving the old file mode). */
 export function writeManifestFile(extName: string, manifest: any, dir?: string): void {
   const file = manifestPathFor(extName, dir);

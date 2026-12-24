@@ -27,7 +27,7 @@ import {
   EXTENSION_SYSTEM_USER_UUID,
 } from '../config';
 import { fillManifestDefaults, writeManifestFile, extensionRootDir } from './extension-manifest';
-import { normalizeGuestConfig, migrateLegacyGuestConfigs, migrateLegacyGuestDirs } from './extension-guest-config';
+import { normalizeGuestConfig, migrateLegacyGuestConfigs, migrateLegacyGuestDirs, migrateLegacyGuestUserDirs } from './extension-guest-config';
 
 const EXT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const MANIFEST_FILENAME = 'extension.json';
@@ -231,6 +231,19 @@ function reload(): { count: number; errors: any[] } {
     }
   } catch (e) {
     migrationErrors.push({ name: '__guest_dir_migration__', error: (e as Error).message });
+  }
+  try {
+    // 把启用了 guests 存储布局的拓展的旧 users/<key> 迁入 Guests/<key>/profile
+    // Move legacy users/<key> directories into Guests/<key>/profile for guest-storage extensions
+    const userDirMigration = migrateLegacyGuestUserDirs();
+    if (userDirMigration.migrated.length) {
+      console.log(`[extension-registry] migrated legacy user dirs: ${userDirMigration.migrated.join(', ')}`);
+    }
+    for (const skipped of userDirMigration.skipped) {
+      migrationErrors.push({ name: '__guest_user_dir_migration__', error: skipped });
+    }
+  } catch (e) {
+    migrationErrors.push({ name: '__guest_user_dir_migration__', error: (e as Error).message });
   }
   try {
     // 先把旧 extension_guest_configs 表的配置迁入 extension.json 并删表，再做缺省填充与注册

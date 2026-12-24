@@ -21,6 +21,8 @@ import { exceptionPathsFor } from '../agent-sandbox';
 import { ensureTempRoot } from '../file-access';
 import { isReservedAccount } from '../reserved-accounts';
 import { APP_DIR, EXTENSION_DATA_ROOT } from '../../config';
+import { extensionUsesGuestStorage } from '../extension-manifest';
+import { getGuestConfig, resolveGuestUserPaths } from '../extension-guest-config';
 import * as registry from './registry';
 import { sandboxEndpoint, startWithSandboxAddress, withSandboxAddress } from './network';
 
@@ -95,6 +97,17 @@ export function mountsFor(userId: string): Array<{ host: string; mode: 'rw' | 'r
     if (fs.existsSync(EXTENSION_DATA_ROOT)) {
       for (const entry of fs.readdirSync(EXTENSION_DATA_ROOT, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
+        if (extensionUsesGuestStorage(entry.name)) {
+          // guests 存储布局: 只挂载该用户在拓展配置的 guest_storage_dir 与 guest.mount_dir
+          // Guest storage layout: mount only the user's configured guest_storage_dir and guest.mount_dir
+          try {
+            const config = getGuestConfig({ extension_name: entry.name });
+            const userPaths = resolveGuestUserPaths(entry.name, String(userId), config);
+            push(userPaths.storageDir, 'rw');
+            push(userPaths.mountDir, 'rw');
+          } catch { /* skip unreadable manifest */ }
+          continue;
+        }
         const userData = path.join(EXTENSION_DATA_ROOT, entry.name, 'users', String(userId));
         if (fs.existsSync(userData)) push(userData, 'rw');
       }

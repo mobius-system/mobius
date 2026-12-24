@@ -19,6 +19,7 @@ import {
   defaultGuestConfig,
   expandExtensionDataRoot,
   extensionDataDirFor,
+  extensionUsesGuestStorage,
   fillManifestDefaults,
   readManifestRaw,
   upgradeLegacyGuestPathTemplate,
@@ -317,6 +318,111 @@ export function migrateLegacyGuestDirs(): { migrated: string[]; skipped: string[
     }
   }
   return { migrated, skipped };
+}
+
+/* Recursively move entries from source into target, keeping existing target files. */
+function movePathContents(sourceDir: string, targetDir: string): void {
+  fs.mkdirSync(targetDir, { recursive: true });
+  for (const ent of fs.readdirSync(sourceDir, { withFileTypes: true })) {
+    const src = path.join(sourceDir, ent.name);
+    const dst = path.join(targetDir, ent.name);
+    if (!fs.existsSync(dst)) { fs.renameSync(src, dst); continue; }
+    if (ent.isDirectory() && fs.statSync(dst).isDirectory()) {
+      movePathContents(src, dst);
+      try { fs.rmdirSync(src); } catch { /* best-effort */ }
+      continue;
+    }
+    throw new Error(`target exists: ${dst}`);
+  }
+}
+
+/*
+ * Move legacy per-user directories (<ext>/users/<key>) into the guest storage layout
+ * (<ext>/Guests/<key>/profile) for extensions that opt into storage_layout=guests.
+ */
+export function migrateLegacyGuestUserDirs(): { migrated: string[]; skipped: string[] } {
+  const migrated: string[] = [];
+  const skipped: string[] = [];
+  const root = String(EXTENSION_DATA_ROOT);
+  if (!fs.existsSync(root)) return { migrated, skipped };
+  let entries: fs.Dirent[] = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return { migrated, skipped }; }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const extName = entry.name;
+    if (!extensionUsesGuestStorage(extName)) continue;
+    const usersDir = path.join(root, extName, 'users');
+    if (!fs.existsSync(usersDir)) continue;
+    const guestsRoot = guestsRootFor(extName);
+    let movedAny = false;
+    let userEntries: fs.Dirent[] = [];
+    try { userEntries = fs.readdirSync(usersDir, { withFileTypes: true }); } catch { continue; }
+    for (const userEntry of userEntries) {
+      if (!userEntry.isDirectory()) continue;
+      const key = safeGuestUserKey(userEntry.name);
+      const source = path.join(usersDir, userEntry.name);
+      const target = path.join(guestsRoot, key, 'profile');
+      try {
+        if (!fs.existsSync(target)) {
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.renameSync(source, target);
+        } else {
+          movePathContents(source, target);
+          fs.rmSync(source, { recursive: true, force: true });
+        }
+        movedAny = true;
+      } catch (e) {
+        skipped.push(`${extName}/${userEntry.name}: ${(e as Error).message}`);
+      }
+    }
+    try { if (fs.readdirSync(usersDir).length === 0) fs.rmdirSync(usersDir); } catch { /* best-effort */ }
+    if (movedAny) migrated.push(extName);
+  }
+  return { migrated, skipped };
+}
+
+/* Stable per-user directory key under Guests/<key> (same sanitization as extension handlers). */
+export function safeGuestUserKey(userKey: unknown): string {
+  return String(userKey || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100) || 'unknown';
+}
+
+/*
+ * Resolve configured guest mount/storage/public paths for a logged-in user's own subpath.
+ * {{EXTENSION_DATA_ROOT}} expands to ext_data_dir and {{guestUUID}} to the user's key.
+ */
+export function resolveGuestUserPaths(extName: string, userKey: unknown, config?: any): {
+  guestKey: string;
+  guestsRoot: string;
+  guestRoot: string;
+  mountDir: string;
+  storageDir: string;
+  publicDir: string;
+} {
+  const cfg = config || getGuestConfig({ extension_name: extName });
+  const guestKey = safeGuestUserKey(userKey);
+  const extDataDir = extensionDataDirFor(extName);
+  const resolveOne = (template: string, field: string): string => {
+    const upgraded = upgradeLegacyGuestPathTemplate(extName, String(template || '').trim(), field);
+    if (!upgraded) throw new Error(`${field} 不能为空`);
+    if (upgraded.split(/[\\/]+/).some((seg) => seg === '..')) throw new Error(`${field} 不能包含 ..`);
+    const expandedRoot = expandExtensionDataRoot(extName, upgraded);
+    const absTemplate = path.isAbsolute(expandedRoot) ? path.resolve(expandedRoot) : path.resolve(extDataDir, expandedRoot);
+    const expanded = absTemplate.replace(/\{\{guestUUID\}\}/g, guestKey);
+    validateAbsoluteUnderRoot(expanded, field, guestsRootFor(extName));
+    return path.resolve(expanded);
+  };
+  const mountDir = resolveOne(cfg.mount_dir, 'mount_dir');
+  const storageDir = resolveOne(cfg.dirs?.guest_storage_dir, 'dirs.guest_storage_dir');
+  const publicDir = resolveOne(cfg.dirs?.public_storage_dir, 'dirs.public_storage_dir');
+  const guestsRoot = guestsRootFor(extName);
+  const guestRoot = path.join(guestsRoot, guestKey);
+  if (mountDir !== guestRoot && !mountDir.startsWith(guestRoot + path.sep)) {
+    throw new Error('mount_dir 必须位于当前访客目录');
+  }
+  if (storageDir !== guestRoot && !storageDir.startsWith(guestRoot + path.sep)) {
+    throw new Error('dirs.guest_storage_dir 必须位于当前访客目录');
+  }
+  return { guestKey, guestsRoot, guestRoot, mountDir, storageDir, publicDir };
 }
 
 /* Expand {{guestUUID}} templates into the concrete absolute path set of one guest. */

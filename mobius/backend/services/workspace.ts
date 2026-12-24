@@ -3,7 +3,8 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { db } from '../../db';
 import { isWithin } from './file-access';
-import { guestPathsForSession } from './extension-guest-config';
+import { guestPathsForSession, getGuestConfig, resolveGuestUserPaths } from './extension-guest-config';
+import { extensionUsesGuestStorage } from './extension-manifest';
 import { EXTENSION_DATA_ROOT } from '../config';
 
 interface SessionWorkspaceRow {
@@ -88,6 +89,21 @@ function resolveSessionWorkspace(user: any, sessionId: string): any {
     try {
       const { isolationActiveFor } = require('./user-isolation');
       if (isolationActiveFor(extSessionUserId)) {
+        if (extensionUsesGuestStorage(session.extension_name)) {
+          // 启用 guests 存储布局的拓展: cwd 用 guest.mount_dir, flag 根用 guest_storage_dir
+          // Guest-storage extensions use guest.mount_dir as cwd and guest_storage_dir as flag root
+          const config = getGuestConfig({ extension_name: session.extension_name });
+          const guestUserPaths = resolveGuestUserPaths(session.extension_name, extSessionUserId, config);
+          fs.mkdirSync(guestUserPaths.mountDir, { recursive: true });
+          fs.mkdirSync(guestUserPaths.storageDir, { recursive: true });
+          return {
+            workDir: guestUserPaths.mountDir,
+            projectRoot: guestUserPaths.storageDir,
+            worktree: false,
+            branch: null,
+            projectName: session.project_name || '',
+          };
+        }
         const userExtRoot = path.join(String(EXTENSION_DATA_ROOT), String(session.extension_name), 'users', String(extSessionUserId));
         const workDir = path.join(userExtRoot, 'work');
         fs.mkdirSync(workDir, { recursive: true });

@@ -39,7 +39,7 @@ import { MOBIUS_KIND } from '../services/mobius-kinds';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
 import { isWithin, joinWithin } from '../services/file-access';
 import { requireExtensionAccess } from '../services/extension-guest-agent';
-import { resolveGuestPaths } from '../services/extension-guest-config';
+import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
 
 // ===== meta router =====
 const metaRouter = express.Router();
@@ -122,7 +122,12 @@ const saveUpload: express.RequestHandler = (req, res) => {
     return;
   }
 
-  const uploadDir = user ? safeResolveUnder(entry.data_dir, 'users', safeUserSegment(user.id), 'uploads')
+  const requestedStorage = String((req as any).body?.storage || req.query?.storage || '').trim();
+  const useGuestStorage = !!user && requestedStorage === 'guest_storage' && entry.manifest?.storage_layout === 'guests';
+  const uploadDir = user
+    ? (useGuestStorage
+      ? safeResolveUnder(resolveGuestUserPaths(project.extension_name, user.id, config).storageDir, 'uploads')
+      : safeResolveUnder(entry.data_dir, 'users', safeUserSegment(user.id), 'uploads'))
     : safeResolveUnder(resolveGuestPaths(project.extension_name, profile.guest_uuid, config).storageDir, 'uploads');
   if (!uploadDir) {
     try { fs.unlinkSync(file.path); } catch { /* noop */ }
