@@ -2712,9 +2712,10 @@ router.patch('/:id/extension-guest-config', auth, async (req: express.Request, r
         return res.status(e?.status || 503).json({ error: e?.message || 'guest agent 仅支持 docker 隔离模式', code: e?.code || 'DOCKER_MODE_REQUIRED' });
       }
     }
-    // ✨ 核心：校验通过后持久化访客 Agent 配置
-    // ✨ Core: persist the guest agent config after validation
+    // ✨ 核心：校验通过后写入 extension.json 并刷新注册表
+    // ✨ Core: persist the guest agent config into extension.json and refresh the registry
     const saved = saveGuestConfig(project, normalized, user.id);
+    try { require('../services/extension-registry').reload(); } catch {}
     res.json({ ok: true, config: saved });
   } catch (e) {
     res.status(400).json({ error: (e as Error).message || '保存访客 Agent 配置失败' });

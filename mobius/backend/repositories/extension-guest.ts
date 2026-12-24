@@ -2,23 +2,15 @@
  * extension-guest.ts — persistence for extension guest agents.
  *
  * Tables:
- *   extension_guest_configs  — per-extension-project guest agent settings
  *   extension_guest_profiles — stable guest identity + Linux UID inside the guest container
  *   extension_guest_agents   — one row per guest agent session (issue/session binding)
  *
+ * Guest-agent declarative config lives in mobius/extension/<name>/extension.json (no DB table).
  * Tables are created lazily on module load with CREATE TABLE IF NOT EXISTS so an
  * existing database upgrades without a separate migration step.
  */
 import { randomUUID } from 'crypto';
 import { db } from '../../db';
-
-export interface ExtensionGuestConfigRow {
-  project_id: string;
-  config_json: string;
-  updated_by: string | null;
-  updated_at: string;
-  created_at: string;
-}
 
 export interface ExtensionGuestProfileRow {
   guest_uuid: string;
@@ -55,13 +47,6 @@ export interface ExtensionGuestAgentRow {
 function ensureTables(): void {
   try {
     db.exec(`
-      CREATE TABLE IF NOT EXISTS extension_guest_configs (
-        project_id TEXT PRIMARY KEY,
-        config_json TEXT NOT NULL,
-        updated_by TEXT,
-        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-      );
       CREATE TABLE IF NOT EXISTS extension_guest_profiles (
         guest_uuid TEXT PRIMARY KEY,
         project_id TEXT NOT NULL,
@@ -119,43 +104,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function parseJson<T>(raw: unknown, fallback: T): T {
-  if (typeof raw !== 'string' || !raw) return fallback;
-  try {
-    const value = JSON.parse(raw);
-    return value && typeof value === 'object' ? (value as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 const ExtensionGuestRepo = {
-  /* ---------- config ---------- */
-  getConfigRow(projectId: string): ExtensionGuestConfigRow | undefined {
-    ready();
-    return db.prepare('SELECT * FROM extension_guest_configs WHERE project_id = ?').get(String(projectId)) as ExtensionGuestConfigRow | undefined;
-  },
-
-  getConfig(projectId: string): any | null {
-    const row = this.getConfigRow(projectId);
-    if (!row) return null;
-    return parseJson(row.config_json, {});
-  },
-
-  saveConfig(projectId: string, config: any, updatedBy: string | null = null): void {
-    ready();
-    const json = JSON.stringify(config ?? {});
-    const existing = db.prepare('SELECT project_id FROM extension_guest_configs WHERE project_id = ?').get(String(projectId));
-    if (existing) {
-      db.prepare(`UPDATE extension_guest_configs
-        SET config_json = ?, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        WHERE project_id = ?`).run(json, updatedBy, String(projectId));
-    } else {
-      db.prepare(`INSERT INTO extension_guest_configs (project_id, config_json, updated_by)
-        VALUES (?, ?, ?)`).run(String(projectId), json, updatedBy);
-    }
-  },
-
   /* ---------- profiles ---------- */
   getProfile(guestUuid: string): ExtensionGuestProfileRow | undefined {
     ready();

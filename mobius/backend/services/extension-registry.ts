@@ -22,11 +22,12 @@ import { Users } from '../repositories/users';
 import { AdminAuditLog } from '../repositories/admin-audit-log';
 import {
   APP_DIR,
-  EXTENSION_ROOT,
   EXTENSION_DATA_ROOT,
   EXTENSION_SYSTEM_USER_ID,
   EXTENSION_SYSTEM_USER_UUID,
 } from '../config';
+import { fillManifestDefaults, writeManifestFile, extensionRootDir } from './extension-manifest';
+import { normalizeGuestConfig, migrateLegacyGuestConfigs } from './extension-guest-config';
 
 const EXT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const MANIFEST_FILENAME = 'extension.json';
@@ -83,7 +84,7 @@ function safeReadJson(file: string): any {
 
 function validateManifest(name: string, manifest: any, dir: string): string[] {
   const errs: string[] = [];
-  if (!manifest || typeof manifest !== 'object') {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     errs.push('manifest 不是 JSON 对象');
     return errs;
   }
@@ -111,17 +112,18 @@ function validateManifest(name: string, manifest: any, dir: string): string[] {
 function scanFilesystem(): { found: Map<string, any>; errors: any[] } {
   const out = new Map<string, any>();
   const errors: any[] = [];
-  if (!fs.existsSync(EXTENSION_ROOT)) {
+  const extensionRoot = extensionRootDir();
+  if (!fs.existsSync(extensionRoot)) {
     return { found: out, errors };
   }
-  for (const entry of fs.readdirSync(EXTENSION_ROOT, { withFileTypes: true })) {
+  for (const entry of fs.readdirSync(extensionRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const name = entry.name;
     if (!EXT_NAME_RE.test(name)) {
       errors.push({ name, error: `目录名不符合 slug 规则 ${EXT_NAME_RE} -- 已跳过` });
       continue;
     }
-    const dir = path.join(EXTENSION_ROOT, name);
+    const dir = path.join(extensionRoot, name);
     const manifestPath = path.join(dir, MANIFEST_FILENAME);
     if (!fs.existsSync(manifestPath)) {
       errors.push({ name, error: 'extension.json 缺失' });
@@ -132,28 +134,52 @@ function scanFilesystem(): { found: Map<string, any>; errors: any[] } {
       errors.push({ name, error: `extension.json 解析失败: ${manifest.__error}` });
       continue;
     }
-    const validateErrs = validateManifest(name, manifest, dir);
+    // ⭐ 缺省填充: 缺失字段按 extension-manifest 的算法补齐, 校验通过后原子写回 extension.json
+    // ⭐ Default fill: missing fields are filled by extension-manifest and written back atomically after validation
+    const filled = fillManifestDefaults(name, manifest);
+    let finalManifest = filled.manifest;
+    let manifestChanged = filled.changed;
+    const validateErrs = validateManifest(name, finalManifest, dir);
+    if (!validateErrs.length) {
+      try {
+        const normalizedGuest = normalizeGuestConfig({ extension_name: name }, finalManifest.guest);
+        if (JSON.stringify(finalManifest.guest) !== JSON.stringify(normalizedGuest)) {
+          finalManifest = { ...finalManifest, guest: normalizedGuest };
+          manifestChanged = true;
+        }
+      } catch (guestError) {
+        validateErrs.push(`guest 配置非法: ${(guestError as Error).message}`);
+      }
+    }
     if (validateErrs.length) {
       errors.push({ name, error: validateErrs.join('; ') });
       continue;
+    }
+    if (manifestChanged) {
+      try {
+        writeManifestFile(name, finalManifest, dir);
+      } catch (writeError) {
+        errors.push({ name, error: `自动补全 extension.json 失败: ${(writeError as Error).message}` });
+      }
     }
     const manifestStat = fs.statSync(manifestPath);
     const dataDir = path.join(EXTENSION_DATA_ROOT, name);
     ensureDirSync(dataDir);
     // icon 字段是相对路径, 拼到 /extension/<name>/<icon> (前端静态走 frontend/dist/)
-    const iconUrl = (typeof manifest.icon === 'string' && manifest.icon)
-      ? `/extension/${name}/${manifest.icon.replace(/^[./]+/, '')}`
+    const iconUrl = (typeof finalManifest.icon === 'string' && finalManifest.icon)
+      ? `/extension/${name}/${finalManifest.icon.replace(/^[./]+/, '')}`
       : null;
     out.set(name, {
       name,
-      display_name: String(manifest.display_name).slice(0, 200),
-      description: typeof manifest.description === 'string' ? manifest.description.slice(0, 2000) : '',
-      version: typeof manifest.version === 'string' ? manifest.version : '0.0.0',
+      display_name: String(finalManifest.display_name).slice(0, 200),
+      description: typeof finalManifest.description === 'string' ? finalManifest.description.slice(0, 2000) : '',
+      version: typeof finalManifest.version === 'string' ? finalManifest.version : '0.0.0',
       icon_url: iconUrl,
       project: {
         // sync=false → 不进 DB (完全不存在于项目列表). default_hidden 已移除: 拓展一律默认可见.
-        sync: !manifest.project || manifest.project.sync !== false,
+        sync: !finalManifest.project || finalManifest.project.sync !== false,
       },
+      manifest: finalManifest,
       dir,
       handler_path: path.join(dir, HANDLER_RELATIVE),
       frontend_dir: path.join(dir, FRONTEND_RELATIVE),
@@ -192,10 +218,24 @@ function syncWithDb(found: Map<string, any>): void {
 }
 
 function reload(): { count: number; errors: any[] } {
+  const migrationErrors: any[] = [];
+  try {
+    // 先把旧 extension_guest_configs 表的配置迁入 extension.json 并删表，再做缺省填充与注册
+    // Migrate legacy extension_guest_configs rows into extension.json and drop the table first
+    const migration = migrateLegacyGuestConfigs();
+    if (migration.migrated || migration.dropped) {
+      console.log(`[extension-registry] migrated ${migration.migrated} legacy guest config(s), table dropped=${migration.dropped}`);
+    }
+    for (const skipped of migration.skipped) {
+      migrationErrors.push({ name: '__guest_config_migration__', error: skipped });
+    }
+  } catch (e) {
+    migrationErrors.push({ name: '__guest_config_migration__', error: (e as Error).message });
+  }
   const { found, errors } = scanFilesystem();
   registry.clear();
   for (const [k, v] of found.entries()) registry.set(k, v);
-  lastReloadErrors = errors;
+  lastReloadErrors = [...migrationErrors, ...errors];
   try {
     syncWithDb(found);
   } catch (e) {

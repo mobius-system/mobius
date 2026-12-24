@@ -149,13 +149,13 @@ export function ExtensionGuestConfigPanel({ projectId }: { projectId: string }) 
         <Field label="每位访客的并发会话上限" hint="0 表示不限">
           <input disabled={disabled} type="number" min={0} step={1} value={config.max_parallel_sessions ?? 0} onChange={(e) => patch({ max_parallel_sessions: Number(e.target.value) })} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="guest agent mount dir (绝对路径)" hint="支持 {{guestUUID}} 占位符；位于拓展 guests/ 根内；容器同路径挂载">
+        <Field label="guest agent mount dir (相对拓展数据目录路径，或绝对路径)" hint="支持 {{guestUUID}} 占位符；默认 guests/{{guestUUID}}/work；位于拓展 guests/ 根内；容器同路径挂载">
           <input disabled={disabled} value={config.mount_dir || ''} onChange={(e) => patch({ mount_dir: e.target.value })} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="guest storage dir (guest profile，绝对路径)">
+        <Field label="guest storage dir (guest profile，相对拓展数据目录路径，或绝对路径)" hint="默认 guests/{{guestUUID}}/profile">
           <input disabled={disabled} value={config.dirs?.guest_storage_dir || ''} onChange={(e) => patchDir('guest_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
-        <Field label="public storage dir (绝对路径，只读挂载)">
+        <Field label="public storage dir (相对拓展数据目录路径，或绝对路径，只读挂载)" hint="默认 guests/public">
           <input disabled={disabled} value={config.dirs?.public_storage_dir || ''} onChange={(e) => patchDir('public_storage_dir', e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
       </div>
