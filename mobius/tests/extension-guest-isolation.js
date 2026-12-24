@@ -10,10 +10,11 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-math-student-'));
 const owner = randomUUID();
 const projectId = randomUUID();
 const hub = 'imac_claude_code_agent_hub';
+const extName = 'math-student-iso';
 const extensionRoot = path.join(root, 'extensions');
-fs.mkdirSync(path.join(extensionRoot, 'math-student'), { recursive: true });
-fs.writeFileSync(path.join(extensionRoot, 'math-student', 'extension.json'), JSON.stringify({
-  name: 'math-student', display_name: '高中教学辅助', guest: { enabled: true, open: 'developers' },
+fs.mkdirSync(path.join(extensionRoot, extName), { recursive: true });
+fs.writeFileSync(path.join(extensionRoot, extName, 'extension.json'), JSON.stringify({
+  name: extName, display_name: '高中教学辅助', guest: { enabled: true, open: 'developers' },
 }));
 Object.assign(process.env, {
   MOBIUS_EXTENSION_ROOT: extensionRoot,
@@ -49,7 +50,8 @@ const { issueManagedGrant, resolveManagedGrant, managedModelBody } = require('..
 const { prepareManagedModelLaunch } = require('../backend/services/managed-model-launch');
 const { loadNutshellAILoginGrant, storeNutshellAILoginGrant } = require('../backend/repositories/nutshellai-login-grants');
 const { isExtensionGuestRequest, requireExtensionAccess } = require('../backend/services/extension-guest-agent');
-const container = containerNameFor(owner);
+const { guestContainerNameFor } = require('../backend/services/user-isolation-for-ext/container');
+const container = guestContainerNameFor(extName);
 
 function docker(args) {
   return spawnSync('docker', args, { encoding: 'utf8', timeout: 30_000 });
@@ -134,7 +136,7 @@ async function main() {
   db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
     VALUES (?, ?, ?, '', 'user', ?)`).run(owner, `virtual-user-${projectId}`, '数学访客账号', root);
   db.prepare(`INSERT INTO projects (id, name, created_by, kind, extension_name)
-    VALUES (?, ?, ?, 'extension', 'math-student')`).run(projectId, '高中教学辅助', owner);
+    VALUES (?, ?, ?, 'extension', ?)`).run(projectId, '高中教学辅助', owner, extName);
   const member = randomUUID();
   db.prepare(`INSERT INTO users (id, username, display_name, password_hash, role, work_dir)
     VALUES (?, ?, ?, '', 'user', ?)`).run(member, member, 'Extension test member', root);
@@ -147,9 +149,9 @@ async function main() {
   assert.equal(authenticatedUserForToken(externalToken).login_provider, 'nutshellai');
   const request = { headers: { authorization: `Bearer ${token}` }, url: '/api/projects' };
   assert.equal(isExtensionGuestRequest(request), false);
-  assert.throws(() => requireExtensionAccess(request, 'math-student'), { status: 403 });
+  assert.throws(() => requireExtensionAccess(request, extName), { status: 403 });
   db.prepare("INSERT INTO project_memberships (project_id, user_id, role) VALUES (?, ?, 'none')").run(projectId, member);
-  const access = requireExtensionAccess(request, 'math-student');
+  const access = requireExtensionAccess(request, extName);
   assert.equal(access.project.id, projectId);
   assert.equal(access.user.id, member);
   assert.equal(access.config.open, 'developers');
@@ -206,12 +208,12 @@ async function main() {
   const first = start(guestA, 'math-a1');
   const second = start(guestA, 'math-a2');
   const third = start(guestB, 'math-b1');
-  assert.notEqual(first.target.container, third.target.container);
+  assert.equal(first.target.container, third.target.container);
   assert.equal(first.target.tmuxSocket, second.target.tmuxSocket);
   assert.notEqual(first.target.tmuxSocket, third.target.tmuxSocket);
   assert.notEqual(first.target.uid, third.target.uid);
-  assert.equal(checked(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, third.target.container, 'id', '-u'])), String(third.target.uid));
-  assert.notEqual(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, third.target.container, 'test', '-r',
+  assert.equal(checked(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, container, 'id', '-u'])), String(third.target.uid));
+  assert.notEqual(docker(['exec', '-u', `${third.target.uid}:${third.target.gid}`, container, 'test', '-r',
     path.join(first.paths.workOut, 'answer.txt')]).status, 0);
   assert.equal(routing.guestWindowExists('math-a1', hub), true);
   assert.equal(routing.guestWindowExists('math-a2', hub), true);
@@ -304,8 +306,7 @@ async function main() {
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => {
-  const listed = docker(['ps', '-a', '--filter', 'label=mobius.sandbox.kind=extension-guest', '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.ID}}']);
-  for (const id of listed.stdout.trim().split('\n').filter(Boolean)) docker(['rm', '-f', id]);
+  docker(['rm', '-f', container]);
   spawnSync('tmux', ['-L', process.env.MOBIUS_AGENT_TMUX_SOCKET, 'kill-server']);
   db.close();
   fs.rmSync(root, { recursive: true, force: true });

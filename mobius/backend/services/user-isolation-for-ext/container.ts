@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
-import { db } from '../../../db';
 import type { GuestPathSet } from '../extension-guest-config';
 import {
   containerNameFor, dockerSandboxAvailable, isDockerIsolation, sandboxImageRef,
@@ -41,35 +40,42 @@ function inspect(name: string) {
   throw new Error(`无法检查访客沙箱: ${result.stderr || result.error?.message}`);
 }
 
-/* Container name unique to one guest inside an extension virtual user. */
-export function guestContainerNameFor(userId: string, guestUuid: string): string {
-  return containerNameFor(`${userId}-guest-${guestUuid}`);
+/* Readable shared-container name for one extension's guest agents. */
+export function guestContainerNameFor(extensionName: string): string {
+  const slug = String(extensionName || '').trim().replace(/[^A-Za-z0-9_.-]/g, '-') || 'unknown';
+  return `mobius-sbx-ext-${slug}`;
 }
 
-/* Resolve the expected bind mounts to this guest's own mount_dir, guest_storage_dir and public storage. */
+/*
+ * Resolve the shared container bind mounts: the extension-level guest root
+ * (guest.mount_dir, containing every guest's own uid-protected subdirectories)
+ * plus the public storage directory mounted read-only.
+ */
 function mountsFor(paths: GuestPathSet) {
-  const mountDir = fs.realpathSync(paths.mountDir);
-  const storageDir = fs.realpathSync(paths.storageDir);
+  const root = fs.realpathSync(paths.mountRoot || paths.guestsRoot);
   const publicDir = fs.realpathSync(paths.publicDir);
-  for (const privateDir of [mountDir, storageDir]) {
-    if (publicDir === privateDir || publicDir.startsWith(privateDir + path.sep) ||
-        privateDir === publicDir || privateDir.startsWith(publicDir + path.sep)) {
-      throw new Error('访客公共目录不能与访客私有目录重叠');
-    }
+  const rel = path.relative(root, publicDir);
+  const publicTop = rel.split(path.sep)[0];
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !publicTop || publicTop === '_system' || /^[\da-f-]{36}$/i.test(publicTop)) {
+    throw new Error('访客公共目录不能与访客私有目录重叠');
   }
-  return [[mountDir, 'rw'], [storageDir, 'rw'], [publicDir, 'ro']] as Array<[string, 'rw' | 'ro']>;
+  return [[root, 'rw'], [publicDir, 'ro']] as Array<[string, 'rw' | 'ro']>;
 }
 
-/* Start or adopt a guest-scoped container without registering it as a normal user sandbox. */
-export function ensureGuestContainer(userId: string, projectId: string, paths: GuestPathSet, guestUuid: string): string {
+/*
+ * Start or adopt the shared guest container for one extension virtual user.
+ * All guests of the same extension share this container; isolation between
+ * guests comes from per-guest Linux UID/GID (2770/660 directory permissions)
+ * and per-guest tmux sockets inside the container.
+ */
+export function ensureGuestContainer(userId: string, projectId: string, paths: GuestPathSet, extensionName = ''): string {
   assertGuestContainerAvailable();
-  const name = guestContainerNameFor(userId, guestUuid);
+  const name = extensionName ? guestContainerNameFor(extensionName) : containerNameFor(userId);
   const mounts = mountsFor(paths);
   let current = inspect(name);
   if (current) {
     const labels = current.Config?.Labels;
-    if (labels?.['mobius.sandbox.kind'] !== 'extension-guest' || labels['mobius.sandbox.project'] !== projectId
-        || labels['mobius.sandbox.user'] !== userId || labels['mobius.sandbox.guest'] !== guestUuid) {
+    if (labels?.['mobius.sandbox.kind'] !== 'extension-guest' || labels['mobius.sandbox.project'] !== projectId || labels['mobius.sandbox.user'] !== userId) {
       throw new Error('访客沙箱容器标签不匹配');
     }
     const actual = new Set((current.Mounts || []).map((mount: any) => `${mount.Source}:${mount.Destination}:${mount.RW ? 'rw' : 'ro'}`));
@@ -82,8 +88,8 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   if (!current) {
     const args = ['--name', name, '--memory', SBX_MEMORY, '--cpus', SBX_CPUS, '--pids-limit', String(SBX_PIDS_LIMIT),
       '--init', '--stop-timeout', '30', '--label', kind, '--label', `mobius.sandbox.project=${projectId}`,
-      '--label', `mobius.sandbox.user=${userId}`, '--label', `mobius.sandbox.guest=${guestUuid}`,
-      '-u', '0:0', '-e', `HOME=${paths.homeDir}`, '-e', 'IS_SANDBOX=1', '-w', paths.homeDir];
+      '--label', `mobius.sandbox.user=${userId}`, ...(extensionName ? ['--label', `mobius.sandbox.extension=${extensionName}`] : []),
+      '-u', '0:0', '-e', `HOME=${paths.virtualUserHome}`, '-e', 'IS_SANDBOX=1', '-w', paths.virtualUserHome];
     for (const [source, mode] of mounts) args.push('-v', `${source}:${source}:${mode}`);
     // ✨ Guest 容器由独立生命周期创建，不写入普通沙箱登记表
     // ✨ Provision guest containers without writing to the ordinary sandbox registry
@@ -102,31 +108,16 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   return name;
 }
 
-/* Reclaim labelled guest containers after a full idle grace period. */
+/* Reclaim only labelled guest containers after a full idle grace period. */
 export function reapIdleGuestContainers(now = Date.now()): void {
-  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`,
-    '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}\t{{.Label "mobius.sandbox.guest"}}']);
+  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`, '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}']);
   if (result.status !== 0) return;
   const activeProjects = new Set(ExtensionGuestRepo.listActiveAgents().map((agent) => agent.project_id));
   const present = new Set<string>();
   for (const row of result.stdout.trim().split('\n')) {
-    const [id, project, guest] = row.split('\t');
+    const [id, project] = row.split('\t');
     if (!id || !project) continue;
     present.add(id);
-    // Legacy shared-container layout (no per-guest label) does not isolate guests:
-    // retire it as soon as it is not hosting an active legacy session.
-    if (!guest) {
-      const userResult = docker(['inspect', id, '--format', '{{.Config.Labels "mobius.sandbox.user"}}']);
-      const userLabel = userResult.status === 0 ? userResult.stdout.trim() : '';
-      let active = false;
-      if (userLabel) {
-        try {
-          active = !!db.prepare("SELECT 1 FROM sessions_v2 WHERE user_id = ? AND agent_status IN ('running','waiting') LIMIT 1").get(userLabel);
-        } catch { active = false; }
-      }
-      if (!active && docker(['rm', '-f', id]).status === 0) lastActive.delete(id);
-      continue;
-    }
     if (activeProjects.has(project) || !lastActive.has(id)) lastActive.set(id, now);
     else if (now - lastActive.get(id)! >= SBX_IDLE_DESTROY_MS && docker(['rm', '-f', id]).status === 0) lastActive.delete(id);
   }

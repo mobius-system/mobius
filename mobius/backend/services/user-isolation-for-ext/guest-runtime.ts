@@ -12,7 +12,7 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { ExtensionGuestRepo } from '../../repositories/extension-guest';
 import {
-  ensureGuestDirectories, guestPathsForSession, resolveGuestPaths,
+  ensureGuestDirectories, guestPathsForSession,
 } from '../extension-guest-config';
 import { SBX_GATEWAY_IP, isDockerIsolation } from '../user-isolation/config';
 import { ensureGuestContainer, guestContainerNameFor } from './container';
@@ -85,7 +85,7 @@ export function guestTargetForSession(sessionId: string | null | undefined): Gue
   const uid = Number(ctx.profile.container_uid || 0);
   if (!uid) return null;
   return targetFromPaths({
-    container: guestContainerNameFor(ctx.agent.virtual_user_id, ctx.agent.guest_uuid),
+    container: guestContainerNameFor(String(ctx.project.extension_name)),
     uid,
     gid: uid,
     guestUuid: ctx.agent.guest_uuid,
@@ -154,9 +154,9 @@ function ensureGuestLinuxUser(target: GuestExecTarget, guestUuid: string): void 
 }
 
 /* Chown the guest tree to guestUID:hostGID and apply 2770/660 permissions. */
-function fixGuestPermissions(target: GuestExecTarget, mountedDirs: string[]): void {
-  const roots = mountedDirs.map(shellQuote).join(' ');
-  const chown = `chown -R ${target.uid}:${HOST_GID} ${roots} && find ${roots} -type d -exec chmod 2770 {} + && find ${roots} -type f -exec chmod 660 {} +`;
+function fixGuestPermissions(target: GuestExecTarget, guestRoot: string, guestsRoot: string): void {
+  try { fs.chmodSync(guestsRoot, 0o711); } catch { /* best-effort */ }
+  const chown = `chown -R ${target.uid}:${HOST_GID} ${shellQuote(guestRoot)} && find ${shellQuote(guestRoot)} -type d -exec chmod 2770 {} + && find ${shellQuote(guestRoot)} -type f -exec chmod 660 {} +`;
   const r = dockerSync(['exec', '-u', '0', target.container, 'bash', '-lc', chown], 30000);
   if (r.status !== 0) {
     throw new Error(`guest 目录权限修正失败: ${(r.stderr || r.error?.message || '').trim().slice(0, 300)}`);
@@ -164,15 +164,12 @@ function fixGuestPermissions(target: GuestExecTarget, mountedDirs: string[]): vo
 }
 
 /* Hand freshly written backend-owned guest paths to the guest's own uid (root inside the container). */
-export function adoptGuestPaths(projectId: string, uid: number, targets: string[], guestUuid?: string): boolean {
+export function adoptGuestPaths(projectId: string, uid: number, targets: string[]): boolean {
   if (!uid || !targets.length) return false;
-  const args = [
+  const listed = dockerSync([
     'ps', '--filter', 'label=mobius.sandbox.kind=extension-guest',
-    '--filter', `label=mobius.sandbox.project=${projectId}`,
-  ];
-  if (guestUuid) args.push('--filter', `label=mobius.sandbox.guest=${guestUuid}`);
-  args.push('--format', '{{.Names}}');
-  const listed = dockerSync(args, 15000);
+    '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.Names}}',
+  ], 15000);
   if (listed.status !== 0) return false;
   const container = String(listed.stdout || '').trim().split('\n').map((line) => line.trim()).filter(Boolean)[0];
   if (!container) return false;
@@ -213,18 +210,18 @@ export function ensureGuestRuntimeForSession(sessionId: string): GuestExecTarget
   const { agent, paths } = ctx;
   ensureGuestDirectories(paths);
   const uid = ExtensionGuestRepo.allocateUid(agent.project_id, agent.guest_uuid);
-  // ✨ 核心：每个访客独立容器，只挂载该访客自己的 mount_dir / guest_storage_dir / public_storage_dir
-  // ✨ Core: one container per guest, mounting only this guest's own mount_dir/storage_dir/public dirs
-  const basePaths = resolveGuestPaths(String(ctx.project.extension_name), agent.guest_uuid, ctx.config);
-  ensureGuestContainer(agent.virtual_user_id, agent.project_id, basePaths, agent.guest_uuid);
-  const container = guestContainerNameFor(agent.virtual_user_id, agent.guest_uuid);
+  // ✨ 核心：确保扩展访客共享容器存在并运行（同一拓展所有访客共用，容器内按 Linux UID/GID 隔离）
+  // ✨ Core: ensure the extension guest shared container is running; guests are isolated by Linux UID/GID inside
+  const extensionName = String(ctx.project.extension_name);
+  ensureGuestContainer(agent.virtual_user_id, agent.project_id, paths, extensionName);
+  const container = guestContainerNameFor(extensionName);
   const target = targetFromPaths({
     container, uid, gid: uid, guestUuid: agent.guest_uuid, projectId: agent.project_id,
     virtualUserId: agent.virtual_user_id, paths, sessionId: String(sessionId),
   });
   ensureGuestLinuxUser(target, agent.guest_uuid);
   seedGuestHome(paths.homeDir);
-  fixGuestPermissions(target, [basePaths.mountDir, basePaths.storageDir]);
+  fixGuestPermissions(target, paths.guestRoot, paths.guestsRoot);
   ensureGuestTmux(target);
   return target;
 }

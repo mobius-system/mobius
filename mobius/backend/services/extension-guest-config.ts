@@ -43,6 +43,8 @@ export interface GuestPathSet {
   extName: string;
   guestUuid: string;
   guestsRoot: string;
+  /* Extension-level shared root configured by guest.mount_dir (container mount source). */
+  mountRoot: string;
   guestRoot: string;
   storageDir: string;
   homeDir: string;
@@ -493,6 +495,10 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
   };
   const guestsRoot = guestsRootFor(extName);
   const guestRoot = path.join(guestsRoot, guestUuid);
+  const rawMountRoot = String(config?.mount_dir || defaults.mount_dir).trim();
+  const mountRootTemplate = rawMountRoot.includes('{{guestUUID}}') ? String(defaults.mount_dir) : rawMountRoot;
+  const mountRoot = resolveOne(mountRootTemplate, 'mount_dir');
+  if (guestRoot !== mountRoot && !guestRoot.startsWith(mountRoot + path.sep)) throw new Error('mount_dir 必须包含当前访客目录');
   const rawMountDir = String(sessionMountDir || config?.guest_agent_work_dir || config?.guest_work_dir
     || (config?.mount_dir && String(config.mount_dir).includes('{{guestUUID}}') ? config.mount_dir : defaults.guest_agent_work_dir)).trim();
   const mountDir = resolveOne(rawMountDir, 'guest_agent_work_dir');
@@ -505,6 +511,7 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
     extName,
     guestUuid,
     guestsRoot,
+    mountRoot,
     guestRoot,
     storageDir,
     homeDir,
@@ -520,7 +527,7 @@ export function resolveGuestPaths(extName: string, guestUuid: string, config: an
 
 /* Create guest directories and apply restrictive host-side permissions. */
 export function ensureGuestDirectories(paths: GuestPathSet): void {
-  const dirs = [paths.guestsRoot, paths.guestRoot, paths.storageDir, paths.homeDir, paths.tmpDir, paths.mountDir, paths.workIn, paths.workOut, paths.publicDir, paths.sessionConfigRoot, paths.virtualUserHome];
+  const dirs = [paths.guestsRoot, paths.mountRoot, paths.guestRoot, paths.storageDir, paths.homeDir, paths.tmpDir, paths.mountDir, paths.workIn, paths.workOut, paths.publicDir, paths.sessionConfigRoot, paths.virtualUserHome];
   for (const dir of dirs) fs.mkdirSync(dir, { recursive: true });
   // ✨ 访客私有目录在首次开会话前由后端用户持有, 必须是 0700: 否则同容器里别的访客 uid 能读
   // ✨ Guest-private dirs are backend-owned until the first session; 0700 keeps other guest uids out
@@ -545,7 +552,7 @@ export function renderGuestPrompt(template: string, ctx: { guestUuid: string; pa
   const map: Record<string, string> = {
     guest_uuid: ctx.guestUuid,
     guest_dir: ctx.paths.guestRoot,
-    mount_dir: ctx.paths.mountDir,
+    mount_dir: ctx.paths.mountRoot,
     guest_agent_work_dir: ctx.paths.mountDir,
     guest_storage_dir: ctx.paths.storageDir,
     public_dir: ctx.paths.publicDir,

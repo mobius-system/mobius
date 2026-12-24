@@ -164,7 +164,7 @@ const saveUpload: express.RequestHandler = (req, res) => {
           // Guests that already own a uid get the file handed over, or their own agent cannot read it
           // eslint-disable-next-line @typescript-eslint/no-var-requires
           const { adoptGuestPaths } = require('../services/user-isolation-for-ext/guest-runtime');
-          adoptGuestPaths(project.id, guestUid, [uploadDir], (storageProfile || profile)?.guest_uuid);
+          adoptGuestPaths(project.id, guestUid, [uploadDir]);
         } catch { /* 保持 0700; 下次开会话时 fixGuestPermissions 会补齐 */ }
       }
     }
