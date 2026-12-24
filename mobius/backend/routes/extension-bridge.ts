@@ -8,15 +8,18 @@
  */
 import express from 'express';
 import { authOrQuery } from '../middleware/auth';
-import { requireExtensionAccess } from '../services/extension-guest-agent';
+import { getGuestAgentForRequester, requireExtensionAccess } from '../services/extension-guest-agent';
 import { Sessions } from '../repositories/sessions';
 import { Projects } from '../repositories/projects';
+import { Users } from '../repositories/users';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
 
 // Route modules use `export = router` / named router exports; require keeps the
 // CommonJS instance shared with server.js (same pattern as server.js mounts).
 const authRouter = require('./auth');
 const sessionsRouter = require('./sessions').router;
-const tokenStreamRouter = require('./token-stream-proxy').router;
+const tokenStreamRouterModule = require('./token-stream-proxy');
+const tokenStreamRouter = tokenStreamRouterModule.router;
 const assistantRouter = require('./assistant');
 const modelRegistry = require('../services/model-registry');
 const nonAdminProvider = require('../services/non-admin-model-provider');
@@ -64,7 +67,6 @@ extensionAssistantRouter.use(assistantRouter);
 /* /api/ext/sessions/:id/{events,status,groups,groups/:gid/entries} read APIs. */
 const SESSION_READ_PATH_RE = /^\/([^/]+)\/(?:events|status|groups(?:\/[^/]+\/entries)?)$/;
 export const extensionSessionsRouter = express.Router();
-extensionSessionsRouter.use(authOrQuery);
 extensionSessionsRouter.use((req, res, next) => {
   const matched = req.method === 'GET' ? SESSION_READ_PATH_RE.exec(req.path || '') : null;
   if (!matched) {
@@ -73,30 +75,49 @@ extensionSessionsRouter.use((req, res, next) => {
   }
   let sessionId = matched[1];
   try { sessionId = decodeURIComponent(sessionId); } catch { /* keep raw */ }
-  const denied = checkExtensionSessionAccess(req, sessionId);
-  if (denied) {
-    res.status(denied.status).json({ error: denied.error });
+  const guest = ExtensionGuestRepo.findAgentBySessionId(sessionId);
+  if (guest) {
+    try {
+      getGuestAgentForRequester(guest.id, req);
+      const executor = Users.findById(guest.virtual_user_id);
+      if (!executor) { res.status(404).json({ error: '未找到访客会话' }); return; }
+      Object.assign(req, { user: executor });
+      res.locals.extensionGuestRead = { sessionId, executorId: executor.id };
+      next();
+    } catch (error: any) { res.status(error.status || 500).json({ error: error.message }); }
     return;
   }
-  next();
+  authOrQuery(req, res, () => {
+    const denied = checkExtensionSessionAccess(req, sessionId);
+    if (denied) { res.status(denied.status).json({ error: denied.error }); return; }
+    next();
+  });
 });
 extensionSessionsRouter.use(sessionsRouter);
 
 /* /api/ext/token_stream?session=<id> (same behavior as /api/token_stream, extension sessions only). */
 export const extensionTokenStreamRouter = express.Router();
-extensionTokenStreamRouter.use(authOrQuery);
 extensionTokenStreamRouter.use((req, res, next) => {
   const sessionId = typeof req.query.session === 'string' ? req.query.session.trim() : '';
   if (!sessionId) {
     res.status(400).json({ error: 'session 必填' });
     return;
   }
-  const denied = checkExtensionSessionAccess(req, sessionId);
-  if (denied) {
-    res.status(denied.status).json({ error: denied.error });
+  const guest = ExtensionGuestRepo.findAgentBySessionId(sessionId);
+  if (guest) {
+    try {
+      getGuestAgentForRequester(guest.id, req);
+      const params = new URLSearchParams({ session: sessionId });
+      if (req.query.only_latest === '1') params.set('only_latest', '1');
+      tokenStreamRouterModule.proxyTokenStream(req, res, `?${params}`, sessionId);
+    } catch (error: any) { res.status(error.status || 500).json({ error: error.message }); }
     return;
   }
-  next();
+  authOrQuery(req, res, () => {
+    const denied = checkExtensionSessionAccess(req, sessionId);
+    if (denied) { res.status(denied.status).json({ error: denied.error }); return; }
+    next();
+  });
 });
 extensionTokenStreamRouter.use(tokenStreamRouter);
 

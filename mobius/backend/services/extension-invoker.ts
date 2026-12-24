@@ -32,7 +32,7 @@ import {
 
 const WORKER_BOOT_FILE = path.join(__dirname, 'extension-invoker-worker.js');
 
-function invokeHandler({ entry, username, display_name, ext_main_payload }: any): Promise<any> {
+function invokeHandler({ entry, username, display_name, ext_main_payload, readSessionStatuses, guestOperation, guestStorageDir }: any): Promise<any> {
   return new Promise((resolve) => {
     let settled = false;
     let timeout: NodeJS.Timeout;
@@ -48,6 +48,9 @@ function invokeHandler({ entry, username, display_name, ext_main_payload }: any)
           ext_main_payload,
           ext_data_dir: entry.data_dir,
           extension_name: entry.name,
+          guestStorageDir,
+          can_read_session_statuses: typeof readSessionStatuses === 'function',
+          can_use_guest_operation: typeof guestOperation === 'function',
         },
       },
       resourceLimits: {
@@ -67,7 +70,26 @@ function invokeHandler({ entry, username, display_name, ext_main_payload }: any)
       resolve(payload);
     }
 
-    worker.on('message', (msg: any) => {
+    let statusReadUsed = false;
+    let guestOperationUsed = false;
+    worker.on('message', async (msg: any) => {
+      if (msg?.__kind === 'guest_operation') {
+        if (settled || guestOperationUsed || typeof guestOperation !== 'function') return;
+        guestOperationUsed = true;
+        let reply;
+        try { reply = { value: await guestOperation(msg.payload) }; }
+        catch (error: any) { reply = { error: String(error?.message || '访客操作失败'), status: error?.status, code: error?.code }; }
+        if (!settled) worker.postMessage({ __kind: 'guest_operation_result', ...reply });
+        return;
+      }
+      if (msg?.__kind === 'read_session_statuses') {
+        if (settled || statusReadUsed || typeof readSessionStatuses !== 'function' || !Array.isArray(msg.items)) return;
+        statusReadUsed = true;
+        let statuses = [];
+        try { statuses = readSessionStatuses(msg.items); } catch { /* Leave the stored question statuses intact. */ }
+        worker.postMessage({ __kind: 'session_statuses', statuses });
+        return;
+      }
       if (msg && msg.__kind === 'result') {
         // 大小校验: stringify 一次, 把序列化后字节数算清楚
         let serialized: string;
@@ -79,7 +101,7 @@ function invokeHandler({ entry, username, display_name, ext_main_payload }: any)
         return done({ value: msg.value });
       }
       if (msg && msg.__kind === 'error') {
-        return done({ __error: msg.message || 'handler error' });
+        return done({ __error: msg.message || 'handler error', status: msg.status, code: msg.code });
       }
     });
 

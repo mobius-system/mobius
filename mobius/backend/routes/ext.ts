@@ -31,14 +31,20 @@ import {
 import * as registry from '../services/extension-registry';
 // @ts-ignore — service 仍是 .js
 import { invokeHandler } from '../services/extension-invoker';
+import { Sessions } from '../repositories/sessions';
+import { Users } from '../repositories/users';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
+import { getGroups } from '../services/mobius-agent-history';
+import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
 // @ts-ignore — service 仍是 .js
 import * as buildPipeline from '../services/extension-build-pipeline';
 // @ts-ignore — service 仍是 .js
 import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
+import { nonAdminModelProvider } from '../services/non-admin-model-provider';
 import { buildDesignerEyeLoaderInjection } from '../services/designer-eye-loader';
 import { isWithin, joinWithin } from '../services/file-access';
-import { requireExtensionAccess } from '../services/extension-guest-agent';
+import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
 import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
 
 // ===== meta router =====
@@ -124,7 +130,10 @@ const saveUpload: express.RequestHandler = (req, res) => {
 
   const requestedStorage = String((req as any).body?.storage || req.query?.storage || '').trim();
   const useGuestStorage = !!user && requestedStorage === 'guest_storage' && entry.manifest?.storage_layout === 'guests';
-  const uploadDir = user
+  const storageProfile = project.extension_name === 'math-student' && requestedStorage === 'guest_storage'
+    ? ensureExtensionGuestProfile(req, project, config) : null;
+  const uploadDir = storageProfile
+    ? safeResolveUnder(resolveGuestPaths(project.extension_name, storageProfile.guest_uuid, config).storageDir, 'uploads') : user
     ? (useGuestStorage
       ? safeResolveUnder(resolveGuestUserPaths(project.extension_name, user.id, config).storageDir, 'uploads')
       : safeResolveUnder(entry.data_dir, 'users', safeUserSegment(user.id), 'uploads'))
@@ -148,14 +157,14 @@ const saveUpload: express.RequestHandler = (req, res) => {
       // 匿名访客的上传目录必须挡住同一容器里别的访客 uid; 后端自己仍以属主身份可读
       // Anonymous guest uploads must stay out of other guest uids' reach; the backend still reads them as owner
       try { fs.chmodSync(uploadDir, 0o700); fs.chmodSync(dest, 0o600); } catch { /* best-effort */ }
-      const guestUid = Number(profile?.container_uid || 0);
+      const guestUid = Number((storageProfile || profile)?.container_uid || 0);
       if (guestUid) {
         try {
           // 已分配 uid 的访客: 交给自己的 uid, 否则它自己的 agent 读不到刚传的文件
           // Guests that already own a uid get the file handed over, or their own agent cannot read it
           // eslint-disable-next-line @typescript-eslint/no-var-requires
           const { adoptGuestPaths } = require('../services/user-isolation-for-ext/guest-runtime');
-          adoptGuestPaths(project.id, guestUid, [uploadDir], profile?.guest_uuid);
+          adoptGuestPaths(project.id, guestUid, [uploadDir], (storageProfile || profile)?.guest_uuid);
         } catch { /* 保持 0700; 下次开会话时 fixGuestPermissions 会补齐 */ }
       }
     }
@@ -449,11 +458,84 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
     return;
   }
   try {
+    const math = extension_name === 'math-student';
+    const action = ext_main_payload?.action;
+    const guestProfile = math && ['create_question', 'create_paper', 'ask_followup'].includes(action)
+      ? ensureExtensionGuestProfile(req, project, res.locals.extensionAccess.config) : profile;
+    const guestStorageDir = math && guestProfile
+      ? resolveGuestPaths(extension_name, guestProfile.guest_uuid, res.locals.extensionAccess.config).storageDir : undefined;
+    const ownedGuest = (sessionId: string) => {
+      const guest = ExtensionGuestRepo.findAgentBySessionId(sessionId);
+      return guest && guestProfile && guest.project_id === project.id && guest.guest_uuid === guestProfile.guest_uuid ? guest : undefined;
+    };
     const result = await invokeHandler({
       entry,
       username: actor,
       display_name: user?.display_name || profile?.display_name,
       ext_main_payload: ext_main_payload === undefined ? {} : ext_main_payload,
+      guestStorageDir,
+      guestOperation: math && ['create_question', 'create_paper', 'ask_followup', 'delete_question'].includes(action)
+        ? async (data: any) => {
+          if (action === 'delete_question') {
+            const guest = ownedGuest(data?.sessionId);
+            if (guest) await stopGuestAgent(guest.id, req);
+            const session = guest ? Sessions.findByIdForUser(guest.session_id, guest.virtual_user_id)
+              : user && !ExtensionGuestRepo.findAgentBySessionId(data?.sessionId) ? Sessions.findByIdForUser(data?.sessionId, user.id) : undefined;
+            if (!session || session.project_id !== project.id) return { found: false, terminated: false };
+            const { bridge } = require('../bridge/instance');
+            const closed = guest ? null : await bridge.closeSessionAsync(session.session_id, session.model);
+            Sessions.permanentDelete(session.session_id);
+            require('../services/mobius-agent-history').deleteSessionData(session.session_id);
+            return { found: true, terminated: !!guest || !!closed?.killed };
+          }
+          if (typeof data?.content !== 'string' || !data.content || data.content.length > 250000) throw new Error('访客提示词无效');
+          const guest = action === 'ask_followup' ? ownedGuest(data.sessionId) : undefined;
+          if (action === 'ask_followup' && guest) {
+            const executor = Users.findAuthById(guest.virtual_user_id);
+            const result = await runSessionMessage({ user: executor, guestBillingActor: user, sessionId: guest.session_id,
+              content: data.content, inputText: data.question, hasInputText: true, requestId: data.requestId,
+              source: 'extension.math-student.ask-followup', kind: MOBIUS_KIND.extension });
+            return { ok: true, session_id: result.session_id };
+          }
+          if (action === 'ask_followup') {
+            const prior = user && !ExtensionGuestRepo.findAgentBySessionId(data.sessionId)
+              ? Sessions.findByIdForUser(data.sessionId, user.id) : undefined;
+            if (!prior || prior.project_id !== project.id) throw new Error('该题没有可续聊的会话');
+          }
+          const created = await createGuestAgent({ extensionName: extension_name, req, input: data.question,
+            prepared: { content: data.content, model: user && nonAdminModelProvider() === 'nutshellai' ? data.model : undefined, requestId: data.requestId } });
+          const { id, session_id, project_id, issue_id, model } = created.agent;
+          return { ok: true, id, session_id, project_id, issue_id, model };
+        } : undefined,
+      readSessionStatuses: math && ['list_questions', 'ask_followup'].includes(action)
+        ? (items: unknown[]) => {
+          const statuses = [];
+          const seen = new Set<string>();
+          const root = project.bind_path ? path.resolve(project.bind_path) : null;
+          for (const item of items.slice(0, 200)) {
+            const { session_id, active } = (item || {}) as { session_id?: unknown; active?: unknown };
+            if (typeof session_id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(session_id)) continue;
+            if (seen.has(session_id)) continue;
+            seen.add(session_id);
+            const guest = ownedGuest(session_id);
+            const session = guest ? Sessions.findByIdForUser(session_id, guest.virtual_user_id)
+              : user && !ExtensionGuestRepo.findAgentBySessionId(session_id) ? Sessions.findByIdForUser(session_id, user.id) : null;
+            if (!session || session.project_id !== project.id) continue;
+            const { agent_status, last_agent_event, last_active } = session;
+            const last = Date.parse(last_agent_event || last_active || '');
+            let runtime = null;
+            if (active === true || ['running', 'waiting'].includes(agent_status || '') || !last || Date.now() - last < 10 * 60 * 1000) {
+              try {
+                const { failed, working } = computeSessionRuntimeStatus({ session_id, model: session.model }, guest ? guestStorageDir : root);
+                runtime = { failed, working };
+              } catch { /* Keep the stored status when a runtime probe is unavailable. */ }
+            }
+            statuses.push({ session_id, agent_status, last_agent_event, last_active, runtime,
+              ...(action === 'ask_followup' && guest ? { round: getGroups(session_id).groups.length + 1 } : {}) });
+          }
+          return statuses;
+        }
+        : undefined,
     });
     if (result.__timeout) {
       res.status(504).json({ ok: false, error: 'handler timeout (>30s)' });
@@ -464,14 +546,16 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       return;
     }
     if (result.__error) {
-      res.status(500).json({ ok: false, error: result.__error });
+      const status = Number(result.status);
+      res.status(Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500)
+        .json({ ok: false, error: result.__error, code: result.code });
       return;
     }
     // 已登录且通过 requireExtensionAccess 的访客也可触发拓展自己的会话启动；
     // 会话归属、模型权限与计费在 runSessionMessage 内继续校验。
     // Logged-in guests admitted by requireExtensionAccess may start their own extension
     // sessions; ownership, model access and billing are still enforced by runSessionMessage.
-    if (!user) {
+    if (!user || math) {
       if (result.value && typeof result.value === 'object') delete result.value[POST_ACTIONS_KEY];
       res.json(result.value);
     } else {
@@ -479,12 +563,68 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       res.json(await runPostActions(result.value, req));
     }
   } catch (e) {
-    const err = e as Error;
-    res.status(500).json({ ok: false, error: err.message });
+    const err = e as Error & { status?: number };
+    res.status(err.status || 500).json({ ok: false, error: err.message });
   }
 });
 
 invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), upload.single('file'), saveUpload);
+
+// 拓展前端读取当前访客/用户的私有资产，统一挂在 /api/ext 白名单前缀下。
+// GET /api/ext/asset/<name>/<rel>?token=<jwt>
+// storage_layout=guests 的拓展读取 guest_storage_dir；其他拓展回退到 ext_data_dir/users/<user.id>。
+// Extension frontends read their own private assets under the /api/ext allowlisted prefix.
+invokeRouter.get('/asset/:name/*', extensionAccess(req => req.params.name), (req: express.Request, res: express.Response) => {
+  const { user, profile, project, config } = res.locals.extensionAccess;
+  const entry = registry.get(String(req.params.name || ''));
+  if (!entry) {
+    res.status(404).send('extension not found');
+    return;
+  }
+  const rel = String((req.params as any)[0] || '').replace(/^\/+/, '');
+  if (!rel || rel.split('/').some((seg) => seg === '..' || seg === '')) {
+    res.status(400).send('bad path');
+    return;
+  }
+  let root = '';
+  if (entry.manifest?.storage_layout === 'guests') {
+    try {
+      root = user
+        ? resolveGuestUserPaths(entry.name, user.id, config).storageDir
+        : resolveGuestPaths(entry.name, profile.guest_uuid, config).storageDir;
+    } catch {
+      res.status(400).send('bad storage root');
+      return;
+    }
+  } else if (user) {
+    root = path.join(entry.data_dir, 'users', safeUserSegment(user.id));
+  } else {
+    res.status(403).send('forbidden');
+    return;
+  }
+  const abs = safeResolveUnder(root, rel);
+  if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    res.status(404).send('not found');
+    return;
+  }
+  const ext = path.extname(abs).toLowerCase();
+  const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.mov', '.m4v', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.csv', '.rtf', '.zip']);
+  if (!allowed.has(ext)) {
+    res.status(403).send('mime not allowed');
+    return;
+  }
+  const mime = MIME[ext];
+  if (!mime) {
+    res.status(403).send('mime not allowed');
+    return;
+  }
+  res.set('content-type', mime);
+  if (ext === '.zip') {
+    const filename = path.basename(abs);
+    res.set('content-disposition', `attachment; filename="download.zip"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  }
+  streamAssetWithRange(req, res, abs, `ext-asset/${rel}`, 'private, max-age=604800, immutable');
+});
 invokeRouter.get('/static/:name/*', extensionAccess(req => req.params.name), (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   void serveExtension(req, res, String(req.params.name), String(req.params[0] || '')).catch(next);

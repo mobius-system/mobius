@@ -10,7 +10,13 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-math-student-'));
 const owner = randomUUID();
 const projectId = randomUUID();
 const hub = 'imac_claude_code_agent_hub';
+const extensionRoot = path.join(root, 'extensions');
+fs.mkdirSync(path.join(extensionRoot, 'math-student'), { recursive: true });
+fs.writeFileSync(path.join(extensionRoot, 'math-student', 'extension.json'), JSON.stringify({
+  name: 'math-student', display_name: '高中教学辅助', guest: { enabled: true, open: 'developers' },
+}));
 Object.assign(process.env, {
+  MOBIUS_EXTENSION_ROOT: extensionRoot,
   USER_ISOLATION_METHOD: 'docker',
   USER_ISOLATION_DOCKER_IMAGE: process.env.USER_ISOLATION_DOCKER_IMAGE || 'mobius-system-sbx:latest',
   USER_ISOLATION_REGISTRY_DIR: path.join(root, 'registry'),
@@ -147,9 +153,9 @@ async function main() {
   assert.equal(access.project.id, projectId);
   assert.equal(access.user.id, member);
   assert.equal(access.config.open, 'developers');
-  assert.equal(isExtensionGuestRequest(request), true);
-  assert.equal(isExtensionGuestRequest({ headers: {}, url: `/api/projects?token=${token}` }), true);
-  assert.equal(isExtensionGuestRequest({ headers: { cookie: `cc-token=${token}` } }), true);
+  assert.equal(isExtensionGuestRequest(request), false);
+  assert.equal(isExtensionGuestRequest({ headers: {}, url: `/api/projects?token=${token}` }), false);
+  assert.equal(isExtensionGuestRequest({ headers: { cookie: `cc-token=${token}` } }), false);
   db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(member);
   assert.equal(isExtensionGuestRequest(request), false);
   const project = guestConfig.getExtensionProject(projectId);

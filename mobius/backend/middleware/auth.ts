@@ -220,7 +220,7 @@ function authenticatedUserForToken(token: string | null | undefined): any | null
   return result.ok ? result.user : null;
 }
 
-export { auth, adminAuth, downloadAuth, authOrQuery, authenticatedUserForToken };
+export { auth, adminAuth, downloadAuth, authOrQuery, authenticatedUserForToken, extractCookieToken };
 
 // 触发 RequestHandler 类型推导 (供外部按需标注时取用)
 export type { RequestHandler };

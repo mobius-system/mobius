@@ -29,7 +29,7 @@ import { requireNutshellAIConfigGrant, resolveNutshellAIModelSelection, verified
 import { assertGuestContainerAvailable } from './user-isolation-for-ext/container';
 import { runSessionMessage } from './session-message-runner';
 import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
-import { authenticatedUserForToken } from '../middleware/auth';
+import { authenticatedUserForToken, extractCookieToken } from '../middleware/auth';
 import { MOBIUS_KIND } from './mobius-kinds';
 
 const GUEST_TOKEN_TYP = 'ext_guest';
@@ -75,7 +75,8 @@ function verifyGuestToken(token: string): { guest_uuid: string; project_id: stri
 
 /* Optionally resolve the logged-in Mobius user from the Authorization header. */
 function optionalAuthUser(req: any): any | null {
-  return authenticatedUserForToken(String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim());
+  return req?.user || authenticatedUserForToken(String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim()
+    || (typeof req?.query?.token === 'string' ? req.query.token : '') || extractCookieToken(req));
 }
 
 /* Read the guest token from the x-guest-token header or request body. */
@@ -84,6 +85,7 @@ function guestTokenFromRequest(req: any, body?: any): string {
   if (typeof header === 'string' && header.trim()) return header.trim();
   const bearer = String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '');
   if (verifyGuestToken(bearer)) return bearer;
+  if (typeof req?.query?.token === 'string' && verifyGuestToken(req.query.token)) return req.query.token;
   const b = body || req?.body || {};
   return typeof b.guest_token === 'string' ? b.guest_token.trim() : '';
 }
@@ -215,6 +217,10 @@ export function requireExtensionAccess(req: any, extensionName: unknown) {
   }
   const { profile } = resolveGuestIdentity(req, project, config, undefined, { create: false });
   return { user: null, profile, project, config };
+}
+
+export function ensureExtensionGuestProfile(req: any, project: any, config: any) {
+  return resolveGuestIdentity(req, project, config, req.body, { create: true }).profile;
 }
 
 /* Recursively list files under the guest output directory with a size/count cap. */
@@ -399,6 +405,7 @@ export async function createGuestAgent(input: {
   input?: string;
   req: any;
   body?: any;
+  prepared?: { content: string; model?: string; requestId: string };
 }): Promise<any> {
   requireExtensionAccess(input.req, input.extensionName);
   assertGuestAgentAvailable();
@@ -415,7 +422,7 @@ export async function createGuestAgent(input: {
   if (question.length > MAX_INPUT_LEN) throw httpError(`输入过长，请控制在 ${MAX_INPUT_LEN} 字以内`, 400);
   if (!question && !config.session_prompt) throw httpError('请输入内容', 400);
 
-  const modelKey = String(config.model || '').trim();
+  const modelKey = String(input.prepared?.model || config.model || '').trim();
   if (!modelKey) throw httpError('该拓展项目尚未配置 guest agent 模型', 400, 'GUEST_MODEL_MISSING');
   let resolvedModel;
   if (nutshellSubject) {
@@ -472,7 +479,7 @@ export async function createGuestAgent(input: {
   const promptTemplate = config.session_prompt || '';
   const renderedPrompt = renderGuestPrompt(promptTemplate, { guestUuid: profile.guest_uuid, paths, question });
   const hasQuestionPlaceholder = /\{\{\s*question\s*\}\}/.test(promptTemplate);
-  const content = hasQuestionPlaceholder ? renderedPrompt : [renderedPrompt, question].filter(Boolean).join('\n\n');
+  const content = input.prepared?.content || (hasQuestionPlaceholder ? renderedPrompt : [renderedPrompt, question].filter(Boolean).join('\n\n'));
   if (!content) throw httpError('访客输入为空', 400);
 
   fs.writeFileSync(path.join(paths.workIn, 'question.txt'), question);
@@ -517,7 +524,7 @@ export async function createGuestAgent(input: {
       content,
       inputText: question,
       hasInputText: true,
-      requestId: uuid(),
+      requestId: input.prepared?.requestId || uuid(),
       source: 'extension.guest_agent',
       kind: MOBIUS_KIND.extension,
       logger: console,

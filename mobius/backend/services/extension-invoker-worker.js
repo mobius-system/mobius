@@ -62,10 +62,23 @@ async function main() {
   };
 
   try {
-    const value = await handlerFn({ ...ctx, logger });
+    const { can_read_session_statuses, can_use_guest_operation, ...handlerContext } = ctx;
+    const readSessionStatuses = can_read_session_statuses ? (items) => new Promise((resolve) => {
+      parentPort.once('message', (msg) => resolve(msg?.__kind === 'session_statuses' ? msg.statuses : []));
+      parentPort.postMessage({ __kind: 'read_session_statuses', items });
+    }) : undefined;
+    const guestOperation = can_use_guest_operation ? (payload) => new Promise((resolve, reject) => {
+      parentPort.once('message', (msg) => {
+        if (msg?.__kind !== 'guest_operation_result') return reject(new Error('访客操作无响应'));
+        if (msg.error) return reject(Object.assign(new Error(msg.error), { status: msg.status, code: msg.code }));
+        resolve(msg.value);
+      });
+      parentPort.postMessage({ __kind: 'guest_operation', payload });
+    }) : undefined;
+    const value = await handlerFn({ ...handlerContext, logger, readSessionStatuses, guestOperation });
     parentPort.postMessage({ __kind: 'result', value });
   } catch (e) {
-    parentPort.postMessage({ __kind: 'error', message: e && e.message ? e.message : String(e) });
+    parentPort.postMessage({ __kind: 'error', message: e && e.message ? e.message : String(e), status: e?.status, code: e?.code });
   }
 }
 

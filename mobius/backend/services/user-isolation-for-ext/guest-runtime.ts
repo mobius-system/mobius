@@ -154,9 +154,9 @@ function ensureGuestLinuxUser(target: GuestExecTarget, guestUuid: string): void 
 }
 
 /* Chown the guest tree to guestUID:hostGID and apply 2770/660 permissions. */
-function fixGuestPermissions(target: GuestExecTarget, guestRoot: string, guestsRoot: string): void {
-  try { fs.chmodSync(guestsRoot, 0o711); } catch { /* best-effort */ }
-  const chown = `chown -R ${target.uid}:${HOST_GID} ${shellQuote(guestRoot)} && find ${shellQuote(guestRoot)} -type d -exec chmod 2770 {} + && find ${shellQuote(guestRoot)} -type f -exec chmod 660 {} +`;
+function fixGuestPermissions(target: GuestExecTarget, mountedDirs: string[]): void {
+  const roots = mountedDirs.map(shellQuote).join(' ');
+  const chown = `chown -R ${target.uid}:${HOST_GID} ${roots} && find ${roots} -type d -exec chmod 2770 {} + && find ${roots} -type f -exec chmod 660 {} +`;
   const r = dockerSync(['exec', '-u', '0', target.container, 'bash', '-lc', chown], 30000);
   if (r.status !== 0) {
     throw new Error(`guest 目录权限修正失败: ${(r.stderr || r.error?.message || '').trim().slice(0, 300)}`);
@@ -224,7 +224,7 @@ export function ensureGuestRuntimeForSession(sessionId: string): GuestExecTarget
   });
   ensureGuestLinuxUser(target, agent.guest_uuid);
   seedGuestHome(paths.homeDir);
-  fixGuestPermissions(target, paths.guestRoot, paths.guestsRoot);
+  fixGuestPermissions(target, [basePaths.mountDir, basePaths.storageDir]);
   ensureGuestTmux(target);
   return target;
 }

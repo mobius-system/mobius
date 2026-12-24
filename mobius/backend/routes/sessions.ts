@@ -111,6 +111,14 @@ function userOf(req: express.Request): AnyUser {
   return (req as any).user as AnyUser;
 }
 
+function extensionSessionReadAuth(fallback: express.RequestHandler): express.RequestHandler {
+  return (req, res, next) => {
+    const grant = res.locals.extensionGuestRead;
+    if (grant?.sessionId === req.params.id && grant.executorId === userOf(req)?.id) { next(); return; }
+    fallback(req, res, next);
+  };
+}
+
 async function resolveModelSelection(user: AnyUser, model: unknown, res: express.Response) {
   try {
     const remote = verifiedNutshellAISubject(user);
@@ -897,7 +905,7 @@ router.post('/:id/pause-to-dequeue', auth, async (req: express.Request, res: exp
   res.json({ ok: true, task_id: id });
 });
 
-router.get('/:id/events', authOrQuery, async (req: express.Request, res: express.Response) => {
+router.get('/:id/events', extensionSessionReadAuth(authOrQuery), async (req: express.Request, res: express.Response) => {
   const sessionId = String(req.params.id);
   const user = userOf(req);
   const session = findSessionReadable(sessionId, user);
@@ -1071,7 +1079,7 @@ router.get('/:id/events', authOrQuery, async (req: express.Request, res: express
 
 // ── 历史存储协议 ① ② (agent-history-store.db) ────────────────────────────
 // ① 全部轮元数据一次给全; If-None-Match == session_version 时 304 零载荷.
-router.get('/:id/groups', auth, (req: express.Request, res: express.Response) => {
+router.get('/:id/groups', extensionSessionReadAuth(auth), (req: express.Request, res: express.Response) => {
   const id = String(req.params.id);
   const user = userOf(req);
   const session = findSessionReadable(id, user);
@@ -1116,7 +1124,7 @@ router.get('/:id/groups', auth, (req: express.Request, res: express.Response) =>
 });
 
 // ② 某轮全部条目: 全量、无分页、不可变. :gid = 组序号 (0 = pre 组).
-router.get('/:id/groups/:gid/entries', auth, (req: express.Request, res: express.Response) => {
+router.get('/:id/groups/:gid/entries', extensionSessionReadAuth(auth), (req: express.Request, res: express.Response) => {
   const id = String(req.params.id);
   const user = userOf(req);
   const session = findSessionReadable(id, user);
@@ -1631,7 +1639,7 @@ router.get('/:id/project', auth, (req: express.Request, res: express.Response) =
 // 进程存活 + PID — 前端轮询此接口作为"是否执行中"的唯一真相源.
 // 不读 sessions_v2.agent_status (那个不可靠), 直接问 agent backend.
 // (agents/backend 已在文件顶部 require, 删除路由也用到.)
-router.get('/:id/status', auth, (req: express.Request, res: express.Response) => {
+router.get('/:id/status', extensionSessionReadAuth(auth), (req: express.Request, res: express.Response) => {
   const id = String(req.params.id);
   const user = userOf(req);
   const session = findSessionReadable(id, user);
