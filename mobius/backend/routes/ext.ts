@@ -102,6 +102,9 @@ function sweepOrphanUploads(dir: string, keep: string): void {
 // 会回 HTML 500; 统一转成 JSON, 并顺手清掉已落盘的临时文件。
 // multer/busboy rejects malformed multipart bodies (e.g. NUL in a filename) before saveUpload runs; the
 // Express default handler would answer with an HTML 500. Answer JSON instead and drop any temp file.
+// 标记上传路由, 让下面的错误处理器知道任何在 multipart 解析阶段抛出的错误都应回 JSON 400.
+// Marks an upload route so the error handler below knows every multipart parse failure is a JSON 400.
+const markUploadRoute: express.RequestHandler = (_req, res, next) => { res.locals.uploadRoute = true; next(); };
 const uploadErrorHandler: express.ErrorRequestHandler = (err: any, _req, res, next) => {
   const temp = (err as any)?.file?.path || (res.locals as any).uploadTemp;
   if (temp) try { fs.unlinkSync(temp); } catch { /* noop */ }
@@ -110,7 +113,12 @@ const uploadErrorHandler: express.ErrorRequestHandler = (err: any, _req, res, ne
     res.status(tooLarge ? 413 : 400).json({ ok: false, error: tooLarge ? '文件超过大小限制' : `上传无效: ${err.code}` });
     return;
   }
-  if (err && typeof err === 'object' && /multipart|boundary|busboy/i.test(String(err.message || ''))) {
+  // busboy 1.x 对畸形 part 头 (如文件名含 NUL) 抛的是普通 Error("Malformed part header"), 不带 multipart 字样;
+  // 上传路由上的任何非 MulterError 都按"请求格式无效"处理, 不再漏到 Express 默认的 HTML 500.
+  // busboy 1.x throws a plain Error("Malformed part header") for malformed part headers (NUL in a filename);
+  // every non-MulterError on an upload route is treated as a malformed request instead of falling through
+  // to Express's HTML 500.
+  if ((res.locals as any).uploadRoute) {
     res.status(400).json({ ok: false, error: '上传请求格式无效' });
     return;
   }
@@ -303,7 +311,7 @@ const saveUpload: express.RequestHandler = (req, res) => {
     res.status(500).json({ ok: false, error: err.message || 'upload failed' });
   }
 };
-metaRouter.post('/:name/upload', extensionAccess(req => req.params.name), upload.single('file'), saveUpload, uploadErrorHandler);
+metaRouter.post('/:name/upload', extensionAccess(req => req.params.name), markUploadRoute, upload.single('file'), saveUpload, uploadErrorHandler);
 
 // 登录用户读取某拓展自己的用户资产。给 <img>/<video>/<a download> 使用:
 // /api/extensions/<name>/user-asset/<rel-under-ext-data/users/<user>>?token=<jwt>
@@ -710,7 +718,7 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
   }
 });
 
-invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), upload.single('file'), saveUpload, uploadErrorHandler);
+invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), markUploadRoute, upload.single('file'), saveUpload, uploadErrorHandler);
 
 // 拓展前端读取当前访客/用户的私有资产，统一挂在 /api/ext 白名单前缀下。
 // GET /api/ext/asset/<name>/<rel>?token=<jwt>
