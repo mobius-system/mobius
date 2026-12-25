@@ -1,5 +1,5 @@
 import { useState, useEffect, useId } from 'react'
-import { ArrowRight, CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, SquareArrowOutUpRight, UserRound } from 'lucide-react'
+import { CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from 'lucide-react'
 import { useStore, api } from '../store'
 import { MobiusLogo } from '../components/mobius-logo'
 import { THEME_NAMES } from '../theme'
@@ -28,7 +28,7 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
   // 外部登录开启时显示"注册"按钮 (暂为 dummy). Shown when external login is on (dummy for now).
   const [registerEnabled, setRegisterEnabled] = useState(false)
   const [nutshellAi, setNutshellAi] = useState(false)
-  const [externalLoginLabel, setExternalLoginLabel] = useState('使用 NutshellAI 登录')
+  const [externalLoginLabel, setExternalLoginLabel] = useState('使用 NutshellAI 登录或者注册')
   const { setAuth, theme, backgroundFlowEnabled, branding } = useStore()
   const passwordId = useId()
 
@@ -120,7 +120,6 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
   }
 
   const brandName = branding.systemNameEn || branding.systemNameZh
-  const footerBrand = [branding.systemNameEn, branding.systemNameZh].filter(Boolean).join(' · ')
   const alternateAvailable = nutshellAi || registerEnabled
 
   return (
@@ -128,16 +127,13 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
       <div className="mobius-login__inner">
         <header className="mobius-login__header">
           <div className="mobius-login__brand">
-            {!branding.hideLogo && <MobiusLogo size={40} />}
+            {!branding.hideLogo && <MobiusLogo size={28} />}
             {brandName && <span>{brandName}</span>}
           </div>
-          <span className="mobius-login__tag"><i />WORKSPACE</span>
         </header>
 
         <div className="mobius-login__intro">
-          <p className="mobius-login__eyebrow">WORKSPACE</p>
           {mode === 'page' ? <h1>登录工作台</h1> : <h2>登录工作台</h2>}
-          <p>使用你的 {brandName || '工作台'} 账户继续。</p>
         </div>
 
         <section className="mobius-login__panel" aria-label="登录方式">
@@ -170,27 +166,21 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
             {err && <div className="mobius-login__error" role="alert"><CircleAlert aria-hidden="true" />{err}</div>}
 
             <button type="submit" className="mobius-login__action" disabled={loading}>
-              {loading ? <><LoaderCircle className="mobius-login__spinner" aria-hidden="true" />登录中</> : <>登录<ArrowRight className="mobius-login__arrow" aria-hidden="true" /></>}
+              {loading ? <><LoaderCircle className="mobius-login__spinner" aria-hidden="true" />登录中</> : '登录'}
             </button>
           </form>
 
           {alternateAvailable && (
             <>
               <div className="mobius-login__divider" aria-hidden="true">或</div>
-              <button type="button" disabled={loading} className="mobius-login__action mobius-login__action--alternate"
+              <button type="button" disabled={loading} className="mobius-login__action"
                 onClick={nutshellAi ? startNutshellAi : () => setErr('普通用户请在外部系统注册后登录')}>
-                {nutshellAi && <SquareArrowOutUpRight aria-hidden="true" />}{nutshellAi ? externalLoginLabel : '注册'}
+                {nutshellAi ? externalLoginLabel : '注册'}
               </button>
             </>
           )}
         </section>
 
-        {mode === 'page' && (
-          <footer className="mobius-login__footer">
-            <span>{footerBrand}</span>
-            <span className="mobius-login__tag">SIGN IN / 入口</span>
-          </footer>
-        )}
       </div>
     </div>
   )

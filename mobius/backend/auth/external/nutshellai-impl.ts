@@ -36,7 +36,7 @@ export class NutshellAiLoginProvider implements LoginProvider {
   readonly interactiveLogin = true;
   readonly supportsPasswordReauth = false;
   readonly externalLoginProvider = 'nutshellai';
-  readonly externalLoginLabel = '使用 NutshellAI 登录';
+  readonly externalLoginLabel = '使用 NutshellAI 登录或者注册';
   readonly callbackCodeKey = 'nutshellai_code';
   readonly passwordLoginDisabledMessage = '请使用 NutshellAI 登录';
   readonly externalPasswordMessage = '外部登录账号请在 NutshellAI 认证页管理账号，Mobius 不保存密码';
