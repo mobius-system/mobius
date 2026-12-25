@@ -63,7 +63,11 @@ router.get('/external/start', (req, res) => {
 router.get('/external/callback', (req, res) => {
   const provider = getLoginProvider();
   if (!provider.completeExternalCallback) return res.sendStatus(404);
-  return sendExternalResult(res, provider.completeExternalCallback({ code: req.query.code, state: req.query.state }));
+  let cookieNext = '';
+  const match = String(req.headers.cookie || '').match(/(?:^|;\s*)mobius_ext_login_next=([^;]+)/);
+  if (match) { try { cookieNext = decodeURIComponent(match[1]); } catch { cookieNext = match[1]; } }
+  const next = typeof req.query.next === 'string' && req.query.next ? req.query.next : cookieNext;
+  return sendExternalResult(res, provider.completeExternalCallback({ code: req.query.code, state: req.query.state, next }));
 });
 
 router.post('/external/exchange', async (req, res, next) => {

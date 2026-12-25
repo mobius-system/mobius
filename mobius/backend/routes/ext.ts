@@ -32,8 +32,10 @@ import * as registry from '../services/extension-registry';
 // @ts-ignore — service 仍是 .js
 import { invokeHandler } from '../services/extension-invoker';
 import { Sessions } from '../repositories/sessions';
+import { Projects } from '../repositories/projects';
 import { Users } from '../repositories/users';
 import { ExtensionGuestRepo } from '../repositories/extension-guest';
+import { onlyGuestModeEnabled } from '../services/only-guest-mode';
 import { getGroups } from '../services/mobius-agent-history';
 import { computeSessionRuntimeStatus } from '../utils/session-runtime-status';
 // @ts-ignore — service 仍是 .js
@@ -382,6 +384,20 @@ async function runPostActions(value: any, req: express.Request): Promise<any> {
       ? requestedResultKey
       : '';
     try {
+      if (onlyGuestModeEnabled()) {
+        const targetId = String(action.session_id || '');
+        const target = Sessions.findById(targetId);
+        const targetProject = target?.project_id ? Projects.findById(target.project_id) : null;
+        const sessionKey = String((target as any)?.session_key || '');
+        const extensionOwned = !!target && (
+          targetProject?.kind === 'extension'
+          || sessionKey.startsWith('extension:')
+          || sessionKey.startsWith('extension-guest:')
+        );
+        if (!extensionOwned) {
+          throw Object.assign(new Error('仅允许操作拓展会话'), { status: 403, category: 'permission' });
+        }
+      }
       const hasInputText = Object.prototype.hasOwnProperty.call(action, 'input_text');
       const started = await runSessionMessage({
         user: (req as any).user,

@@ -180,6 +180,10 @@ module.exports = {
     const impl = enabled ? selectedImpl : 'local';
     const rawMode = (process.env.USE_CLOUD_USER_DATABASE_MODE || 'whitelist').trim().toLowerCase();
     const mode = rawMode === 'blacklist' || rawMode === 'backlist' ? 'blacklist' : 'whitelist';
+    const rawUserMode = String(process.env.USE_CLOUD_USER_DATABASE_USER_MODE || '').trim().toLowerCase();
+    if (rawUserMode && rawUserMode !== 'only-guest' && rawUserMode !== 'normal') {
+      console.warn(`[config] 未识别的 USE_CLOUD_USER_DATABASE_USER_MODE="${rawUserMode}"，未启用 only-guest 门禁`);
+    }
     const num = (name, fallback) => {
       const n = Number.parseInt(process.env[name] || '', 10);
       return Number.isFinite(n) && n >= 0 ? n : fallback;
@@ -187,6 +191,7 @@ module.exports = {
     return {
       impl,
       mode,
+      userMode: rawUserMode === 'only-guest' ? 'only-guest' : '',
       // 外部封禁缓存: 按用户 TTL, 过期后后台刷新; 刷新失败沿用旧值 (open) 或拒绝 (closed).
       externalCacheTtlMs: num('AUTH_EXTERNAL_CACHE_TTL_MS', 5 * 60_000),
       externalRefreshTimeoutMs: num('AUTH_EXTERNAL_REFRESH_TIMEOUT_MS', 2_000),

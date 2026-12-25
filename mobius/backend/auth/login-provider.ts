@@ -52,12 +52,14 @@ export interface ExternalStartParams {
   code_challenge?: unknown;
   redirect_uri?: unknown;
   mode?: unknown;
+  next?: unknown;
 }
 
 /** Inputs accepted by GET /api/auth/external/callback. */
 export interface ExternalCallbackParams {
   code?: unknown;
   state?: unknown;
+  next?: unknown;
 }
 
 /** Inputs accepted by POST /api/auth/external/exchange. */

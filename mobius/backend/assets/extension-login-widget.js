@@ -422,9 +422,10 @@
           }));
         } catch (e) {}
         var query = new URLSearchParams({
-          client: 'web',
+          client: 'extension',
           state: oauthState,
-          code_challenge: challenge
+          code_challenge: challenge,
+          next: next
         });
         window.location.assign('/api/ext/auth/external/start?' + query.toString());
       }).catch(function () {
@@ -458,6 +459,50 @@
       }
       return false;
     }).catch(function () { return false; });
+  }
+
+  /* 外部登录回跳后在本页完成 code 换 token，不依赖主前端。 */
+  /* Complete the external-login code exchange on the extension page without the main app. */
+  var pendingExternalError = '';
+  function completeExternalLoginFromHash() {
+    var rawHash = String(window.location.hash || '').replace(/^#/, '');
+    if (!rawHash) return Promise.resolve(false);
+    var params = new URLSearchParams(rawHash);
+    var code = params.get('nutshellai_code') || '';
+    if (!code) return Promise.resolve(false);
+    var state = params.get('state') || '';
+    try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+    var pending = null;
+    try { pending = JSON.parse(window.sessionStorage.getItem('mobius-nutshellai-login') || 'null'); } catch (e) {}
+    try { window.sessionStorage.removeItem('mobius-nutshellai-login'); } catch (e) {}
+    if (!pending || typeof pending.state !== 'string' || typeof pending.verifier !== 'string' || pending.state !== state) {
+      pendingExternalError = '登录请求已失效，请重试';
+      return Promise.resolve(false);
+    }
+    st.submitting = true;
+    return fetch('/api/ext/auth/external/exchange', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: code, state: state, code_verifier: pending.verifier })
+    }).then(function (resp) {
+      return resp.json().catch(function () { return null; }).then(function (data) {
+        if (!resp.ok || !data || typeof data.token !== 'string' || !data.token) {
+          throw new Error(errorText(data, resp.status));
+        }
+        return data;
+      });
+    }).then(function (data) {
+      try { window.localStorage.setItem(TOKEN_KEY, data.token); } catch (e) {}
+      st.submitting = false;
+      st.authed = true;
+      try { window.location.reload(); } catch (e) { window.location.href = window.location.href; }
+      return true;
+    }).catch(function (err) {
+      st.submitting = false;
+      pendingExternalError = (err && err.message) || 'NutshellAI 登录失败';
+      return false;
+    });
   }
 
   function installFetchHook() {
@@ -496,7 +541,15 @@
     mount();
     loadConfig();
     loadBranding();
-    checkAuth();
+    completeExternalLoginFromHash().then(function (completed) {
+      if (completed) return;
+      checkAuth().then(function (authed) {
+        if (authed || !pendingExternalError) return;
+        var message = pendingExternalError;
+        pendingExternalError = '';
+        scheduleAutoOpen(message);
+      });
+    });
   }
 
   if (document.readyState === 'loading') {

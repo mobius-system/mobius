@@ -44,6 +44,15 @@ const { db } = require('./db');
 // ===== Express =====
 const app = express();
 app.use(cors());
+// only-guest 模式: 普通用户只能访问拓展相关路径；挂在 body 解析之前，避免被拒请求先被解析。
+// Only-guest gate: ordinary users may only reach extension routes; mounted before body parsing.
+const onlyGuestMode = require('./backend/services/only-guest-mode');
+app.use((req, res, next) => {
+  if (onlyGuestMode.isOnlyGuestRequestBlocked(req)) {
+    return res.status(403).json({ error: '当前账号仅允许访问拓展接口', code: 'EXTENSION_GUEST_ONLY' });
+  }
+  next();
+});
 const defaultJsonParser = express.json({ limit: '10mb' });
 const memoryJsonParser = express.json({ limit: '60mb' });
 function isMemoryApiPath(req) {
@@ -389,7 +398,7 @@ const server = http.createServer(app);
 
 // code-server 需要 HTTP upgrade 反代; Web 终端需要 WS upgrade; Mobius session chat 改为 SSE + HTTP POST.
 server.on('upgrade', (req, socket, head) => {
-  if (isExtensionGuestRequest(req)) { socket.destroy(); return; }
+  if (isExtensionGuestRequest(req) || onlyGuestMode.isOnlyGuestUpgradeBlocked(req)) { socket.destroy(); return; }
   const p = (req.url || '').split('?')[0];
   if (p.startsWith('/code-server/')) {
     codeServerProxy.handleUpgrade(req, socket, head);

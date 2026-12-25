@@ -29,6 +29,32 @@ const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const PHONE_PATTERN = /^\+86\d{11}$/;
 const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const LOOPBACK_REDIRECT_PATTERN = /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/callback$/;
+const EXTENSION_NEXT_PATH_PATTERN = /^\/extension\/[a-z][a-z0-9-]{0,31}(?:\/|$)/;
+
+/*
+ * 扩展登录只允许回跳到拓展页面路径，防开放重定向。
+ * Extension login may only redirect back to an /extension/ path (no open redirect).
+ */
+function safeExtensionNext(raw: unknown, origin: string): string {
+  if (typeof raw !== 'string' || !raw || raw.length > 2048) return '';
+  try {
+    const url = new URL(raw, origin);
+    if (url.origin !== origin) return '';
+    if (url.hash || !EXTENSION_NEXT_PATH_PATTERN.test(url.pathname)) return '';
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return '';
+  }
+}
+
+/* 扩展登录回跳目标 cookie：Path 限定在 /api/ext/auth，回调时由路由读取。 */
+/* Cookie carrying the extension return path, scoped to /api/ext/auth and consumed by the callback route. */
+function extensionNextCookie(next: string, origin: string, clear = false): string {
+  const secure = origin.startsWith('https://') ? '; Secure' : '';
+  const value = clear ? '' : encodeURIComponent(next);
+  const maxAge = clear ? 0 : 600;
+  return `mobius_ext_login_next=${value}; Path=/api/ext/auth; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+}
 
 export class NutshellAiLoginProvider implements LoginProvider {
   readonly kind = 'nutshellai' as const;
@@ -92,8 +118,10 @@ export class NutshellAiLoginProvider implements LoginProvider {
     const client = typeof params.client === 'string' ? params.client : '';
     const redirect = typeof params.redirect_uri === 'string' ? params.redirect_uri : '';
     const mode = typeof params.mode === 'string' ? params.mode : '';
+    const extensionNext = safeExtensionNext(params.next, this.origin);
     let callback: string;
     if (client === 'web' && !redirect && !mode) callback = `${this.origin}/api/auth/external/callback`;
+    else if (client === 'extension' && !redirect && !mode) callback = `${this.origin}/api/ext/auth/external/callback`;
     else if (client === 'tui' && mode === 'manual' && !redirect) callback = '';
     else if (client === 'tui' && !mode && LOOPBACK_REDIRECT_PATTERN.test(redirect) && Number(redirect.split(':')[2].split('/')[0]) <= 65535) callback = redirect;
     else return { status: 400, json: { error: '无效的回调地址' } };
@@ -101,7 +129,11 @@ export class NutshellAiLoginProvider implements LoginProvider {
     const q = new URLSearchParams({ client_id: 'mobius', state, code_challenge: challenge });
     if (callback) q.set('redirect_uri', callback);
     else q.set('mode', 'manual');
-    return { redirect: `${this.url}/login?${q}` };
+    const result: ExternalHttpResult = { redirect: `${this.url}/login?${q}` };
+    if (client === 'extension' && extensionNext) {
+      result.headers = { 'Set-Cookie': extensionNextCookie(extensionNext, this.origin) };
+    }
+    return result;
   }
 
   /* 外部认证页回跳后，把一次性 code 放到前端 hash。Put the one-time code into the web hash. */
@@ -109,7 +141,13 @@ export class NutshellAiLoginProvider implements LoginProvider {
     const code = typeof params.code === 'string' ? params.code : '';
     const state = typeof params.state === 'string' ? params.state : '';
     if (!CODE_PATTERN.test(code) || !STATE_PATTERN.test(state)) return { status: 400 };
-    return { redirect: `${this.origin}/#${new URLSearchParams({ nutshellai_code: code, state })}` };
+    const next = safeExtensionNext(params.next, this.origin);
+    const hash = new URLSearchParams({ nutshellai_code: code, state }).toString();
+    const redirect = next ? `${this.origin}${next}#${hash}` : `${this.origin}/#${hash}`;
+    return {
+      redirect,
+      headers: { 'Set-Cookie': extensionNextCookie('', this.origin, true) },
+    };
   }
 
   /* 用 code + PKCE verifier 向外部认证站换取身份摘要。Exchange code + verifier for identity. */
