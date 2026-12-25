@@ -1,0 +1,126 @@
+.mobius-login {
+  --login-bg: #10141c;
+  --login-ink: #f1f3f8;
+  --login-muted: #a7b1c4;
+  --login-line: #343d50;
+  --login-panel: #141923;
+  --login-field: #181e2a;
+  --login-accent: #bcaeff;
+  --login-on-accent: #1d1538;
+  position: relative;
+  isolation: isolate;
+  color-scheme: dark;
+  background: var(--login-bg);
+  color: var(--login-ink);
+  font-size: 14px;
+}
+
+.mobius-login::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle, #b8adff4d 1px, transparent 1.5px) right top / 19px 19px,
+    radial-gradient(ellipse at right top, #3332597a, transparent 63%);
+  mask-image: radial-gradient(ellipse 560px 490px at right top, #000, transparent);
+}
+
+.mobius-login__inner {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 548px);
+  margin-inline: auto;
+  padding-inline: clamp(20px, 8.4vw, 46px);
+}
+
+.mobius-login--page .mobius-login__inner { min-height: 100vh; min-height: 100svh; }
+.mobius-login--embedded .mobius-login__inner { padding: 0 22px 22px; }
+.mobius-login--embedded .mobius-login__intro { margin-block: 24px 18px; }
+.mobius-login__header, .mobius-login__brand, .mobius-login__tag, .mobius-login__footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.mobius-login__header {
+  min-height: 76px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--login-line);
+}
+
+.mobius-login__brand { font: 720 20px/1.2 system-ui, sans-serif; overflow-wrap: anywhere; }
+.mobius-login__brand .mobius-brand-logo { flex: none; }
+.mobius-login__tag, .mobius-login__eyebrow {
+  color: var(--login-muted);
+  font: 650 10px/1.4 ui-monospace, monospace;
+  letter-spacing: .16em;
+}
+
+.mobius-login__tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--login-accent); }
+.mobius-login__intro { margin-block: 38px 26px; }
+.mobius-login__intro .mobius-login__eyebrow { color: #c9bdff; }
+.mobius-login__intro h1, .mobius-login__intro h2 {
+  margin: 8px 0 10px;
+  font-size: clamp(32px, 8.1vw, 44px);
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: -.055em;
+}
+
+.mobius-login__intro p:last-child { color: var(--login-muted); }
+.mobius-login__panel { padding: clamp(16px, 4vw, 22px); border: 1px solid var(--login-line); border-radius: 18px; background: var(--login-panel); }
+.mobius-login__panel form, .mobius-login__field { display: grid; gap: 15px; }
+.mobius-login__field { gap: 6px; font-size: 13px; font-weight: 600; }
+.mobius-login__input, .mobius-login__action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 49px;
+  border: 1px solid var(--login-line);
+  border-radius: 12px;
+  background: var(--login-field);
+}
+
+.mobius-login__input { padding-left: 13px; color: var(--login-muted); }
+.mobius-login__input input {
+  width: 100%;
+  min-width: 0;
+  min-height: 47px;
+  padding-right: 12px;
+  background: transparent;
+  color: var(--login-ink);
+  outline: 0;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.mobius-login__input input::placeholder { color: var(--login-muted); opacity: 1; }
+.mobius-login svg { width: 17px; height: 17px; flex: none; }
+.mobius-login__reveal { display: grid; width: 44px; min-height: 44px; flex: none; place-items: center; border-radius: 10px; }
+.mobius-login__action {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+  padding: 8px 42px;
+  border-color: transparent;
+  background: var(--login-accent);
+  color: var(--login-on-accent);
+  font-weight: 700;
+}
+
+.mobius-login__action--alternate { border-color: var(--login-line); background: var(--login-field); color: var(--login-ink); padding-inline: 12px; }
+.mobius-login__action:hover:not(:disabled), .mobius-login__reveal:hover { filter: brightness(1.12); }
+.mobius-login__action:disabled { opacity: .65; cursor: wait; }
+.mobius-login__input:focus-within, .mobius-login button:focus-visible { outline: 2px solid var(--login-accent); outline-offset: 2px; }
+.mobius-login__arrow { position: absolute; right: 15px; }
+.mobius-login__divider { display: flex; align-items: center; gap: 12px; margin-block: 17px; color: var(--login-muted); font-size: 11px; }
+.mobius-login__divider::before, .mobius-login__divider::after { content: ''; height: 1px; flex: 1; background: var(--login-line); }
+.mobius-login__error { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #361e28; color: #ffb4c1; overflow-wrap: anywhere; }
+.mobius-login__error svg { align-self: center; }
+.mobius-login__footer { justify-content: space-between; margin-top: auto; padding-block: 24px 20px; color: var(--login-muted); font-size: 11px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobius-login__spinner { animation: mobius-login-spin 1s linear infinite; }
+  @keyframes mobius-login-spin { to { transform: rotate(360deg); } }
+}

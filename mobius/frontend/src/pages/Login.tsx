@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useId } from 'react'
+import { ArrowRight, CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, SquareArrowOutUpRight, UserRound } from 'lucide-react'
 import { useStore, api } from '../store'
 import { MobiusLogo } from '../components/mobius-logo'
 import { THEME_NAMES } from '../theme'
+import './login.css'
 
 function readSafeNextPath() {
   const raw = new URLSearchParams(window.location.search).get('next') || ''
@@ -16,12 +18,11 @@ function readSafeNextPath() {
   }
 }
 
-export default function Login() {
+export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
-  const [mounted, setMounted] = useState(false)
   const [showPw, setShowPw] = useState(false)
   const [passwordRequired, setPasswordRequired] = useState(false)
   // 外部登录开启时显示"注册"按钮 (暂为 dummy). Shown when external login is on (dummy for now).
@@ -29,11 +30,9 @@ export default function Login() {
   const [nutshellAi, setNutshellAi] = useState(false)
   const [externalLoginLabel, setExternalLoginLabel] = useState('使用 NutshellAI 登录')
   const { setAuth, theme, backgroundFlowEnabled, branding } = useStore()
-  const usernameRef = useRef<HTMLInputElement>(null)
+  const passwordId = useId()
 
   useEffect(() => {
-    setMounted(true)
-    setTimeout(() => usernameRef.current?.focus(), 400)
     // 公共登录配置不携带本地旧 token，避免受限账号的残留凭证挡住登录页渲染。
     // Fetch public login config without any stale local token so restricted accounts still see the login form.
     fetch('/api/auth/config', { cache: 'no-store' })
@@ -88,14 +87,15 @@ export default function Login() {
 
   // Apply theme to document
   useEffect(() => {
+    if (mode !== 'page') return
     const root = document.documentElement
     root.classList.remove(...THEME_NAMES)
     root.classList.add(theme)
-  }, [theme])
+  }, [mode, theme])
 
   useEffect(() => {
-    document.documentElement.classList.toggle('mobius-bg-flow', backgroundFlowEnabled)
-  }, [backgroundFlowEnabled])
+    if (mode === 'page') document.documentElement.classList.toggle('mobius-bg-flow', backgroundFlowEnabled)
+  }, [mode, backgroundFlowEnabled])
 
   const login = async () => {
     if (!username.trim()) { setErr('请输入账户名'); return }
@@ -119,174 +119,79 @@ export default function Login() {
     }
   }
 
+  const brandName = branding.systemNameEn || branding.systemNameZh
+  const footerBrand = [branding.systemNameEn, branding.systemNameZh].filter(Boolean).join(' · ')
+  const alternateAvailable = nutshellAi || registerEnabled
+
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden select-none"
-      style={{ background: 'var(--bg-secondary)' }}>
+    <div className={`mobius-login mobius-login--${mode}`}>
+      <div className="mobius-login__inner">
+        <header className="mobius-login__header">
+          <div className="mobius-login__brand">
+            {!branding.hideLogo && <MobiusLogo size={40} />}
+            {brandName && <span>{brandName}</span>}
+          </div>
+          <span className="mobius-login__tag"><i />WORKSPACE</span>
+        </header>
 
-      {/* ChatGPT 风格: 去掉 radial glow / noise / 顶部高光线, 只留底色 */}
-
-      {/* ── 主内容 ── */}
-      <div className={`w-full max-w-[380px] px-6 relative z-10 transition-all duration-1000 ease-out ${
-        mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
-      }`}>
-
-        {/* Logo */}
-        <div className="text-center mb-12">
-          {!branding.hideLogo && (
-            <div className="inline-block mb-6">
-              <MobiusLogo size={64} />
-            </div>
-          )}
-          {branding.systemNameEn && (
-            <h1 className="text-[length:var(--fs-2xl)] font-semibold tracking-tight mb-2"
-              style={{ color: theme !== 'light' ? '#ffffff' : '#1e293b' }}>
-              {branding.systemNameEn}
-            </h1>
-          )}
-          {branding.systemNameZh && (
-            <p className="text-[length:var(--fs-lg)]" style={{ color: theme !== 'light' ? '#9ca3af' : '#64748b' }}>
-              {branding.systemNameZh}
-            </p>
-          )}
+        <div className="mobius-login__intro">
+          <p className="mobius-login__eyebrow">WORKSPACE</p>
+          {mode === 'page' ? <h1>登录工作台</h1> : <h2>登录工作台</h2>}
+          <p>使用你的 {brandName || '工作台'} 账户继续。</p>
         </div>
 
-        {/* 输入区域 */}
-        <div className="space-y-3 mb-5">
-          {/* 账户名 */}
-          <div className="relative group">
-            <input
-              ref={usernameRef}
-              type="text"
-              placeholder="账户"
-              value={username}
-              autoComplete="username"
-              onChange={e => { setUsername(e.target.value); setErr('') }}
-              onKeyDown={e => {
-                if (e.key !== 'Enter') return
-                if (passwordRequired) document.getElementById('pw-input')?.focus()
-                else login()
-              }}
-              className="login-input w-full h-[52px] pl-12 pr-4 rounded-[14px] text-[length:var(--fs-2xl)] text-white placeholder-gray-600 outline-none transition-all duration-300"
-            />
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-gray-400 transition-colors">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            </div>
-          </div>
+        <section className="mobius-login__panel" aria-label="登录方式">
+          <form onSubmit={event => { event.preventDefault(); if (!loading) void login() }}>
+            <label className="mobius-login__field">
+              账户
+              <span className="mobius-login__input">
+                <UserRound aria-hidden="true" />
+                <input name="username" autoComplete="username" placeholder="输入账户" value={username}
+                  required onChange={event => { setUsername(event.target.value); setErr('') }} />
+              </span>
+            </label>
 
-          {/* 密码 */}
-          {passwordRequired && (
-          <div className="relative group">
-            <input
-              id="pw-input"
-              type={showPw ? 'text' : 'password'}
-              placeholder="密码"
-              value={password}
-              autoComplete="current-password"
-              onChange={e => { setPassword(e.target.value); setErr('') }}
-              onKeyDown={e => e.key === 'Enter' && login()}
-              className="login-input w-full h-[52px] pl-12 pr-12 rounded-[14px] text-[length:var(--fs-2xl)] text-white placeholder-gray-600 outline-none transition-all duration-300"
-            />
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-gray-400 transition-colors">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                <path d="M7 11V7a5 5 0 0110 0v4"/>
-              </svg>
-            </div>
-            {password && (
-              <button
-                type="button"
-                onClick={() => setShowPw(!showPw)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-400 transition-colors"
-                tabIndex={-1}
-              >
-                {showPw ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
+            {passwordRequired && (
+              <div className="mobius-login__field">
+                <label htmlFor={passwordId}>密码</label>
+                <div className="mobius-login__input">
+                  <LockKeyhole aria-hidden="true" />
+                  <input id={passwordId} name="password" type={showPw ? 'text' : 'password'}
+                    autoComplete="current-password" placeholder="输入密码" value={password} required
+                    onChange={event => { setPassword(event.target.value); setErr('') }} />
+                  <button type="button" className="mobius-login__reveal" aria-label={showPw ? '隐藏密码' : '显示密码'}
+                    onClick={() => setShowPw(!showPw)}>
+                    {showPw ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
             )}
-          </div>
+
+            {err && <div className="mobius-login__error" role="alert"><CircleAlert aria-hidden="true" />{err}</div>}
+
+            <button type="submit" className="mobius-login__action" disabled={loading}>
+              {loading ? <><LoaderCircle className="mobius-login__spinner" aria-hidden="true" />登录中</> : <>登录<ArrowRight className="mobius-login__arrow" aria-hidden="true" /></>}
+            </button>
+          </form>
+
+          {alternateAvailable && (
+            <>
+              <div className="mobius-login__divider" aria-hidden="true">或</div>
+              <button type="button" disabled={loading} className="mobius-login__action mobius-login__action--alternate"
+                onClick={nutshellAi ? startNutshellAi : () => setErr('普通用户请在外部系统注册后登录')}>
+                {nutshellAi && <SquareArrowOutUpRight aria-hidden="true" />}{nutshellAi ? externalLoginLabel : '注册'}
+              </button>
+            </>
           )}
-        </div>
+        </section>
 
-        {/* 错误提示 */}
-        <div className={`overflow-hidden transition-all duration-300 ${err ? 'max-h-16 opacity-100 mb-4' : 'max-h-0 opacity-0 mb-0'}`}>
-          <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[length:var(--fs-lg)]"
-            style={{
-              background: 'rgba(239,68,68,0.06)',
-              border: '1px solid rgba(239,68,68,0.1)',
-              color: '#f87171',
-            }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            {err}
-          </div>
-        </div>
-
-        {/* 登录按钮 — ChatGPT 风格: 主题反色 flat, 无渐变/光晕/translateY 抖动 */}
-        <button onClick={login} disabled={loading || !username.trim() || (passwordRequired && !password)}
-          className="btn-primary w-full h-[52px] rounded-full text-[length:var(--fs-2xl)] font-medium">
-          {loading ? (
-            <span className="flex items-center justify-center gap-2">
-              <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" fill="none" opacity=".2" />
-                <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" />
-              </svg>
-              登录中
-            </span>
-          ) : '登录'}
-        </button>
-
-        {/* 注册 — 仅在外部登录开启时显示; 目前是占位, 点击只提示. Registration — only with external
-            login enabled; a placeholder for now, clicking only shows a note. */}
-        {(nutshellAi || registerEnabled) && (
-          <button type="button" disabled={loading} onClick={nutshellAi ? startNutshellAi : () => setErr('普通用户请在外部系统注册后登录')}
-            className="w-full h-[48px] rounded-full text-[length:var(--fs-lg)] font-medium mt-3 transition-colors"
-            style={{ border: '1px solid ' + (theme !== 'light' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)'), color: theme !== 'light' ? '#e5e7eb' : '#374151', background: 'transparent' }}>
-            {nutshellAi ? externalLoginLabel : '注册'}
-          </button>
-        )}
-
-        {/* 底部 */}
-        {(branding.systemNameEn || branding.systemNameZh) && (
-          <div className="text-center mt-16">
-            <p className="text-[length:var(--fs-sm)] tracking-wide" style={{ color: theme !== 'light' ? '#374151' : '#9ca3af' }}>
-              {[branding.systemNameEn, branding.systemNameZh].filter(Boolean).join(' · ')}
-            </p>
-          </div>
+        {mode === 'page' && (
+          <footer className="mobius-login__footer">
+            <span>{footerBrand}</span>
+            <span className="mobius-login__tag">SIGN IN / 入口</span>
+          </footer>
         )}
       </div>
-
-      {/* ── 输入框样式 ── */}
-      <style>{`
-        .login-input {
-          background: ${theme !== 'light' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)'};
-          border: 1px solid ${theme !== 'light' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)'};
-          color: ${theme !== 'light' ? '#ffffff' : '#1e293b'};
-        }
-        .login-input:focus {
-          background: ${theme !== 'light' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)'};
-          border-color: rgba(59,130,246,0.3);
-          box-shadow: 0 0 0 3px rgba(59,130,246,0.05);
-        }
-        .login-input::selection {
-          background: rgba(59,130,246,0.3);
-        }
-        .login-input::placeholder {
-          color: ${theme !== 'light' ? '#6b7280' : '#64748b'};
-        }
-      `}</style>
     </div>
   )
 }
