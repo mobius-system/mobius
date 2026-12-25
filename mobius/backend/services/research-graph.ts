@@ -1,13 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 
 import { Researches } from '../repositories/researches';
 import { HIDDEN_FOLDER_NAME } from '../config';
 import { isWithin } from './file-access';
+import { parseGraphYaml } from './research-graph-format';
 
 const GRAPH_FILENAME = 'research-graph.yml';
-const ALLOWED_VISUAL_EFFECTS = ['in_progress', 'completed', 'failed', 'successful'];
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp', '.ico']);
 
 function resolveGraphFile(researchId: any): any {
@@ -25,78 +24,6 @@ function resolveGraphFile(researchId: any): any {
   };
 }
 
-function asIntId(value: any): number | null {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) return null;
-  return n;
-}
-
-function asStringList(value: any): string[] {
-  if (Array.isArray(value)) {
-    return value.map((v) => (typeof v === 'string' ? v : String(v == null ? '' : v))).map((s) => s.trim()).filter(Boolean);
-  }
-  if (typeof value === 'string' && value.trim()) return [value.trim()];
-  return [];
-}
-
-function pickOwner(raw: any): string {
-  const candidate = raw.owner ?? raw['责任人'] ?? raw.responsible ?? raw.assignee;
-  if (candidate == null) return '';
-  return typeof candidate === 'string' ? candidate.trim() : String(candidate).trim();
-}
-
-function normalizeNode(raw: any): any {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = asIntId(raw.id);
-  if (id == null) return null;
-
-  const parentNodes = (Array.isArray(raw.parent_nodes) ? raw.parent_nodes : [])
-    .map(asIntId)
-    .filter((v: any) => v != null);
-
-  const visualEffects = asStringList(raw.visual_effects)
-    .filter((v) => ALLOWED_VISUAL_EFFECTS.includes(v));
-
-  const mainContentRaw = raw.main_content;
-  const mainContent = typeof mainContentRaw === 'string'
-    ? mainContentRaw
-    : (mainContentRaw == null ? '' : String(mainContentRaw));
-
-  const color = typeof raw.color === 'string' && raw.color.trim() ? raw.color.trim() : null;
-
-  return {
-    id,
-    color,
-    parent_nodes: Array.from(new Set(parentNodes)),
-    visual_effects: visualEffects,
-    main_content: mainContent,
-    owner: pickOwner(raw),
-    attached_images: asStringList(raw.attached_images),
-  };
-}
-
-function extractRawNodes(parsed: any): any[] {
-  if (Array.isArray(parsed)) return parsed;
-  if (parsed && typeof parsed === 'object' && Array.isArray(parsed.nodes)) return parsed.nodes;
-  return [];
-}
-
-function buildEdges(nodes: any[]): any[] {
-  const idSet = new Set(nodes.map((n) => n.id));
-  const edges = [];
-  const seen = new Set();
-  for (const node of nodes) {
-    for (const parentId of node.parent_nodes) {
-      if (!idSet.has(parentId)) continue;
-      const key = `${parentId}->${node.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      edges.push({ id: `e${key}`, source: String(parentId), target: String(node.id) });
-    }
-  }
-  return edges;
-}
-
 function readGraph(researchId: any): any {
   const resolved = resolveGraphFile(researchId);
   if (resolved.error) return resolved;
@@ -105,23 +32,14 @@ function readGraph(researchId: any): any {
       return { exists: false, nodes: [], edges: [], file: resolved.file, research: resolved.research };
     }
     const content = fs.readFileSync(resolved.file, 'utf8');
-    let parsed;
-    try {
-      parsed = yaml.load(content);
-    } catch (e) {
-      return { error: `解析 research-graph.yml 失败: ${e.message}`, file: resolved.file };
-    }
-    const rawNodes = extractRawNodes(parsed);
-    const nodesById = new Map();
-    for (const raw of rawNodes) {
-      const node = normalizeNode(raw);
-      if (node) nodesById.set(node.id, node); // 后出现的同 id 覆盖前者
-    }
-    const nodes = Array.from(nodesById.values()).sort((a, b) => a.id - b.id);
+    // 解析与规范化统一走 research-graph-format, 与拓展 RSI 进度图 (Progress.yaml) 共用同一套规则
+    // Parsing/normalization goes through research-graph-format, shared with the extension RSI progress graph
+    const parsed = parseGraphYaml(content, GRAPH_FILENAME);
+    if ('error' in parsed) return { error: parsed.error, file: resolved.file };
     return {
       exists: true,
-      nodes,
-      edges: buildEdges(nodes),
+      nodes: parsed.nodes,
+      edges: parsed.edges,
       file: resolved.file,
       research: resolved.research,
     };
@@ -160,7 +78,6 @@ function resolveGraphImage(researchId: any, requestedPath: any): any {
 
 export {
   GRAPH_FILENAME,
-  ALLOWED_VISUAL_EFFECTS,
   resolveGraphFile,
   readGraph,
   resolveGraphImage,

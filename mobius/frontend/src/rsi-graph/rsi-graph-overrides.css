@@ -1,0 +1,80 @@
+/*
+ * rsi-graph-overrides.css — dark-theme touches for the standalone RSI progress graph iframe.
+ * 必须在 @xyflow/react 样式之后引入 (见 main.tsx 的 import 顺序); 选择器统一带 .react-flow 前缀提高优先级.
+ * Loaded after the @xyflow/react stylesheet (see import order in main.tsx); selectors carry the
+ * .react-flow prefix so they win regardless of order.
+ */
+
+/* xyflow 控件 / 小地图切到暗色 (默认是白底黑图标) — xyflow controls and minimap in dark colors */
+.react-flow .react-flow__controls {
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+.react-flow .react-flow__controls-button {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+.react-flow .react-flow__controls-button:hover {
+  background: var(--bg-hover);
+}
+.react-flow .react-flow__controls-button svg {
+  fill: var(--text-secondary);
+}
+.react-flow .react-flow__minimap {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.react-flow .react-flow__minimap-mask {
+  fill: rgb(15 23 42 / 0.78);
+}
+.react-flow .react-flow__minimap-node {
+  fill: #64748b;
+  stroke: none;
+}
+.react-flow .react-flow__selection,
+.react-flow .react-flow__edges .react-flow__edge.selected .react-flow__edge-path {
+  stroke: rgba(56, 189, 248, 0.6);
+}
+
+/* 节点正文 markdown (主应用由全局 .prose-* 规则提供, iframe 里单独补一份) — node body markdown */
+.prose-graph p { margin: 0.35em 0; }
+.prose-graph p:first-child { margin-top: 0; }
+.prose-graph p:last-child { margin-bottom: 0; }
+.prose-graph ul, .prose-graph ol { padding-left: 1.3em; margin: 0.35em 0; }
+.prose-graph ul { list-style: disc; }
+.prose-graph ol { list-style: decimal; }
+.prose-graph li + li { margin-top: 0.15em; }
+.prose-graph h1, .prose-graph h2, .prose-graph h3, .prose-graph h4 {
+  font-weight: 600;
+  margin: 0.5em 0 0.25em;
+  font-size: 1.05em;
+  color: var(--text-primary);
+}
+.prose-graph h1:first-child, .prose-graph h2:first-child, .prose-graph h3:first-child { margin-top: 0; }
+.prose-graph code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.9em;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 0.3em;
+  padding: 0.05em 0.3em;
+}
+.prose-graph pre {
+  max-width: 100%;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 0.5rem;
+  padding: 0.5em 0.75em;
+  overflow-x: auto;
+  margin: 0.4em 0;
+}
+.prose-graph pre code { display: block; background: transparent; border: 0; padding: 0; color: var(--code-text); white-space: pre; }
+.prose-graph a { color: #7dd3fc; text-decoration: underline; }
+.prose-graph blockquote { border-left: 2px solid var(--border-color); padding-left: 0.7em; margin: 0.4em 0; color: var(--text-muted); }
+.prose-graph table { border-collapse: collapse; margin: 0.4em 0; }
+.prose-graph th, .prose-graph td { border: 1px solid var(--border-color); padding: 0.2em 0.5em; }
+.prose-graph th { background: var(--bg-hover); font-weight: 600; }
+.prose-graph img { max-width: 100%; border-radius: 0.4em; }
+.prose-graph hr { border: 0; border-top: 1px solid var(--border-color); margin: 0.6em 0; }

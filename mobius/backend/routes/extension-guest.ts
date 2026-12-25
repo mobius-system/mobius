@@ -13,6 +13,7 @@ import {
 import { getGuestConfig } from '../services/extension-guest-config';
 import { getResourceUsage } from '../services/extension-guest-billing';
 import { getRsiConfig, validateRsiConfig } from '../services/extension-rsi-config';
+import { readRsiProgress } from '../services/extension-rsi-progress';
 import { runSessionMessage } from '../services/session-message-runner';
 import { MOBIUS_KIND } from '../services/mobius-kinds';
 import { bindNutshellAIConfigGrant } from '../services/non-admin-model-provider';
@@ -314,6 +315,34 @@ async function reportToMobiusExtSelfImproveAgent(req: express.Request, res: expr
 }
 
 router.post('/report_to_mobius_ext_self_improve_agent', reportToMobiusExtSelfImproveAgent);
+
+/*
+ * GET /get_self_improve_agent_progress — Research Graph payload of the admin agent's progress
+ * on user feedback. The extension RSI panel polls this every 60s while open (logged-in users only)
+ * and renders the result with the Research Graph component. The YAML path comes from
+ * extension.json `rsi.rsi_progress_yaml` (see services/extension-rsi-progress.ts).
+ */
+function getSelfImproveAgentProgress(req: express.Request, res: express.Response): void {
+  try {
+    const extensionName = String(req.query.extension_name ?? req.body?.extension_name ?? '').trim();
+    const { user, project } = requireExtensionAccess(req, extensionName);
+    if (!user) {
+      res.status(401).json({ ok: false, code: 'LOGIN_REQUIRED', error: '请先登录后查看处理进度' });
+      return;
+    }
+    const config = getRsiConfig(project);
+    if (!config.enable) {
+      res.status(400).json({ ok: false, code: 'RSI_DISABLED', error: '当前拓展未启用 RSI' });
+      return;
+    }
+    const progress = readRsiProgress(project.extension_name, config.rsi_progress_yaml);
+    res.json({ ok: true, ...progress, rsi_progress_yaml: config.rsi_progress_yaml });
+  } catch (error) {
+    sendError(res, error);
+  }
+}
+router.get('/get_self_improve_agent_progress', getSelfImproveAgentProgress);
+
 router.get('/goto_paypage', reserved);
 
 export default router;

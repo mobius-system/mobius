@@ -18,8 +18,26 @@ interface RsiConfig {
   enable: boolean
   rsi_issue: string
   rsi_session: string
+  rsi_progress_yaml: string
   leading_prompt: string
   max_feedback_a_guest_per_day: number
+}
+
+// 服务端返回 → 表单状态; 留空的 rsi_progress_yaml 由后端回落默认模板, 这里原样展示
+// Server payload → form state; a blank rsi_progress_yaml falls back to the default template server-side
+function fromServer(c: any): RsiConfig {
+  return {
+    enable: !!c?.enable,
+    rsi_issue: c?.rsi_issue || '',
+    rsi_session: c?.rsi_session || '',
+    rsi_progress_yaml: c?.rsi_progress_yaml || '',
+    leading_prompt: c?.leading_prompt || '',
+    max_feedback_a_guest_per_day: Number.isFinite(Number(c?.max_feedback_a_guest_per_day)) ? Number(c.max_feedback_a_guest_per_day) : 5,
+  }
+}
+
+const EMPTY_CONFIG: RsiConfig = {
+  enable: false, rsi_issue: '', rsi_session: '', rsi_progress_yaml: '', leading_prompt: '', max_feedback_a_guest_per_day: 5,
 }
 
 interface RsiIssueOption {
@@ -51,13 +69,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
     setLoading(true); setErr('')
     api(`/api/projects/${projectId}/extension-rsi-config`).then((r: any) => {
       if (!active) return
-      setConfig({
-        enable: !!r?.config?.enable,
-        rsi_issue: r?.config?.rsi_issue || '',
-        rsi_session: r?.config?.rsi_session || '',
-        leading_prompt: r?.config?.leading_prompt || '',
-        max_feedback_a_guest_per_day: Number.isFinite(Number(r?.config?.max_feedback_a_guest_per_day)) ? Number(r.config.max_feedback_a_guest_per_day) : 5,
-      })
+      setConfig(fromServer(r?.config))
       setCanEdit(!!r?.can_edit)
       setIssues(Array.isArray(r?.issues) ? r.issues : [])
       setSessions(Array.isArray(r?.sessions) ? r.sessions : [])
@@ -88,7 +100,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
 
   const patch = (p: Partial<RsiConfig>) => {
     setOkMsg('')
-    setConfig((c) => ({ ...(c || { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '', max_feedback_a_guest_per_day: 5 }), ...p }))
+    setConfig((c) => ({ ...(c || EMPTY_CONFIG), ...p }))
   }
 
   const save = async () => {
@@ -99,13 +111,7 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
         method: 'PATCH', body: JSON.stringify({ config }),
       })
       if (r?.error) throw new Error(r.error)
-      setConfig({
-        enable: !!r?.config?.enable,
-        rsi_issue: r?.config?.rsi_issue || '',
-        rsi_session: r?.config?.rsi_session || '',
-        leading_prompt: r?.config?.leading_prompt || '',
-        max_feedback_a_guest_per_day: Number.isFinite(Number(r?.config?.max_feedback_a_guest_per_day)) ? Number(r.config.max_feedback_a_guest_per_day) : 5,
-      })
+      setConfig(fromServer(r?.config))
       setOkMsg('已保存')
     } catch (e: any) {
       setErr(e?.message || '保存失败')
@@ -153,6 +159,12 @@ export function ExtensionRsiConfigPanel({ projectId }: { projectId: string }) {
             ))}
             {sessionMissing && <option value={config.rsi_session}>{config.rsi_session}</option>}
           </select>
+        </Field>
+        <Field label="rsi.rsi_progress_yaml" hint="管理员 Agent 维护的处理进度文件（Research Graph YAML）；拓展页 RSI 面板右侧每 60 秒读取并渲染。支持 {{extensionDataRoot}} / {{extensionName}} 占位符，须位于拓展数据目录内">
+          <input disabled={disabled} type="text" value={config.rsi_progress_yaml || ''}
+            onChange={(e) => patch({ rsi_progress_yaml: e.target.value })}
+            placeholder="{{extensionDataRoot}}/Guests/{{extensionName}}/Progress.yaml"
+            className={inputCls} style={inputStyle} />
         </Field>
         <Field label="rsi.leading_prompt" hint="RSI 引导提示词（字符串）">
           <textarea disabled={disabled} rows={4} value={config.leading_prompt || ''}

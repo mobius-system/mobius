@@ -1,0 +1,62 @@
+/*
+ * rsi-graph.css — base stylesheet of the standalone RSI progress graph (iframe payload).
+ * @config 把 Tailwind 扫描范围切到 tailwind.rsi-graph.config.js (只含画布与本入口),
+ * 主题变量取主站暗色主题并与 rsi-widget.js 面板配色对齐; 字体复用站点自托管 /fonts/*.woff2 (禁连 Google Fonts).
+ * @config scopes Tailwind to tailwind.rsi-graph.config.js (canvas + this entry only). Theme variables
+ * mirror the main dark theme and the rsi-widget.js panel; fonts are the self-hosted /fonts/*.woff2.
+ */
+@config "../../tailwind.rsi-graph.config.js";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face { font-family: 'Noto Sans SC'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/noto-sans-sc-400.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Sans SC'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/noto-sans-sc-500.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Sans SC'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/noto-sans-sc-700.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/inter-600.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/inter-700.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/jetbrains-mono-400.woff2') format('woff2'); }
+
+:root {
+  color-scheme: dark;
+  --bg-primary: #0f172a;
+  --bg-secondary: #0b1120;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --border-color: rgba(148, 163, 184, 0.24);
+  --border-color-strong: rgba(148, 163, 184, 0.4);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --input-bg: rgba(255, 255, 255, 0.06);
+  --input-border: rgba(148, 163, 184, 0.28);
+  --code-bg: rgba(255, 255, 255, 0.06);
+  --code-border: rgba(148, 163, 184, 0.24);
+  --code-text: #e2e8f0;
+  --fs-xs: 10px;
+  --fs-sm: 11px;
+  --fs-md: 12px;
+  --fs-lg: 13px;
+  --fs-xl: 14px;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: Inter, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: var(--fs-lg);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+#root {
+  background: var(--bg-primary);
+}

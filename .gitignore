@@ -49,6 +49,8 @@ outputs/
 mobius/public/index.html
 mobius/public/fonts
 mobius/public/designer-eye/
+# 拓展 RSI 面板进度图的独立包 (frontend/scripts/build-rsi-graph.mjs 产物; 源码在 frontend/src/rsi-graph + public/rsi-graph/index.html)
+mobius/public/rsi-graph/
 mobius/server_tmp_version.js
 mobius/.build/other-versions/
 mobius/.build/public.*

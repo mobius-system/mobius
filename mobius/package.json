@@ -22,6 +22,7 @@
     "test:user-isolation-v3": "node --require tsx/cjs tests/user-isolation-v3.js",
     "test:extension-guest-isolation": "node --require tsx/cjs tests/extension-guest-isolation.js",
     "test:only-guest-mode": "node --require tsx/cjs tests/only-guest-mode.js",
+    "test:extension-rsi-progress": "node --require tsx/cjs tests/extension-rsi-progress.js",
     "test:sandbox-addresses": "node --require tsx/cjs tests/sandbox-addresses.js",
     "test:user-work-dir-role": "node --require tsx/cjs tests/user-work-dir-role.js",
     "test:user-directory-policy": "node --require tsx/cjs tests/user-directory-policy.js",

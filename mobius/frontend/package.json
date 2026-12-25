@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node ./scripts/build-frontend.mjs",
+    "build:rsi-graph": "node ./scripts/build-rsi-graph.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

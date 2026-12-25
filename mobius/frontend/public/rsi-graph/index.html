@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  RSI progress graph iframe document (extension RSI panel, right-hand side).
+  Served at /extension/_ext/rsi-graph/index.html?extension_name=<name> (routes/ext.ts).
+  rsi-graph.js + style.css are emitted beside this file by scripts/build-rsi-graph.mjs.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="same-origin">
+  <title>RSI 处理进度</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script defer src="./rsi-graph.js"></script>
+</body>
+</html>

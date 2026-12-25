@@ -5,17 +5,28 @@
  *   - rsi.enable: boolean
  *   - rsi.rsi_issue: issue id under the same extension project (or empty)
  *   - rsi.rsi_session: session id under the selected issue / project (or empty)
+ *   - rsi.rsi_progress_yaml: Research Graph YAML the admin agent keeps updated (template path, see extension-rsi-progress.ts)
  *   - rsi.leading_prompt: string prompt (defaults to DEFAULT_RSI_LEADING_PROMPT)
  *   - rsi.max_feedback_a_guest_per_day: nonnegative integer per-guest daily feedback cap (default 5)
  */
 import { Issues } from '../repositories/issues';
 import { Sessions } from '../repositories/sessions';
 import {
+  DEFAULT_RSI_PROGRESS_YAML,
   defaultRsiConfig,
   fillManifestDefaults,
   readManifestRaw,
   writeManifestFile,
 } from './extension-manifest';
+
+export interface RsiConfig {
+  enable: boolean;
+  rsi_issue: string;
+  rsi_session: string;
+  rsi_progress_yaml: string;
+  leading_prompt: string;
+  max_feedback_a_guest_per_day: number;
+}
 
 function rsiError(message: string, status = 400): any {
   const err = new Error(message) as any;
@@ -24,7 +35,7 @@ function rsiError(message: string, status = 400): any {
 }
 
 /* Normalize the raw rsi object and reject invalid field types. */
-export function normalizeRsiConfig(raw: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
+export function normalizeRsiConfig(raw: any): RsiConfig {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   if (src.enable !== undefined && src.enable !== null && typeof src.enable !== 'boolean') {
     throw rsiError('rsi.enable 必须是布尔值');
@@ -47,6 +58,10 @@ export function normalizeRsiConfig(raw: any): { enable: boolean; rsi_issue: stri
     enable: src.enable === true,
     rsi_issue: readString(src.rsi_issue, 'rsi_issue'),
     rsi_session: readString(src.rsi_session, 'rsi_session'),
+    // 留空等同于缺失, 回落到默认模板 (与 guest 路径模板口径一致, 旧版前端 PATCH 漏字段也不会清掉它)
+    // Blank counts as missing and falls back to the default template (same rule as guest path templates),
+    // so a PATCH from an older frontend that omits the field cannot blank it
+    rsi_progress_yaml: readString(src.rsi_progress_yaml, 'rsi_progress_yaml') || DEFAULT_RSI_PROGRESS_YAML,
     leading_prompt: readString(src.leading_prompt, 'leading_prompt', false),
     max_feedback_a_guest_per_day: maxFeedback,
   };
@@ -73,7 +88,7 @@ export function validateRsiConfig(project: any, config: { rsi_issue: string; rsi
 }
 
 /* Read the current rsi config from extension.json with defaults filled. */
-export function getRsiConfig(project: any): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
+export function getRsiConfig(project: any): RsiConfig {
   const extName = String(project?.extension_name || '').trim();
   if (!extName) throw rsiError('不是拓展项目');
   const { raw, error } = readManifestRaw(extName);
@@ -83,7 +98,7 @@ export function getRsiConfig(project: any): { enable: boolean; rsi_issue: string
 }
 
 /* Validate and persist the rsi section into extension.json. */
-export function saveRsiConfig(project: any, raw: any, actorId?: string): { enable: boolean; rsi_issue: string; rsi_session: string; leading_prompt: string; max_feedback_a_guest_per_day: number } {
+export function saveRsiConfig(project: any, raw: any, actorId?: string): RsiConfig {
   const extName = String(project?.extension_name || '').trim();
   if (!extName) throw rsiError('不是拓展项目');
   const normalized = normalizeRsiConfig(raw);
@@ -97,3 +112,5 @@ export function saveRsiConfig(project: any, raw: any, actorId?: string): { enabl
   if (actorId) console.log(`[extension-rsi-config] saved rsi config for ${extName} by ${actorId}`);
   return normalized;
 }
+
+export { DEFAULT_RSI_PROGRESS_YAML };

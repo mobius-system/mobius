@@ -886,6 +886,24 @@ const designerEyeStatic = express.static(DESIGNER_EYE_PUBLIC_DIR, {
 staticRouter.use('/_sdk/designer-eye', designerEyeStatic);
 staticRouter.use('/_ext/designer-eye', designerEyeStatic);
 
+// RSI 面板右侧进度图: 独立打包的 React 画布 (frontend/scripts/build-rsi-graph.mjs → public/rsi-graph/),
+// 由 rsi-widget.js 用 iframe 加载. 文件名不带哈希 → no-cache 每次校验 (ETag 命中走 304);
+// 路径必须在 /extension/ 下, only-guest 模式普通用户才够得着 (根路径 /assets 会被门禁 403).
+// Right-hand progress graph of the RSI panel: a standalone React canvas bundle
+// (frontend/scripts/build-rsi-graph.mjs → public/rsi-graph/) loaded by rsi-widget.js inside an iframe.
+// Unhashed file names → no-cache revalidation (ETag hits return 304); the path must stay under
+// /extension/ so only-guest mode users can reach it (root /assets paths are gated with 403).
+const RSI_GRAPH_PUBLIC_DIR = path.join(PUBLIC_DIR, 'rsi-graph');
+const rsiGraphStatic = express.static(RSI_GRAPH_PUBLIC_DIR, {
+  index: 'index.html',
+  fallthrough: false,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+});
+staticRouter.use('/_ext/rsi-graph', rsiGraphStatic);
+
 // /extension/<name>/        → loading 或 index.html (注入 window.__EXT_NAME__)
 // /extension/<name>/<asset> → dist/<asset> (mime 白名单)
 const MIME: Record<string, string> = {
