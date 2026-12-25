@@ -62,7 +62,10 @@ const upload = multer({
 });
 
 function safeUserSegment(username: unknown): string {
-  return String(username || 'unknown').replace(/[^A-Za-z0-9_.@-]/g, '_').slice(0, 120) || 'unknown';
+  const segment = String(username || 'unknown').replace(/[^A-Za-z0-9_.@-]/g, '_').slice(0, 120) || 'unknown';
+  // '.' / '..' 会让 joinWithin 把根塌缩到上一级, 必须显式拒绝.
+  // '.' / '..' would collapse the root one level up in joinWithin, so reject them explicitly.
+  return segment === '.' || segment === '..' ? 'unknown' : segment;
 }
 
 function safeFileName(name: unknown): string {
@@ -73,6 +76,34 @@ function safeFileName(name: unknown): string {
 // 越界判断统一走 file-access.joinWithin (原先此处自带一份实现)
 // Containment goes through file-access.joinWithin instead of a local copy
 const safeResolveUnder = joinWithin;
+
+/*
+ * 读资产前的最后一道边界：root 与目标都 realpath 之后再判包含。
+ *
+ * joinWithin / isWithin 是纯字面量判断（file-access.ts 注释里写明"符号链接由调用方处理"），
+ * 而这些资产路由的写入方包含访客 agent（它在自己的 storage 目录里可以随手 ln -s）。
+ * 若只做字面量判断，访客只要放一个 x.txt -> /部署根/.env 的链接，后端就会以宿主身份
+ * 跟随链接把文件读出来；MIME 白名单取的是链接自身的扩展名，因此形同虚设。
+ * 目标不存在时 realpath 抛错即视为 404，调用方不需要再单独 existsSync。
+ *
+ * Final boundary before reading an asset: realpath both sides, then test containment.
+ * joinWithin/isWithin are purely lexical (file-access.ts states symlinks are the caller's job),
+ * yet these routes' writers include guest agents that can drop an `ln -s` inside their own
+ * storage dir. With a lexical-only check a guest could plant `x.txt -> <deploy>/.env` and the
+ * backend would follow it as the host user; the MIME allowlist reads the link's own extension,
+ * so it would not stop it. A missing target makes realpath throw, which is treated as 404.
+ */
+function realAssetWithin(root: string, abs: string): string | null {
+  let realRoot: string;
+  let realAbs: string;
+  try {
+    realRoot = fs.realpathSync(root);
+    realAbs = fs.realpathSync(abs);
+  } catch {
+    return null;
+  }
+  return isWithin(realRoot, realAbs) ? realAbs : null;
+}
 
 // 拓展列表 (公开给已登录用户; 拓展项目卡片在前端项目页就要它).
 metaRouter.get('/', auth, (req: express.Request, res: express.Response) => {
@@ -106,7 +137,13 @@ metaRouter.get('/:name/build-status', auth, (req: express.Request, res: express.
     res.status(404).json({ error: '未找到该拓展' });
     return;
   }
-  res.json(buildPipeline.getStatus(entry));
+  const status = buildPipeline.getStatus(entry);
+  // 编译日志尾部含宿主绝对路径与 npm 输出, 只给管理员; 普通用户只需要 state.
+  // The build log tail carries host absolute paths and npm output; admins only. Ordinary users just need state.
+  if ((req as any).user?.role !== 'admin') {
+    delete status.log_tail;
+  }
+  res.json(status);
 });
 
 // 访客可上传文件到自己的 uploads 目录: none/无记录用户在 mobius extension 中视为访客（guest），记住 guest=none。
@@ -211,8 +248,9 @@ metaRouter.get('/:name/user-asset/*', authOrQuery, (req: express.Request, res: e
     return;
   }
   const root = safeResolveUnder(entry.data_dir, 'users', userSegment);
-  const abs = root ? safeResolveUnder(root, rel) : null;
-  if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+  const lexical = root ? safeResolveUnder(root, rel) : null;
+  const abs = root && lexical ? realAssetWithin(root, lexical) : null;
+  if (!abs || !fs.statSync(abs).isFile()) {
     res.status(404).send('not found');
     return;
   }
@@ -253,8 +291,9 @@ metaRouter.get('/:name/shared-asset/*', authOrQuery, (req: express.Request, res:
     return;
   }
   const root = safeResolveUnder(entry.data_dir, 'shared');
-  const abs = root ? safeResolveUnder(root, rel) : null;
-  if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+  const lexical = root ? safeResolveUnder(root, rel) : null;
+  const abs = root && lexical ? realAssetWithin(root, lexical) : null;
+  if (!abs || !fs.statSync(abs).isFile()) {
     res.status(404).send('not found');
     return;
   }
@@ -629,8 +668,9 @@ invokeRouter.get('/asset/:name/*', extensionAccess(req => req.params.name), (req
     res.status(403).send('forbidden');
     return;
   }
-  const abs = safeResolveUnder(root, rel);
-  if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+  const lexical = safeResolveUnder(root, rel);
+  const abs = lexical ? realAssetWithin(root, lexical) : null;
+  if (!abs || !fs.statSync(abs).isFile()) {
     res.status(404).send('not found');
     return;
   }
@@ -646,9 +686,10 @@ invokeRouter.get('/asset/:name/*', extensionAccess(req => req.params.name), (req
     return;
   }
   res.set('content-type', mime);
+  res.set('x-content-type-options', 'nosniff');
   // SVG 走严格 CSP, 防 svg xss（与拓展静态资源路由一致）.
   // Strict CSP for SVG to prevent SVG XSS (same policy as the extension static route).
-  if (ext === '.svg') res.set('content-security-policy', "default-src 'none'");
+  if (ext === '.svg') res.set('content-security-policy', SVG_CSP);
   if (ext === '.zip') {
     const filename = path.basename(abs);
     res.set('content-disposition', `attachment; filename="download.zip"; filename*=UTF-8''${encodeURIComponent(filename)}`);
@@ -797,6 +838,16 @@ const MIME: Record<string, string> = {
   '.rtf':  'application/rtf',
   '.zip':  'application/zip',
 };
+
+/*
+ * 上传/生成物里的 SVG 是"用户可控的标记语言"，与本仓库 static-share.ts 的公开分享页同一类。
+ * default-src 'none' 已经封掉脚本，但 base-uri / form-action 不受 default-src 约束，
+ * 补上 sandbox + 这两项，避免 SVG 在真实域名下做无脚本的界面伪造。
+ * SVGs served from user data are attacker-controlled markup, same class as static-share.ts pages.
+ * default-src 'none' already blocks scripts; base-uri/form-action are not covered by default-src,
+ * so add sandbox plus those two to stop script-free UI spoofing under the real origin.
+ */
+const SVG_CSP = "default-src 'none'; sandbox; base-uri 'none'; form-action 'none'";
 
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
@@ -1215,26 +1266,28 @@ async function serveExtension(req: express.Request, res: express.Response, name:
   }
 
   // 普通静态资源
-  let abs = safeResolveAsset(distDir, rel);
-  if (!abs) {
+  const lexical = safeResolveAsset(distDir, rel);
+  if (!lexical) {
     res.status(400).send('bad path');
     return;
   }
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+  let abs = realAssetWithin(distDir, lexical);
+  if (!abs) {
     // Next.js 静态导出等 SPA 框架把 page 存为 <name>.html, 链接可能不带 .html 后缀.
     // 仅对"无扩展名"路径尝试补 .html, assets (.css/.js/.png 等) 不受影响.
-    if (path.extname(rel) === '') {
-      const withHtml = abs + '.html';
-      if (fs.existsSync(withHtml) && fs.statSync(withHtml).isFile()) {
-        abs = withHtml;
-      } else {
-        res.status(404).send('not found');
-        return;
-      }
-    } else {
+    if (path.extname(rel) !== '') {
       res.status(404).send('not found');
       return;
     }
+    abs = realAssetWithin(distDir, `${lexical}.html`);
+    if (!abs) {
+      res.status(404).send('not found');
+      return;
+    }
+  }
+  if (!fs.statSync(abs).isFile()) {
+    res.status(404).send('not found');
+    return;
   }
   const ext = path.extname(abs).toLowerCase();
   const mime = MIME[ext];
@@ -1243,8 +1296,9 @@ async function serveExtension(req: express.Request, res: express.Response, name:
     return;
   }
   res.set('content-type', mime);
+  res.set('x-content-type-options', 'nosniff');
   // SVG 走严格 CSP, 防 svg xss
-  if (ext === '.svg') res.set('content-security-policy', "default-src 'none'");
+  if (ext === '.svg') res.set('content-security-policy', SVG_CSP);
   streamAssetWithRange(req, res, abs, rel);
 }
 
@@ -1369,9 +1423,10 @@ unprefixedNextRouter.get('/*', (req: express.Request, res: express.Response) => 
     if (!entry?.frontend_dir) continue;
     const distDir = path.join(entry.frontend_dir, 'dist');
     const nextRoot = path.resolve(distDir, '_next');
-    const abs = path.resolve(nextRoot, rel);
-    if (!isWithin(nextRoot, abs)) continue;
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+    const lexical = path.resolve(nextRoot, rel);
+    if (!isWithin(nextRoot, lexical)) continue;
+    const abs = realAssetWithin(nextRoot, lexical);
+    if (abs && fs.statSync(abs).isFile()) {
       const ext = path.extname(abs).toLowerCase();
       const mime = MIME[ext];
       if (!mime) {
@@ -1379,6 +1434,7 @@ unprefixedNextRouter.get('/*', (req: express.Request, res: express.Response) => 
         return;
       }
       res.set('content-type', mime);
+      res.set('x-content-type-options', 'nosniff');
       // Next.js _next/static/* 为内容哈希产物 → immutable; 其余 _next/* → 1h 重验.
       res.set('cache-control', extensionAssetCacheControl('_next/' + rel));
       fs.createReadStream(abs).pipe(res);

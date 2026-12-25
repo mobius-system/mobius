@@ -84,6 +84,23 @@ assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', `/api/projects?token=${us
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/api/projects', { cookie: `cc-token=${userToken}` })), true);
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/code-server/u__p/', { cookie: `cc_cs_jwt=${userToken}` })), true);
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', `/code-server/u__p/?_jwt=${userToken}`)), true);
+// Cookie 写法必须与下游解析器同口径: code-server-proxy 用 cookie.parse (trim 空白 + 剥双引号),
+// web-terminal 用手写正则. 门禁若只认严格写法, 带引号/带空格的 cookie 会让门禁放行而下游照常鉴权.
+// Cookie spellings must match the downstream parsers: code-server-proxy uses cookie.parse (trims
+// whitespace, strips double quotes) and web-terminal uses a hand-written regex. A strict gate would
+// let a quoted/padded cookie through while the downstream still authenticates it.
+for (const cookie of [
+  `cc_cs_jwt="${userToken}"`,
+  `cc_cs_jwt = ${userToken}`,
+  `cc-token="${userToken}"`,
+  `cc-token = ${userToken}`,
+  `other=1; cc_cs_jwt="${userToken}"`,
+  `xcc-token=${userToken}`,
+  `cc_cs_jwt=${encodeURIComponent(userToken)}`,
+]) {
+  assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/code-server/u__p/', { cookie })), true, `cookie should be seen by the gate: ${cookie.slice(0, 24)}`);
+  assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/api/projects', { cookie })), true, `cookie should be seen by the gate: ${cookie.slice(0, 24)}`);
+}
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/api/projects')), false);
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/api/projects', { authorization: `Bearer ${adminToken}` })), false);
 assert.equal(gate.isOnlyGuestRequestBlocked(req('GET', '/api/projects', { cookie: `cc-token=${adminToken}` })), false);

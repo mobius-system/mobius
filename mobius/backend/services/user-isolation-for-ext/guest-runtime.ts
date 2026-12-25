@@ -15,6 +15,7 @@ import {
   ensureGuestDirectories, guestPathsForSession,
 } from '../extension-guest-config';
 import { SBX_GATEWAY_IP, isDockerIsolation } from '../user-isolation/config';
+import { nonAdminModelProvider } from '../non-admin-model-provider';
 import { ensureGuestContainer, guestContainerNameFor } from './container';
 
 const HOME = os.homedir();
@@ -114,26 +115,44 @@ export function materializeGuestSettings(configRoot: string, sessionId: string, 
   return dest;
 }
 
-/* Seed the guest HOME with CLI settings/proxy files without copying credentials. */
+/*
+ * Seed the guest HOME with CLI proxy files. Credential-bearing files are only copied when a
+ * guest can actually launch on a host-local model.
+ *
+ * mobiusdefault.settings.json carries the host's upstream ANTHROPIC_AUTH_TOKEN and
+ * ~/.codex/*.toml carry the host's codex channel keys. Under NON_ADMIN_USER_MODEL_PROVIDER=nutshellai
+ * a guest can only ever run a managed NutshellAI model (verifiedNutshellAISubject rejects everyone
+ * else), and managed launches carry their own per-session settings / config written by
+ * prepareManagedModelLaunch, so the seeded copies are pure liability: a prompt-injected guest
+ * agent could read its own HOME and exfiltrate the deployer's upstream key. Skip them there.
+ * In share mode a guest may still run a host-local model whose settings come from these files,
+ * so the copies stay.
+ */
 function seedGuestHome(homeDir: string): void {
   try {
     fs.mkdirSync(path.join(homeDir, '.claude'), { recursive: true });
     fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true });
-    const srcSettings = path.join(HOME, '.claude', 'mobiusdefault.settings.json');
-    const dstSettings = path.join(homeDir, '.claude', 'mobiusdefault.settings.json');
-    if (fs.existsSync(srcSettings) && !fs.existsSync(dstSettings)) {
-      const text = fs.readFileSync(srcSettings, 'utf-8').replace(/127\.0\.0\.1/g, SBX_GATEWAY_IP);
-      fs.writeFileSync(dstSettings, text);
+    // 读不到 provider 模式时按"仍会复制"处理, 免得一个非法 env 静默把代理配置也一起丢掉.
+    // On an unreadable provider mode keep copying, so an invalid env cannot silently drop the proxy files too.
+    let managedGuestsOnly = false;
+    try { managedGuestsOnly = nonAdminModelProvider() === 'nutshellai'; } catch { /* 保持保守默认 */ }
+    if (!managedGuestsOnly) {
+      const srcSettings = path.join(HOME, '.claude', 'mobiusdefault.settings.json');
+      const dstSettings = path.join(homeDir, '.claude', 'mobiusdefault.settings.json');
+      if (fs.existsSync(srcSettings) && !fs.existsSync(dstSettings)) {
+        const text = fs.readFileSync(srcSettings, 'utf-8').replace(/127\.0\.0\.1/g, SBX_GATEWAY_IP);
+        fs.writeFileSync(dstSettings, text);
+      }
+      const codexHome = process.env.CODEX_HOME || path.join(HOME, '.codex');
+      for (const name of fs.existsSync(codexHome) ? fs.readdirSync(codexHome).filter((n) => n.endsWith('.toml')) : []) {
+        const dst = path.join(homeDir, '.codex', name);
+        if (!fs.existsSync(dst)) fs.copyFileSync(path.join(codexHome, name), dst);
+      }
     }
     for (const name of ['proxy_envs.conf', 'proxy_envs.bash', 'proxychains_config_for_llm_models.conf']) {
       const src = path.join(HOME, name);
       const dst = path.join(homeDir, name);
       if (fs.existsSync(src) && !fs.existsSync(dst)) fs.copyFileSync(src, dst);
-    }
-    const codexHome = process.env.CODEX_HOME || path.join(HOME, '.codex');
-    for (const name of fs.existsSync(codexHome) ? fs.readdirSync(codexHome).filter((n) => n.endsWith('.toml')) : []) {
-      const dst = path.join(homeDir, '.codex', name);
-      if (!fs.existsSync(dst)) fs.copyFileSync(path.join(codexHome, name), dst);
     }
   } catch (e) {
     console.warn('[guest-runtime] seed guest home failed:', (e as Error).message);

@@ -57,11 +57,16 @@ function queryParam(rawUrl: string, name: string): string {
 }
 
 // token 优先 query (?token=), 兼容 cookie cc-token (与 store.ts localStorage 'cc-token' 同名).
+// Cookie 名必须锚定到分隔符: 不锚定时 `xcc-token=<jwt>` 也会被当成凭证, 与 only-guest 门禁
+// 的解析口径不一致 (门禁认不出这种写法就会放行, 这里却认).
+// The cookie name must be anchored to a separator: unanchored, `xcc-token=<jwt>` would be taken as
+// a credential, diverging from the only-guest gate (which would not recognise that form and let the
+// request through while this handler still authenticates it).
 function extractToken(req: any): string | null {
   const q = queryParam(req.url, 'token');
   if (q) return q;
   try {
-    const m = (req.headers?.cookie || '').match(/cc-token=([^;]+)/);
+    const m = (req.headers?.cookie || '').match(/(?:^|;\s*)cc-token=([^;]+)/);
     if (m) return decodeURIComponent(m[1]);
   } catch { /* fallthrough */ }
   return null;

@@ -315,7 +315,9 @@ export function shapeGuestAgent(agent: any, extName: string, config: any, profil
     issue_id: agent.issue_id,
     session_id: agent.session_id,
     model: agent.model,
-    mount_dir: agent.mount_dir || paths.mountDir,
+    // mount_dir 是宿主绝对路径, 没有任何前端消费它, 不回给访客 (paths 仍在本函数内用于读产物).
+    // mount_dir is a host absolute path no frontend consumes; keep it out of the guest payload
+    // (paths is still used inside this function to read the artifacts).
     status,
     created_at: agent.created_at,
     stopped_at: agent.stopped_at,

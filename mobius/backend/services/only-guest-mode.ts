@@ -22,6 +22,43 @@ export function onlyGuestModeEnabled(): boolean {
   return String(process.env.USE_CLOUD_USER_DATABASE_USER_MODE || '').trim().toLowerCase() === ONLY_GUEST_MODE;
 }
 
+/* 可能承载用户 token 的 cookie 名。Cookie names that may carry a user token. */
+const TOKEN_COOKIE_NAMES = ['cc-token', 'cc_cs_jwt'];
+
+/*
+ * 从 Cookie 头里宽松地取出所有可能的 token 值。
+ *
+ * 门禁必须比任何下游解析器都更"多疑"：下游对同一个 Cookie 头的解析口径并不统一
+ * （middleware/auth.ts 与 web-terminal.ts 用手写正则，code-server-proxy.ts 用
+ * cookie.parse —— 后者会 trim 键值两侧空白并剥掉包裹的双引号）。若门禁只认
+ * 严格写法，`Cookie: cc_cs_jwt="<jwt>"` 就会让门禁"看不见" token 而下游照常放行。
+ * 因此这里对每个名字做不锚定、允许引号与空格的匹配，并把原值与解码值都当候选。
+ *
+ * Permissively collect every plausible token value from the Cookie header. The gate must be
+ * more suspicious than any downstream parser: the same header is read by hand-written regexes
+ * (auth.ts, web-terminal.ts) and by cookie.parse (code-server-proxy.ts, which trims whitespace
+ * and strips wrapping double quotes). A strict gate would be blind to `cc_cs_jwt="<jwt>"` while
+ * the downstream still authenticates it. Hence the unanchored, quote/space tolerant scan that
+ * adds both the raw and the percent-decoded form as candidates.
+ */
+function cookieTokenCandidates(cookieHeader: string): string[] {
+  const out: string[] = [];
+  if (!cookieHeader) return out;
+  for (const name of TOKEN_COOKIE_NAMES) {
+    const pattern = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|([^;]*))`, 'g');
+    for (const match of cookieHeader.matchAll(pattern)) {
+      const raw = (match[1] !== undefined ? match[1] : match[2] || '').trim();
+      if (!raw) continue;
+      out.push(raw);
+      try {
+        const decoded = decodeURIComponent(raw);
+        if (decoded && decoded !== raw) out.push(decoded);
+      } catch { /* 非百分号编码, 原值已入列 */ }
+    }
+  }
+  return out;
+}
+
 /* 解析请求携带的候选用户 token：Authorization / query token / _jwt / cookie.
  * Collect every token carrier a Mobius route might authenticate from. */
 function candidateTokens(req: any): string[] {
@@ -39,10 +76,7 @@ function candidateTokens(req: any): string[] {
       for (const value of url.searchParams.getAll(key)) add(value);
     }
   } catch { /* malformed URL */ }
-  const cookieHeader = String(req?.headers?.cookie || '');
-  for (const match of cookieHeader.matchAll(/(?:^|;\s*)(cc-token|cc_cs_jwt)=([^;]+)/g)) {
-    try { add(decodeURIComponent(match[2])); } catch { add(match[2]); }
-  }
+  for (const value of cookieTokenCandidates(String(req?.headers?.cookie || ''))) add(value);
   return out;
 }
 

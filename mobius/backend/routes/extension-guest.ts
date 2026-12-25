@@ -74,10 +74,46 @@ router.get('/guest_session/config', (req, res) => {
   } catch (error) { sendError(res, error); }
 });
 
+/*
+ * 匿名访客身份铸造的每 IP 限流。
+ *
+ * open='everyone' 的拓展允许无凭证调用 /extension-guest/login，每次都新建一条 guest profile
+ * 并签发 30 天 token。额度、并发上限与 /api/ext 的速率桶都按 guest_uuid 计，换一个 uuid 就全部
+ * 重置，所以无限铸造等于把访客配额变成无限。默认每 IP 每 10 分钟 20 次，可用
+ * MOBIUS_EXT_GUEST_LOGIN_MAX_PER_WINDOW / MOBIUS_EXT_GUEST_LOGIN_WINDOW_MS 调整。
+ *
+ * Per-IP throttle on anonymous guest identity minting. Extensions with open='everyone' let anyone
+ * call /extension-guest/login without credentials, and every call inserts a guest profile row plus
+ * a 30-day token. Quota, the parallel-session cap and the /api/ext rate bucket are all keyed by
+ * guest_uuid, so unbounded minting makes the guest quota unbounded. Defaults to 20 per 10 minutes
+ * per IP, tunable via MOBIUS_EXT_GUEST_LOGIN_MAX_PER_WINDOW / MOBIUS_EXT_GUEST_LOGIN_WINDOW_MS.
+ */
+const GUEST_LOGIN_MAX_PER_WINDOW = Math.max(1, Number(process.env.MOBIUS_EXT_GUEST_LOGIN_MAX_PER_WINDOW) || 20);
+const GUEST_LOGIN_WINDOW_MS = Math.max(1000, Number(process.env.MOBIUS_EXT_GUEST_LOGIN_WINDOW_MS) || 10 * 60 * 1000);
+const guestLoginBuckets = new Map<string, { count: number; windowStartMs: number }>();
+
+/* 该 IP 在当前窗口内是否还能再铸造一个访客身份。Whether this IP may mint one more guest identity. */
+function guestLoginAllowed(ip: string): boolean {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  const bucket = guestLoginBuckets.get(key);
+  if (!bucket || now - bucket.windowStartMs >= GUEST_LOGIN_WINDOW_MS) {
+    guestLoginBuckets.set(key, { count: 1, windowStartMs: now });
+    return true;
+  }
+  if (bucket.count >= GUEST_LOGIN_MAX_PER_WINDOW) return false;
+  bucket.count += 1;
+  return true;
+}
+
 bootstrapRouter.post('/login', (req: express.Request, res: express.Response) => {
   try {
     const extensionName = String((req.body || {}).extension_name || req.query.extension_name || '').trim();
     if (!extensionName) { res.status(400).json({ ok: false, error: 'extension_name 必填' }); return; }
+    if (!guestLoginAllowed(String(req.ip || ''))) {
+      res.status(429).json({ ok: false, code: 'GUEST_LOGIN_RATE_LIMITED', error: '访客身份创建过于频繁，请稍后重试' });
+      return;
+    }
     res.json(bootstrapGuestIdentity(extensionName, req, req.body));
   } catch (e) {
     sendError(res, e);
