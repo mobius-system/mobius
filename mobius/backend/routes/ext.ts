@@ -619,7 +619,7 @@ invokeRouter.get('/asset/:name/*', extensionAccess(req => req.params.name), (req
     return;
   }
   const ext = path.extname(abs).toLowerCase();
-  const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.mov', '.m4v', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.csv', '.rtf', '.zip']);
+  const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp4', '.webm', '.mov', '.m4v', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.csv', '.rtf', '.zip']);
   if (!allowed.has(ext)) {
     res.status(403).send('mime not allowed');
     return;
@@ -630,6 +630,9 @@ invokeRouter.get('/asset/:name/*', extensionAccess(req => req.params.name), (req
     return;
   }
   res.set('content-type', mime);
+  // SVG 走严格 CSP, 防 svg xss（与拓展静态资源路由一致）.
+  // Strict CSP for SVG to prevent SVG XSS (same policy as the extension static route).
+  if (ext === '.svg') res.set('content-security-policy', "default-src 'none'");
   if (ext === '.zip') {
     const filename = path.basename(abs);
     res.set('content-disposition', `attachment; filename="download.zip"; filename*=UTF-8''${encodeURIComponent(filename)}`);
