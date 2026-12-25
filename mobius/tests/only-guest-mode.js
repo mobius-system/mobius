@@ -15,6 +15,7 @@ process.env.USE_CLOUD_USER_DATABASE_USER_MODE = 'only-guest';
 process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_URL = 'https://live.nutshellai.cn';
 process.env.USE_CLOUD_USER_DATABASE_REDIRECT_ORIGIN = 'https://mobius.example.test';
 process.env.USE_CLOUD_USER_DATABASE_NUTSHELL_AI_PARTNER_KEY = 'x'.repeat(32);
+process.env.USER_ISOLATION_METHOD = 'docker';
 
 const jwt = require('jsonwebtoken');
 const { db } = require('../db');
@@ -138,5 +139,14 @@ const badCallback = provider.completeExternalCallback({ code, state, next: '/api
 assert.equal(badCallback.redirect, `https://mobius.example.test/#nutshellai_code=${code}&state=${state}`);
 const webStart = provider.startExternalLogin({ client: 'web', state, code_challenge: challenge });
 assert.equal(new URL(webStart.redirect).searchParams.get('redirect_uri'), 'https://mobius.example.test/api/auth/external/callback');
+
+// --- only-guest never provisions the user's own mobius-sbx-<id> container ---
+const { ensureSandbox, onlyGuestBlocksUserSandbox } = require('../backend/services/user-isolation/docker-sandbox');
+assert.equal(onlyGuestBlocksUserSandbox(userId), true);
+assert.equal(onlyGuestBlocksUserSandbox(adminId), false);
+assert.throws(() => ensureSandbox(userId), (e) => e && e.code === 'ONLY_GUEST_NO_SANDBOX' && e.status === 403);
+process.env.USE_CLOUD_USER_DATABASE_USER_MODE = 'normal';
+assert.equal(onlyGuestBlocksUserSandbox(userId), false);
+process.env.USE_CLOUD_USER_DATABASE_USER_MODE = 'only-guest';
 
 console.log('only-guest-mode tests passed');

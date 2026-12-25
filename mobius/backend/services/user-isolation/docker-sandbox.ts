@@ -38,6 +38,21 @@ export function isolationActiveFor(userId: string | null | undefined): boolean {
   return !!user && user.role !== 'admin' && !isReservedAccount(user);
 }
 
+/*
+ * only-guest 模式下普通用户不允许拥有自己的 mobius-sbx-<id> 容器。
+ * 所有创建/启动入口都收敛到 ensureSandbox，这里统一 fail-closed；回收器同时清理存量容器。
+ * In only-guest mode an ordinary user must never get their own mobius-sbx-<id> container.
+ * Every create/start path converges on ensureSandbox, so fail closed here; the reaper also
+ * destroys any pre-existing container.
+ */
+export function onlyGuestBlocksUserSandbox(userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  const enabled = (require('../only-guest-mode') as typeof import('../only-guest-mode')).onlyGuestModeEnabled();
+  if (!enabled) return false;
+  const user = db.prepare('SELECT role, username FROM users WHERE id = ?').get(String(userId)) as { role?: string; username?: string } | undefined;
+  return !!user && user.role !== 'admin' && !isReservedAccount(user);
+}
+
 /**
  * 隔离用户的某个绝对路径是否会出现在沙箱容器里 (其挂载集合内).
  *
@@ -275,6 +290,12 @@ function mountsMatch(userId: string): boolean {
 // ── 核心: ensure / destroy / rebuild ────────────────────────────────────────
 export function ensureSandbox(userId: string): void {
   if (!isolationActiveFor(userId)) return;
+  if (onlyGuestBlocksUserSandbox(userId)) {
+    const e = new Error('only-guest 模式下不会为普通用户创建或启动沙箱容器') as Error & { status?: number; code?: string };
+    e.status = 403;
+    e.code = 'ONLY_GUEST_NO_SANDBOX';
+    throw e;
+  }
   if (!dockerSandboxAvailable()) {
     const e = new Error('docker 沙箱不可用 (daemon/镜像缺失), 普通用户执行面被拒绝') as Error & { status?: number };
     e.status = 503;
@@ -395,6 +416,11 @@ function reapIdleSandboxes(): void {
   for (const entry of registry.allEntries()) {
     if (!containerAlive(entry.user)) { registry.removeEntry(entry.user); knownAlive.delete(entry.user); continue; }
     if (!isolationActiveFor(entry.user)) continue; // 模式切回/降为 admin: 不动, 交 admin 面
+    if (onlyGuestBlocksUserSandbox(entry.user)) {
+      console.log(`[user-isolation] only-guest 模式: 清除普通用户沙箱容器 ${entry.containerName}`);
+      destroySandbox(entry.user);
+      continue;
+    }
     const lastSeen = entry.lastActiveAt || entry.createdAt;
     if (Date.now() - lastSeen > SBX_IDLE_DESTROY_MS) {
       console.log(`[user-isolation] ${Math.round((Date.now() - lastSeen) / 60000)}min 无鉴权请求, 删除容器 ${entry.containerName}`);
