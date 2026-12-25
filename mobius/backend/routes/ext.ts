@@ -58,8 +58,64 @@ const metaRouter = express.Router();
 const EXT_UPLOAD_MAX_BYTES = (Number(process.env.MOBIUS_EXT_UPLOAD_MAX_MB) || 50) * 1024 * 1024;
 const upload = multer({
   dest: path.join(os.tmpdir(), 'mobius-extension-upload'),
-  limits: { fileSize: EXT_UPLOAD_MAX_BYTES },
+  limits: { fileSize: EXT_UPLOAD_MAX_BYTES, fields: 50, files: 1 },
 });
+// 单个用户(或匿名访客身份)在一个拓展的上传目录总配额, env MOBIUS_EXT_USER_UPLOAD_QUOTA_MB 可调, 默认 1GB。
+// 没有配额时任何登录用户都能以单文件上限的速度无限堆文件, 直到写满与部署同盘的数据目录。
+// Per-identity total quota for one extension's uploads dir (env MOBIUS_EXT_USER_UPLOAD_QUOTA_MB, default 1GB).
+// Without it any logged-in user can pile up files at the per-file limit until the data disk is full.
+const EXT_USER_UPLOAD_QUOTA_BYTES = (Number(process.env.MOBIUS_EXT_USER_UPLOAD_QUOTA_MB) || 1024) * 1024 * 1024;
+// 未被拓展登记的孤儿上传文件保留时长; 拓展侧注册/入库时会移走文件, 这里只兜底清理超期残留。
+// Grace period for uploads the extension never registered; extensions move files on register, this only sweeps leftovers.
+const EXT_ORPHAN_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+/* 估算目录内文件总字节数 (一层子目录深度, uploads/ 下只有文件与 thumbs/ 一类子目录). */
+/* Approximate total bytes under a dir (one nested level; uploads/ holds files plus thumbs/-style subdirs). */
+function dirBytes(dir: string, depth = 0): number {
+  let total = 0;
+  let entries: fs.Dirent[];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const entry of entries) {
+    const child = path.join(dir, entry.name);
+    if (entry.isDirectory()) { if (depth < 1) total += dirBytes(child, depth + 1); continue; }
+    if (!entry.isFile()) continue;
+    try { total += fs.statSync(child).size; } catch { /* raced away */ }
+  }
+  return total;
+}
+
+/* 删除 uploads/ 下超过 TTL 且不是本次写入的孤儿文件 (只动一层普通文件, 不碰 thumbs/ 等子目录). */
+/* Drop orphaned files older than the TTL in an uploads dir (top-level regular files only; subdirs untouched). */
+function sweepOrphanUploads(dir: string, keep: string): void {
+  let entries: fs.Dirent[];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  const cutoff = Date.now() - EXT_ORPHAN_UPLOAD_TTL_MS;
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const child = path.join(dir, entry.name);
+    if (child === keep) continue;
+    try { if (fs.statSync(child).mtimeMs < cutoff) fs.unlinkSync(child); } catch { /* raced away */ }
+  }
+}
+
+// multer/busboy 在 saveUpload 之前就会拒绝畸形 multipart (如文件名含 NUL), 异常若落到 Express 默认处理器
+// 会回 HTML 500; 统一转成 JSON, 并顺手清掉已落盘的临时文件。
+// multer/busboy rejects malformed multipart bodies (e.g. NUL in a filename) before saveUpload runs; the
+// Express default handler would answer with an HTML 500. Answer JSON instead and drop any temp file.
+const uploadErrorHandler: express.ErrorRequestHandler = (err: any, _req, res, next) => {
+  const temp = (err as any)?.file?.path || (res.locals as any).uploadTemp;
+  if (temp) try { fs.unlinkSync(temp); } catch { /* noop */ }
+  if (err instanceof multer.MulterError) {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooLarge ? 413 : 400).json({ ok: false, error: tooLarge ? '文件超过大小限制' : `上传无效: ${err.code}` });
+    return;
+  }
+  if (err && typeof err === 'object' && /multipart|boundary|busboy/i.test(String(err.message || ''))) {
+    res.status(400).json({ ok: false, error: '上传请求格式无效' });
+    return;
+  }
+  next(err);
+};
 
 function safeUserSegment(username: unknown): string {
   const segment = String(username || 'unknown').replace(/[^A-Za-z0-9_.@-]/g, '_').slice(0, 120) || 'unknown';
@@ -69,7 +125,10 @@ function safeUserSegment(username: unknown): string {
 }
 
 function safeFileName(name: unknown): string {
-  const base = path.basename(String(name || 'source.bin')).replace(/[^\w一-鿿 .@()+,-]/g, '_').trim();
+  // 先剥掉控制字符 (含 NUL): 带 NUL 的路径会让 fs 直接抛错, 而不是落到安全替换.
+  // Strip control characters (NUL included) first: a NUL makes fs throw instead of being substituted safely.
+  const cleaned = String(name || 'source.bin').replace(/[\u0000-\u001f\u007f]/g, '');
+  const base = path.basename(cleaned).replace(/[^\w一-鿿 .@()+,-]/g, '_').trim();
   return (base || 'source.bin').slice(0, 180);
 }
 
@@ -170,8 +229,14 @@ const saveUpload: express.RequestHandler = (req, res) => {
   }
 
   const requestedStorage = String((req as any).body?.storage || req.query?.storage || '').trim();
-  const useGuestStorage = !!user && requestedStorage === 'guest_storage' && entry.manifest?.storage_layout === 'guests';
-  const storageProfile = project.extension_name === 'math-student' && requestedStorage === 'guest_storage'
+  // storage_layout=guests 的拓展, 其 handler 与资产路由都只认 guest 存储根 (Guests/<ext>/<userKey>/profile);
+  // 若上传仍按缺省落到 ext_data_dir/users/<id>/uploads, 文件就永远没人读、没人删。故这类拓展的登录用户
+  // 一律写 guest 存储根, 不再依赖前端是否带 storage=guest_storage。
+  // Extensions with storage_layout=guests read only the guest storage root in their handler and asset routes;
+  // a upload landing under ext_data_dir/users/<id>/uploads would never be read or cleaned. Logged-in users
+  // therefore always target the guest storage root, regardless of the storage=guest_storage flag.
+  const useGuestStorage = !!user && entry.manifest?.storage_layout === 'guests';
+  const storageProfile = project.extension_name === 'math-student' && useGuestStorage
     ? ensureExtensionGuestProfile(req, project, config) : null;
   const uploadDir = storageProfile
     ? safeResolveUnder(resolveGuestPaths(project.extension_name, storageProfile.guest_uuid, config).storageDir, 'uploads') : user
@@ -182,6 +247,17 @@ const saveUpload: express.RequestHandler = (req, res) => {
   if (!uploadDir) {
     try { fs.unlinkSync(file.path); } catch { /* noop */ }
     res.status(400).json({ ok: false, error: 'bad upload path' });
+    return;
+  }
+  // 清掉超期孤儿 + 按总配额拒绝, 否则上传目录只增不减.
+  // Sweep expired orphans, then enforce the per-identity total quota.
+  try {
+    fs.mkdirSync(uploadDir, { recursive: true, mode: 0o700 });
+    sweepOrphanUploads(uploadDir, '');
+  } catch { /* 目录不可用时留给下面的 rename 报错 */ }
+  if (dirBytes(uploadDir) + Number(file.size || 0) > EXT_USER_UPLOAD_QUOTA_BYTES) {
+    try { fs.unlinkSync(file.path); } catch { /* noop */ }
+    res.status(413).json({ ok: false, error: '上传空间已达上限, 请先删除不再需要的文件', code: 'UPLOAD_QUOTA_EXCEEDED' });
     return;
   }
   try {
@@ -227,7 +303,7 @@ const saveUpload: express.RequestHandler = (req, res) => {
     res.status(500).json({ ok: false, error: err.message || 'upload failed' });
   }
 };
-metaRouter.post('/:name/upload', extensionAccess(req => req.params.name), upload.single('file'), saveUpload);
+metaRouter.post('/:name/upload', extensionAccess(req => req.params.name), upload.single('file'), saveUpload, uploadErrorHandler);
 
 // 登录用户读取某拓展自己的用户资产。给 <img>/<video>/<a download> 使用:
 // /api/extensions/<name>/user-asset/<rel-under-ext-data/users/<user>>?token=<jwt>
@@ -634,7 +710,7 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
   }
 });
 
-invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), upload.single('file'), saveUpload);
+invokeRouter.post('/upload', extensionAccess(req => req.query.extension_name), upload.single('file'), saveUpload, uploadErrorHandler);
 
 // 拓展前端读取当前访客/用户的私有资产，统一挂在 /api/ext 白名单前缀下。
 // GET /api/ext/asset/<name>/<rel>?token=<jwt>
@@ -1332,6 +1408,9 @@ function streamAssetWithRange(
     res.status(404).send('not found');
     return;
   }
+  // 响应头声明什么类型就是什么类型: 用户上传的文件内容不可信, 禁止浏览器按内容嗅探改判类型.
+  // Serve exactly the declared type: uploaded bytes are untrusted, so browsers must not sniff another type.
+  res.set('x-content-type-options', 'nosniff');
   const total = stat.size;
 
   // ── 缓存: ETag (size+mtime 弱校验) + Last-Modified + 分级 Cache-Control ──

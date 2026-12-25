@@ -49,6 +49,9 @@ const allowed = [
   ['POST', '/api/extensions/demo/upload'],
   ['GET', '/api/extensions/demo/user-asset/uploads/a.png'],
   ['GET', '/api/extensions/demo/shared-asset/a.png'],
+  ['GET', '/fonts/inter-400.woff2'],
+  ['HEAD', '/fonts/noto-sans-sc-700.woff2'],
+  ['GET', '/favicon.ico'],
 ];
 for (const [method, url] of allowed) {
   assert.equal(gate.isOnlyGuestRequestBlocked(req(method, url, { authorization: `Bearer ${userToken}` })), false, `${method} ${url} should be allowed`);
@@ -73,6 +76,9 @@ const blocked = [
   ['GET', '/API/PROJECTS'],
   ['GET', '/extension-guest/config'],
   ['GET', '/api/extensions/demo/upload'],
+  ['POST', '/fonts/inter-400.woff2'],
+  ['GET', '/fonts/../../.env'],
+  ['GET', '/assets/index.js'],
 ];
 for (const [method, url] of blocked) {
   assert.equal(gate.isOnlyGuestRequestBlocked(req(method, url, { authorization: `Bearer ${userToken}` })), true, `${method} ${url} should be blocked`);

@@ -124,6 +124,13 @@ export function isOnlyGuestPathAllowed(req: any): boolean {
   // 拓展静态页面、SDK 与扩展模块
   if ((method === 'GET' || method === 'HEAD') && p.startsWith('/extension/')) return true;
 
+  // 拓展页复用的主站公共静态资源: 自托管字体 (/fonts/*.woff2) 与站点图标。
+  // 这些文件本就对未登录访客公开 (express.static), 拦住已登录用户只是让拓展页字体回退, 没有任何隔离收益。
+  // Public static assets extension pages share with the main SPA: self-hosted fonts and the
+  // favicon. express.static already serves them to anonymous visitors, so blocking them for
+  // logged-in users only degrades extension typography and isolates nothing.
+  if ((method === 'GET' || method === 'HEAD') && (p.startsWith('/fonts/') || p === '/favicon.ico')) return true;
+
   // 拓展页面自身仍依赖的老路径：加载页 build-status、上传、用户/共享资产
   const match = /^\/api\/extensions\/([a-z][a-z0-9-]{0,31})\/(build-status|upload|user-asset\/.+|shared-asset\/.+)$/.exec(p);
   if (match) {

@@ -101,6 +101,12 @@ export function onAuthedRequest(user: any): void {
   try {
     const userId = String(user?.id || '');
     if (!userId) return;
+    // only-guest 模式下普通用户只能调拓展接口, 自己的沙箱容器永远不会被用到 (拓展访客 agent 跑在
+    // 拓展专属虚拟用户的容器里); 这时不再为每个登录者心跳建容器, 否则每个访客都白占一个容器.
+    // In only-guest mode an ordinary user can only reach extension routes and never runs in their own
+    // sandbox (extension guest agents use the extension's virtual-user container), so skip the
+    // per-visitor heartbeat container instead of provisioning one per logged-in account.
+    if (user?.role !== 'admin' && (require('../only-guest-mode') as typeof import('../only-guest-mode')).onlyGuestModeEnabled()) return;
     if (!isolationActiveFor(userId)) return;
     const { ensureSandbox, isContainerProvisioned } = require('./docker-sandbox');
     const now = Date.now();
