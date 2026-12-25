@@ -19,34 +19,30 @@
   };
 
   var STYLE = [
-    '@media (pointer:coarse){.mobius-login-overlay{--mobius-login-control-height:44px!important;}.mobius-login-overlay .mobius-login-input{font-size:max(16px,var(--fs-lg,13px))!important;}}',
-    '.mobius-login-overlay{position:fixed!important;inset:0!important;z-index:2147483000!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:20px!important;box-sizing:border-box!important;background:rgba(4,7,12,.7)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;font-family:Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;}',
+    '@media (pointer:coarse){.mobius-login-overlay{--mobius-login-control-height:44px!important;--mobius-login-button-height:44px!important;}.mobius-login-overlay .mobius-login-input{font-size:max(16px,var(--fs-lg,13px))!important;}}',
+    '.mobius-login-overlay{position:fixed!important;inset:0!important;z-index:2147483000!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:20px!important;box-sizing:border-box!important;background:radial-gradient(circle,#91baff38 1px,transparent 1.5px) center / 19px 19px,rgba(4,7,12,.78)!important;font-family:Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;}',
     '.mobius-login-overlay[hidden]{display:none!important;}',
-    '.mobius-login-panel{position:relative!important;width:min(400px,100%)!important;max-width:100%!important;max-height:calc(100vh - 32px)!important;overflow:auto!important;box-sizing:border-box!important;border-radius:20px!important;border:0!important;background:radial-gradient(circle,rgba(184,173,255,.2) 1px,transparent 1.5px) right top / 19px 19px,radial-gradient(ellipse at right top,rgba(51,50,89,.5),transparent 62%),#10141c!important;color:#f1f3f8!important;box-shadow:0 30px 90px rgba(0,0,0,.58)!important;font-family:Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;font-size:var(--fs-md,12px)!important;line-height:1.5!important;text-align:left!important;color-scheme:dark!important;}',
+    '.mobius-login-panel{position:relative!important;width:min(380px,100%)!important;max-width:100%!important;max-height:calc(100vh - 32px)!important;overflow:auto!important;box-sizing:border-box!important;border-radius:18px!important;border:1px solid rgba(173,202,255,.22)!important;background:#131c2b9c!important;-webkit-backdrop-filter:blur(24px) saturate(125%)!important;backdrop-filter:blur(1px)!important;color:#f1f3f8!important;box-shadow:0 24px 70px #03081247,inset 0 1px #ffffff0f!important;font-family:Inter,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif!important;font-size:var(--fs-md,12px)!important;line-height:1.5!important;text-align:left!important;color-scheme:dark!important;}',
     '.mobius-login-header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;min-height:68px!important;box-sizing:border-box!important;padding:10px 16px!important;}',
     '.mobius-login-brand{display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important;font-size:var(--fs-2xl,15px)!important;font-weight:600!important;line-height:1.2!important;color:#f1f3f8!important;}',
     '.mobius-login-logo{width:28px!important;height:28px!important;border-radius:9px!important;object-fit:contain!important;flex:none!important;display:block!important;}',
     '.mobius-login-logo[hidden]{display:none!important;}',
     '.mobius-login-brand-name{overflow-wrap:anywhere!important;}',
     '.mobius-login-header-right{display:flex!important;align-items:center!important;gap:10px!important;flex:none!important;}',
-    '.mobius-login-tag{display:inline-flex!important;align-items:center!important;gap:6px!important;color:#a7b1c4!important;font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;font-size:var(--fs-xs,10px)!important;font-weight:650!important;line-height:1.4!important;letter-spacing:.16em!important;white-space:nowrap!important;}',
-    '.mobius-login-tag i{width:6px!important;height:6px!important;border-radius:50%!important;background:#bcaeff!important;display:inline-block!important;}',
     '.mobius-login-close{appearance:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:30px!important;height:30px!important;padding:0!important;border:none!important;border-radius:8px!important;background:transparent!important;color:#a7b1c4!important;font-size:16px!important;line-height:1!important;cursor:pointer!important;}',
     '.mobius-login-close:hover{background:rgba(167,177,196,.14)!important;color:#f1f3f8!important;}',
     '.mobius-login-body{box-sizing:border-box!important;padding:16px!important;}',
     '.mobius-login-intro{margin:0 0 16px!important;padding:0!important;}',
-    '.mobius-login-eyebrow{margin:0 0 6px!important;padding:0!important;color:#c9bdff!important;font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;font-size:var(--fs-xs,10px)!important;font-weight:650!important;line-height:1.4!important;letter-spacing:.16em!important;}',
     '.mobius-login-title{margin:0 0 8px!important;padding:0!important;border:none!important;background:none!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-xl,14px)!important;font-weight:600!important;line-height:1.2!important;letter-spacing:normal!important;}',
-    '.mobius-login-sub{margin:0!important;padding:0!important;color:#a7b1c4!important;font-size:var(--fs-md,12px)!important;line-height:1.5!important;}',
     '.mobius-login-card{box-sizing:border-box!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;}',
-    '.mobius-login-form{display:grid!important;gap:14px!important;margin:0!important;padding:0!important;}',
+    '.mobius-login-form{display:grid!important;gap:12px!important;margin:0!important;padding:0!important;}',
     '.mobius-login-field{display:grid!important;gap:6px!important;margin:0!important;padding:0!important;color:#f1f3f8!important;font-size:var(--fs-md,12px)!important;font-weight:600!important;}',
     '.mobius-login-field[hidden]{display:none!important;}',
     '.mobius-login-field>span:first-child{display:block!important;margin:0!important;}',
     '.mobius-login-input-wrap{display:flex!important;align-items:center!important;gap:10px!important;min-height:var(--mobius-login-control-height,40px)!important;box-sizing:border-box!important;padding-left:13px!important;border:0!important;border-radius:8px!important;background:rgba(255,255,255,.045)!important;color:#a7b1c4!important;}',
-    '.mobius-login-input-wrap:focus-within{outline:2px solid #bcaeff!important;outline-offset:2px!important;}',
+    '.mobius-login-input-wrap:focus-within{outline:2px solid #1e40af!important;outline-offset:2px!important;}',
     '.mobius-login-input-wrap>svg{width:15px!important;height:15px!important;flex:none!important;display:block!important;color:#a7b1c4!important;}',
-    '.mobius-login-input{display:block!important;width:100%!important;min-width:0!important;min-height:calc(var(--mobius-login-control-height,40px) - 2px)!important;box-sizing:border-box!important;margin:0!important;padding:0 12px 0 0!important;border:none!important;border-radius:0!important;background:transparent!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-lg,13px)!important;font-weight:400!important;line-height:1.4!important;outline:none!important;box-shadow:none!important;}',
+    '.mobius-login-input{display:block!important;width:100%!important;min-width:0!important;min-height:calc(var(--mobius-login-control-height,40px) - 2px)!important;box-sizing:border-box!important;margin:0!important;padding:10px!important;border:none!important;border-radius:0!important;background:transparent!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-lg,13px)!important;font-weight:400!important;line-height:1.4!important;outline:none!important;box-shadow:none!important;}',
     '.mobius-login-input::placeholder{color:#a7b1c4!important;opacity:1!important;}',
     '.mobius-login-input:disabled{opacity:.55!important;cursor:not-allowed!important;}',
     '.mobius-login-eye{appearance:none!important;display:grid!important;place-items:center!important;width:var(--mobius-login-control-height,40px)!important;height:calc(var(--mobius-login-control-height,40px) - 2px)!important;flex:none!important;padding:0!important;margin-right:2px!important;border:none!important;border-radius:10px!important;background:transparent!important;color:#a7b1c4!important;cursor:pointer!important;}',
@@ -55,22 +51,18 @@
     '.mobius-login-error{display:flex!important;align-items:flex-start!important;gap:8px!important;box-sizing:border-box!important;margin:0!important;padding:10px 12px!important;border-radius:8px!important;background:#361e28!important;color:#ffb4c1!important;font-size:var(--fs-md,12px)!important;font-weight:400!important;line-height:1.5!important;overflow-wrap:anywhere!important;}',
     '.mobius-login-error[hidden]{display:none!important;}',
     '.mobius-login-error svg{width:15px!important;height:15px!important;flex:none!important;margin-top:2px!important;display:block!important;}',
-    '.mobius-login-submit{position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;min-height:var(--mobius-login-control-height,40px)!important;box-sizing:border-box!important;margin:0!important;padding:8px 42px!important;border:1px solid transparent!important;border-radius:12px!important;background:#bcaeff!important;color:#1d1538!important;font-family:inherit!important;font-size:var(--fs-md,12px)!important;font-weight:700!important;line-height:1.4!important;cursor:pointer!important;}',
-    '.mobius-login-submit:hover:not(:disabled){filter:brightness(1.08)!important;}',
-    '.mobius-login-submit:disabled{opacity:.65!important;cursor:wait!important;}',
-    '.mobius-login-submit:focus-visible{outline:2px solid #bcaeff!important;outline-offset:2px!important;}',
-    '.mobius-login-arrow{position:absolute!important;right:15px!important;width:15px!important;height:15px!important;display:block!important;}',
-    '.mobius-login-spinner{width:15px!important;height:15px!important;box-sizing:border-box!important;border:2px solid rgba(29,21,56,.3)!important;border-top-color:#1d1538!important;border-radius:50%!important;animation:mobius-login-spin 1s linear infinite!important;}',
+    '.mobius-login-spinner{width:15px!important;height:15px!important;box-sizing:border-box!important;border:2px solid rgba(255,255,255,.3)!important;border-top-color:#fff!important;border-radius:50%!important;animation:mobius-login-spin 1s linear infinite!important;}',
     '.mobius-login-divider{display:flex!important;align-items:center!important;gap:12px!important;margin:0!important;color:#a7b1c4!important;font-size:var(--fs-sm,11px)!important;font-weight:400!important;line-height:1.4!important;}',
     '.mobius-login-divider[hidden]{display:none!important;}',
-    '.mobius-login-divider::before,.mobius-login-divider::after{content:""!important;height:1px!important;flex:1!important;background:transparent!important;}',
-    '.mobius-login-external{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;min-height:var(--mobius-login-control-height,40px)!important;box-sizing:border-box!important;margin:0!important;padding:8px 12px!important;border:0!important;border-radius:8px!important;background:rgba(255,255,255,.045)!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-md,12px)!important;font-weight:700!important;line-height:1.4!important;cursor:pointer!important;}',
-    '.mobius-login-external:hover:not(:disabled){filter:brightness(1.12)!important;}',
-    '.mobius-login-external:disabled{opacity:.65!important;cursor:wait!important;}',
+    '.mobius-login-divider::before,.mobius-login-divider::after{content:""!important;height:1px!important;flex:1!important;background:rgba(167,177,196,.16)!important;}',
+    '.mobius-login-form:has(.mobius-login-pw-field:not([hidden])) .mobius-login-submit{margin-top:12px!important;}',
+    '.mobius-login-submit,.mobius-login-external{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;min-height:var(--mobius-login-button-height,32px)!important;box-sizing:border-box!important;margin:0!important;padding:5px 12px!important;border:0!important;border-radius:8px!important;background:#1e40af!important;color:#fff!important;font-family:inherit!important;font-size:var(--fs-md,12px)!important;font-weight:600!important;line-height:1.4!important;cursor:pointer!important;}',
+    '.mobius-login-submit:hover:not(:disabled),.mobius-login-external:hover:not(:disabled){filter:brightness(1.12)!important;}',
+    '.mobius-login-submit:disabled,.mobius-login-external:disabled{opacity:.65!important;cursor:wait!important;}',
+    '.mobius-login-submit:focus-visible,.mobius-login-external:focus-visible{outline:2px solid #1e40af!important;outline-offset:2px!important;}',
     '.mobius-login-external[hidden]{display:none!important;}',
-    '.mobius-login-external svg{width:15px!important;height:15px!important;flex:none!important;display:block!important;}',
     '@keyframes mobius-login-spin{to{transform:rotate(360deg)}}',
-    '@media (max-width:520px){.mobius-login-overlay{padding:10px!important;}.mobius-login-header{min-height:58px!important;padding:12px 16px!important;}.mobius-login-body{padding:18px 16px 14px!important;}.mobius-login-title{font-size:24px!important;}.mobius-login-tag{display:none!important;}}',
+    '@media (max-width:520px){.mobius-login-overlay{padding:10px!important;}.mobius-login-header{min-height:58px!important;padding:12px 16px!important;}.mobius-login-body{padding:18px 16px 14px!important;}}',
     '@media (prefers-reduced-motion:reduce){.mobius-login-spinner{animation:none!important;}}'
   ].join('\n');
 
@@ -78,9 +70,7 @@
   var ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
   var ICON_EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
   var ICON_EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
-  var ICON_ARROW = '<svg class="mobius-login-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
   var ICON_ALERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
-  var ICON_EXTERNAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
 
   var st = {
     mounted: false,
@@ -109,12 +99,6 @@
     }
   }
 
-  function escapeHtml(value) {
-    return String(value || '').replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
-
   function readToken() {
     try { return window.localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
   }
@@ -136,12 +120,12 @@
     els.submit.disabled = !!loading;
     els.submit.innerHTML = loading
       ? '<span class="mobius-login-spinner"></span><span>登录中</span>'
-      : '<span>登录</span>' + ICON_ARROW;
+      : '<span>登录</span>';
   }
 
-  function setExternalButton(label, withIcon) {
+  function setExternalButton(label) {
     if (!els.external) return;
-    els.external.innerHTML = (withIcon ? ICON_EXTERNAL : '') + '<span>' + escapeHtml(label) + '</span>';
+    els.external.textContent = label;
   }
 
   function hasCustomLoginVisible() {
@@ -173,15 +157,12 @@
       '      <span class="mobius-login-brand-name">Mobius</span>',
       '    </div>',
       '    <div class="mobius-login-header-right">',
-      '      <span class="mobius-login-tag"><i></i>WORKSPACE</span>',
       '      <button type="button" class="mobius-login-close" aria-label="关闭登录窗口">✕</button>',
       '    </div>',
       '  </div>',
       '  <div class="mobius-login-body">',
       '    <div class="mobius-login-intro">',
-      '      <p class="mobius-login-eyebrow">WORKSPACE</p>',
       '      <h2 class="mobius-login-title" id="mobius-login-title">登录工作台</h2>',
-      '      <p class="mobius-login-sub">使用你的 Mobius 账户继续。</p>',
       '    </div>',
       '    <div class="mobius-login-card">',
       '      <form class="mobius-login-form" novalidate>',
@@ -201,7 +182,7 @@
       '          </span>',
       '        </label>',
       '        <div class="mobius-login-error" role="alert" hidden>' + ICON_ALERT + '<span class="mobius-login-error-text"></span></div>',
-      '        <button type="submit" class="mobius-login-submit"><span>登录</span>' + ICON_ARROW + '</button>',
+      '        <button type="submit" class="mobius-login-submit"><span>登录</span></button>',
       '        <div class="mobius-login-divider" aria-hidden="true">或</div>',
       '        <button type="button" class="mobius-login-external" hidden></button>',
       '      </form>',
@@ -216,7 +197,6 @@
     els.close = overlay.querySelector('.mobius-login-close');
     els.logo = overlay.querySelector('.mobius-login-logo');
     els.brandName = overlay.querySelector('.mobius-login-brand-name');
-    els.subtitle = overlay.querySelector('.mobius-login-sub');
     els.form = overlay.querySelector('.mobius-login-form');
     els.username = overlay.querySelector('.mobius-login-username');
     els.pwField = overlay.querySelector('.mobius-login-pw-field');
@@ -258,10 +238,10 @@
     if (els.divider) els.divider.hidden = !showAlternate;
     if (st.externalProvider === 'nutshellai') {
       els.external.hidden = false;
-      setExternalButton(st.externalLabel, true);
+      setExternalButton(st.externalLabel);
     } else if (st.registerEnabled) {
       els.external.hidden = false;
-      setExternalButton('注册', false);
+      setExternalButton('注册');
     } else {
       els.external.hidden = true;
     }
@@ -308,7 +288,6 @@
         }
         var name = String(branding.systemNameEn || branding.systemNameZh || '').trim();
         if (name && els.brandName) els.brandName.textContent = name;
-        if (els.subtitle) els.subtitle.textContent = '使用你的 ' + (name || 'Mobius') + ' 账户继续。';
       })
       .catch(function () {});
   }
@@ -451,13 +430,13 @@
       }).catch(function () {
         st.externalStarting = false;
         els.external.disabled = false;
-        setExternalButton(st.externalLabel, true);
+        setExternalButton(st.externalLabel);
         setError('无法发起外部登录，请重试');
       });
     } catch (err) {
       st.externalStarting = false;
       els.external.disabled = false;
-      setExternalButton(st.externalLabel, true);
+      setExternalButton(st.externalLabel);
       setError((err && err.message) || '无法发起外部登录，请重试');
     }
   }
