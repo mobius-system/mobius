@@ -22,6 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 function parseArgs(argv) {
   const out = { dryRun: false, db: null, map: null, reason: '非 Mobius 成员的外部账号（预封禁）' };
@@ -74,7 +75,7 @@ async function listSupabaseUsers(env) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const env = readEnv();
-  const mapPath = args.map || '/home/tianyi/mobius-supabase-users-20261221.json';
+  const mapPath = args.map || path.join(os.homedir(), 'mobius-supabase-users-20261221.json');
   if (!fs.existsSync(mapPath)) throw new Error(`mapping file not found: ${mapPath} (pass --map)`);
   const mapping = JSON.parse(fs.readFileSync(mapPath, 'utf8')).users || [];
 

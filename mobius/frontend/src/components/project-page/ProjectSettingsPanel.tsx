@@ -928,7 +928,7 @@ export function ProjectSettingsPanel({
           {project.kind === 'extension' ? null : (
             <SettingsCard title="基本设置" hint="项目的名称、描述，以及 Agent 实际读写的工作目录（绑定路径）。绑定路径下会持久化项目知识、Issue 知识与会话产物。">
               <LocalPcPathRow projectId={project.id} />
-              {/* 豁免文本脱敏整框模糊: 项目名/描述/绑定路径常含 imac/tianyi 等匿名化关键词,
+              {/* 豁免文本脱敏整框模糊: 项目名/描述/绑定路径常含本地路径等匿名化关键词,
                   命中后整框 filter:blur(5px) 不可读 (脱敏默认开启). 拥有者编辑面需可读. */}
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-3" data-text-redaction-ignore="true">
                 <div>

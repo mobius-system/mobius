@@ -20,7 +20,7 @@ function check(name, cond, detail) {
 }
 
 // ── ① 真实 JSONL (中文, claude type:user) ──────────────────────────────────
-const realJsonl = path.join(os.homedir(), '.claude/projects/-home-tianyi-imac-test/e74bf815-bba7-4e82-9b49-df7f217dc6ba.jsonl')
+const realJsonl = path.join(os.homedir(), '.claude/projects/-home-' + os.userInfo().username + '-imac-test/e74bf815-bba7-4e82-9b49-df7f217dc6ba.jsonl')
 if (!fs.existsSync(realJsonl)) {
   console.log(`  skip 真实 JSONL 用例 (文件不存在: ${realJsonl})`)
 } else {

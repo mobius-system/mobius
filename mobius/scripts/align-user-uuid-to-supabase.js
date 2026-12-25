@@ -3,7 +3,7 @@
  * align-user-uuid-to-supabase.js — make local users.id equal the Supabase auth uuid for users that
  * were written to Supabase Auth (step 1), and record their external login on the row.
  *
- *   node scripts/align-user-uuid-to-supabase.js --map /home/tianyi/mobius-supabase-users-20261221.json --dry-run
+ *   node scripts/align-user-uuid-to-supabase.js --map /path/to/mobius-supabase-users-<date>.json --dry-run
  *   node scripts/align-user-uuid-to-supabase.js --map <json> --backup            # copy db, then apply
  *
  * Hard rules it enforces:
