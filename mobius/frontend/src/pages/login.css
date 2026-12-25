@@ -35,12 +35,12 @@
 .mobius-login--page .mobius-login__inner {
   width: min(100%, 380px);
   padding: clamp(20px, 5vw, 32px);
-  border-radius: 20px;
+  border-radius: 18px;
   border: 1px solid rgba(173, 202, 255, .22);
-  background: rgba(19, 28, 43, .54);
-  box-shadow: 0 24px 70px rgba(3, 8, 18, .28), inset 0 1px 0 rgba(255, 255, 255, .06);
+  background: #131c2b9c;
+  box-shadow: 0 24px 70px #03081247, inset 0 1px #ffffff0f;
   -webkit-backdrop-filter: blur(24px) saturate(125%);
-  backdrop-filter: blur(24px) saturate(125%);
+  backdrop-filter: blur(1px);
 }
 .mobius-login--embedded .mobius-login__inner { padding: 0 16px 16px; }
 .mobius-login--embedded .mobius-login__intro { margin-block: 18px 12px; }
@@ -81,7 +81,7 @@
   width: 100%;
   min-width: 0;
   min-height: calc(var(--login-control-height, 40px) - 2px);
-  padding-right: 12px;
+  padding: 10px;
   background: transparent;
   color: var(--login-ink);
   outline: 0;
