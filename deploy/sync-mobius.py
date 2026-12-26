@@ -27,6 +27,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -383,7 +384,13 @@ def sync_deployment(dep, target, args):
         dirty = dep.dirty_tracked()
         clash = sorted(dirty & set(files))
         if clash:
-            raise Fail("tracked files modified on the remote would be overwritten by the sync; commit or stash them there first: " + ", ".join(clash[:8]))
+            # the backend rewrites tracked manifests at runtime; when the remote's edit is byte-identical to what the
+            # incoming commit contains, dropping it is lossless and lets the fast-forward proceed
+            identical = all(dep.sh(f"cd {dep.repo} && git hash-object {shlex.quote(f)}").strip() == git("rev-parse", f"{target}:{f}", check=False).strip() for f in clash)
+            if not identical:
+                raise Fail("tracked files modified on the remote would be overwritten by the sync; commit or stash them there first: " + ", ".join(clash[:8]))
+            dep.sh(f"cd {dep.repo} && git checkout -- " + " ".join(shlex.quote(f) for f in clash))
+            log(f"remote runtime edits to {len(clash)} file(s) are identical to the target; dropped before the fast-forward")
         if has_ddl:
             db_backup(dep)
         if args.backup:
