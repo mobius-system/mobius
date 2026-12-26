@@ -13,7 +13,6 @@ import {
   ReactFlow,
   ReactFlowProvider,
   Background,
-  Controls,
   MiniMap,
   Handle,
   Position,
@@ -28,7 +27,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import dagre from 'dagre'
 import ReactMarkdown from 'react-markdown'
-import { Settings } from 'lucide-react'
+import { LayoutGrid, ListTree, Maximize, Play, RefreshCw, Settings, Square, ZoomIn, ZoomOut } from 'lucide-react'
 
 export type VisualEffect = 'in_progress' | 'completed' | 'failed' | 'successful'
 
@@ -111,7 +110,6 @@ type TextNodeSettings = {
 }
 
 type LayoutMode = 'grid' | 'hierarchy'
-const LAYOUT_MODES: LayoutMode[] = ['grid', 'hierarchy']
 // 默认层级布局 (dagre 自上而下); 方格布局需手动切换. Research 页与拓展 RSI 面板共用此默认值
 // Hierarchy (dagre top-down) is the default; the grid layout is opt-in. Shared by the Research page and the RSI panel
 const DEFAULT_LAYOUT_MODE: LayoutMode = 'hierarchy'
@@ -132,6 +130,26 @@ const REPLAY_CSS = `
    Narrow containers (phone layout of the extension RSI panel): hide the stamp and minimap */
 @media (max-width: 520px) { .rg-updated, .rg-minimap { display: none !important; } }
 `
+
+// 工具栏图标按钮统一外观 (设置 / 放大 / 缩小 / 适应画布共用), 与文字按钮同高同色
+// One look for every toolbar icon button (settings / zoom in / zoom out / fit view), same height and colors as the text buttons
+const TOOL_ICON_BTN_CLS = 'h-7 px-2 inline-flex items-center justify-center rounded-md text-[length:var(--fs-sm)] bg-[var(--bg-primary)] border hover:bg-[var(--bg-hover)] transition-colors'
+const TOOL_ICON_BTN_STYLE = { borderColor: 'var(--border-color)', color: 'var(--text-secondary)' } as const
+
+// fitView 留白: 顶部让出工具栏 / 更新时间那一行, 不盖住最上层的节点; 其余沿用 xyflow 默认 10%
+// fitView padding: the top clears the toolbar / updated-stamp row so the top nodes are never covered;
+// the other sides keep xyflow's default 10%
+const FIT_VIEW_PADDING = { top: '56px', right: '10%', bottom: '10%', left: '10%' } as const
+
+/* 工具栏图标按钮; active 时切到红色"进行中"外观 (回放中). Toolbar icon button; `active` switches to the red running look (replaying). */
+function ToolButton({ title, onClick, active, children }: { title: string; onClick: () => void; active?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title={title} aria-label={title} className={TOOL_ICON_BTN_CLS}
+      style={active ? { borderColor: 'rgba(239,68,68,0.5)', color: '#f87171', background: 'rgba(239,68,68,0.08)' } : { ...TOOL_ICON_BTN_STYLE }}>
+      {children}
+    </button>
+  )
+}
 
 const EFFECT_META: Record<VisualEffect, { label: string; cls: string }> = {
   in_progress: { label: '进行中', cls: 'bg-blue-500/8 text-blue-300 border-blue-500/25' },
@@ -168,11 +186,6 @@ function savePositions(storageKey: string, mode: LayoutMode, positions: Record<s
   } catch {}
 }
 
-function clearPositions(storageKey: string) {
-  LAYOUT_MODES.forEach((mode) => {
-    try { localStorage.removeItem(posStorageKey(storageKey, mode)); } catch { /* ignore */ }
-  })
-}
 
 function dagreLayout(nodes: GraphNode[], edges: GraphEdge[], nodeSize: TextNodeSettings) {
   const g = new dagre.graphlib.Graph()
@@ -486,7 +499,10 @@ function GraphInner({ source }: { source: GraphSource }) {
   const positionsRef = useRef<Record<string, { x: number; y: number }>>({})
   const dataRef = useRef<{ nodes: GraphNode[]; edges: GraphEdge[] }>({ nodes: [], edges: [] })
   const imgSizeRef = useRef<Record<string, ImgSize>>({})
-  const { fitView, setCenter, getZoom } = useReactFlow()
+  const { fitView, setCenter, getZoom, zoomIn, zoomOut } = useReactFlow()
+  // 所有 fitView 调用统一走这里, 保证留白一致
+  // Every fitView call goes through here so the padding is identical everywhere
+  const fitGraph = useCallback((duration: number) => fitView({ padding: FIT_VIEW_PADDING, duration }), [fitView])
 
   // 动画回放
   const [replaying, setReplaying] = useState(false)
@@ -682,8 +698,8 @@ function GraphInner({ source }: { source: GraphSource }) {
 
     stopReplay()
     buildNodes(modeRef.current, true)
-    requestAnimationFrame(() => fitView({ duration: 250 }))
-  }, [textNodeSettings, buildNodes, fitView, stopReplay])
+    requestAnimationFrame(() => fitGraph(250))
+  }, [textNodeSettings, buildNodes, fitGraph, stopReplay])
 
   const onNodeDragStop = useCallback((_e: any, node: Node) => {
     positionsRef.current = { ...positionsRef.current, [node.id]: node.position }
@@ -695,13 +711,8 @@ function GraphInner({ source }: { source: GraphSource }) {
     buildNodes(mode, true)
     setLayoutMode(mode)
     saveMode(storageKey, mode)
-    requestAnimationFrame(() => fitView({ duration: 300 }))
-  }, [buildNodes, storageKey, fitView, stopReplay])
-
-  const resetLayout = useCallback(() => {
-    clearPositions(storageKey)
-    relayout(modeRef.current)
-  }, [storageKey, relayout])
+    requestAnimationFrame(() => fitGraph(300))
+  }, [buildNodes, storageKey, fitGraph, stopReplay])
 
   const toggleLayout = useCallback(() => {
     relayout(modeRef.current === 'grid' ? 'hierarchy' : 'grid')
@@ -725,7 +736,7 @@ function GraphInner({ source }: { source: GraphSource }) {
     if (seq.length === 0) return
     revealOrderRef.current = seq
     // 跟踪模式: 保持当前缩放, 仅平移; 否则按既有行为先框住全图
-    if (!trackingRef.current) fitView({ duration: 300 })
+    if (!trackingRef.current) fitGraph(300)
     setReplaying(true)
     setRevealedCount(0)
     seq.forEach((id, i) => {
@@ -745,7 +756,7 @@ function GraphInner({ source }: { source: GraphSource }) {
       }, i * speedMs + 30))
     })
     timersRef.current.push(window.setTimeout(() => setReplaying(false), (seq.length - 1) * speedMs + 30 + animDur + 120))
-  }, [clearTimers, computeRevealOrder, fitView, setCenter, getZoom, speedMs, animDur, textNodeSettings])
+  }, [clearTimers, computeRevealOrder, fitGraph, setCenter, getZoom, speedMs, animDur, textNodeSettings])
 
   // 回放期间: 未揭示的节点/边隐藏, 已揭示的带入场动画
   const displayNodes = useMemo(() => {
@@ -797,35 +808,31 @@ function GraphInner({ source }: { source: GraphSource }) {
         </div>
       )}
       <div className="absolute top-3 right-3 z-10 flex gap-2">
-        <button onClick={replaying ? stopReplay : startReplay} title="从头逐个回放节点出现过程"
-          className="h-7 px-2.5 rounded-md text-[length:var(--fs-sm)] border transition-colors"
-          style={{
-            borderColor: replaying ? 'rgba(239,68,68,0.5)' : '#10b981',
-            color: replaying ? '#f87171' : '#10b981',
-            background: replaying ? 'rgba(239,68,68,0.08)' : 'rgba(16,185,129,0.08)',
-          }}>
-          {replaying ? '■ 停止' : '▶ 回放'}
-        </button>
-        <button onClick={() => setShowReplaySettings((v) => !v)} title="图表设置: 回放 / 普通节点"
-          className="h-7 px-2 inline-flex items-center justify-center rounded-md text-[length:var(--fs-sm)] bg-[var(--bg-primary)] border hover:bg-[var(--bg-hover)] transition-colors"
-          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+        {/* 工具栏统一为图标按钮 (文字说明在 title), 颜色 / 高度 / 边框全部一致 */}
+        {/* Icon-only toolbar (text lives in title); every button shares the same colors, height and border */}
+        <ToolButton title={replaying ? '停止回放' : '从头逐个回放节点出现过程'} onClick={replaying ? stopReplay : startReplay} active={replaying}>
+          {replaying ? <Square className="w-3.5 h-3.5" strokeWidth={1.75} /> : <Play className="w-3.5 h-3.5" strokeWidth={1.75} />}
+        </ToolButton>
+        <ToolButton title="图表设置: 回放 / 普通节点" onClick={() => setShowReplaySettings((v) => !v)}>
           <Settings className="w-3.5 h-3.5" strokeWidth={1.75} />
-        </button>
-        <button onClick={toggleLayout} title="切换布局: 拓扑方格网 / 层级"
-          className="h-7 px-2.5 rounded-md text-[length:var(--fs-sm)] bg-[var(--bg-primary)] border hover:bg-[var(--bg-hover)] transition-colors"
-          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-          {layoutMode === 'grid' ? '布局: 方格' : '布局: 层级'}
-        </button>
-        <button onClick={fetchGraph} title="重新从 yml 加载"
-          className="h-7 px-2.5 rounded-md text-[length:var(--fs-sm)] bg-[var(--bg-primary)] border hover:bg-[var(--bg-hover)] transition-colors"
-          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-          刷新
-        </button>
-        <button onClick={resetLayout} title="清除本地拖拽位置, 重新自动布局"
-          className="h-7 px-2.5 rounded-md text-[length:var(--fs-sm)] bg-[var(--bg-primary)] border hover:bg-[var(--bg-hover)] transition-colors"
-          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-          重置布局
-        </button>
+        </ToolButton>
+        <ToolButton title={`切换布局 (当前: ${layoutMode === 'grid' ? '拓扑方格网' : '层级'})`} onClick={toggleLayout}>
+          {layoutMode === 'grid' ? <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} /> : <ListTree className="w-3.5 h-3.5" strokeWidth={1.75} />}
+        </ToolButton>
+        <ToolButton title="刷新 (重新从 yml 加载)" onClick={fetchGraph}>
+          <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </ToolButton>
+        {/* 缩放 / 适应画布: 原 ReactFlow 左下角控件移入工具栏 */}
+        {/* Zoom / fit view: the former ReactFlow bottom-left controls, moved into the toolbar */}
+        <ToolButton title="放大" onClick={() => zoomIn({ duration: 150 })}>
+          <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </ToolButton>
+        <ToolButton title="缩小" onClick={() => zoomOut({ duration: 150 })}>
+          <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </ToolButton>
+        <ToolButton title="适应画布" onClick={() => fitGraph(250)}>
+          <Maximize className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </ToolButton>
       </div>
       {showReplaySettings && (
         <div className="absolute top-12 right-3 z-20 w-64 p-3 rounded-md border shadow-xl flex flex-col gap-3"
@@ -907,11 +914,11 @@ function GraphInner({ source }: { source: GraphSource }) {
         onEdgesChange={onEdgesChange}
         onNodeDragStop={onNodeDragStop}
         fitView
+        fitViewOptions={{ padding: FIT_VIEW_PADDING }}
         minZoom={0.2}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={18} color="var(--border-color)" />
-        <Controls showInteractive={false} />
         {source.minimap !== false && (
           <MiniMap pannable zoomable className="rg-minimap" style={{ background: 'var(--bg-secondary)' }} />
         )}

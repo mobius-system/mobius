@@ -5,23 +5,7 @@
  * .react-flow prefix so they win regardless of order.
  */
 
-/* xyflow 控件 / 小地图切到暗色 (默认是白底黑图标) — xyflow controls and minimap in dark colors */
-.react-flow .react-flow__controls {
-  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border-color);
-}
-.react-flow .react-flow__controls-button {
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-}
-.react-flow .react-flow__controls-button:hover {
-  background: var(--bg-hover);
-}
-.react-flow .react-flow__controls-button svg {
-  fill: var(--text-secondary);
-}
+/* xyflow 小地图切到暗色 (默认是白底) — xyflow minimap in dark colors */
 .react-flow .react-flow__minimap {
   border-radius: 6px;
   overflow: hidden;
