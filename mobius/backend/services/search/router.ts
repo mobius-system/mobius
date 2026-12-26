@@ -37,7 +37,7 @@ router.get('/', auth, async (req, res) => {
   let parsed: ReturnType<typeof parseSearchQuery>;
   try { parsed = parseSearchQuery(req.query.q); }
   catch (error: any) { res.status(400).json({ error: error.message }); return; }
-  const allowedKeys = new Set(['q', 'project_id', 'session_id', 'range', 'limit', 'max_fragments', 'case', 'word']);
+  const allowedKeys = new Set(['q', 'project_id', 'session_id', 'range', 'limit', 'max_fragments', 'case', 'word', 'user']);
   if (Object.keys(req.query).some(key => !allowedKeys.has(key))) {
     res.status(400).json({ error: '不支持的搜索参数' }); return;
   }
@@ -70,7 +70,7 @@ router.get('/', auth, async (req, res) => {
   res.on('close', () => { if (!res.writableEnded) controller.abort(); });
   try {
     const found = await searchHistory({ query: parsed.query, sessionIds: readable.map(row => row.session_id),
-      caseSensitive: req.query.case === '1', wholeWord: req.query.word === '1',
+      caseSensitive: req.query.case === '1', wholeWord: req.query.word === '1', userOnly: req.query.user === '1',
       limit: clamp(req.query.limit, 50, 100), maxFragments: clamp(req.query.max_fragments, 3, sessionId ? 100 : 5) }, controller.signal);
     if (controller.signal.aborted) return;
     const byId = new Map(readable.map(row => [row.session_id, row]));

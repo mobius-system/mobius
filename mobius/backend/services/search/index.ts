@@ -112,9 +112,14 @@ export function queryIndex(db: Database.Database, request: IndexedSearchRequest)
   let checked = 0;
   let truncated = false;
   const readEntry = db.prepare('SELECT json FROM entries WHERE rowid=?');
+  // 「仅用户输入」(userOnly): 候选直接限定为每组开头的消息 (entries.round_opener=1),
+  // 在 SQL 层过滤, 不必为每条候选解析 JSON 再判断.
+  // "User only" (userOnly): restrict candidates to each group's opening message
+  // (entries.round_opener=1) in SQL, so no per-candidate JSON parse is needed to filter.
+  const openerFilter = request.userOnly ? ' AND e.round_opener=1' : '';
   const candidates = db.prepare(`SELECT e.rowid,e.session_id,e.uuid,e.ts FROM history_search_fts
     JOIN entries e ON e.rowid=history_search_fts.rowid JOIN readable_sessions s ON s.id=e.session_id
-    WHERE history_search_fts MATCH ? ORDER BY s.ordinal,e.seq DESC`).iterate(parsed.match);
+    WHERE history_search_fts MATCH ?${openerFilter} ORDER BY s.ordinal,e.seq DESC`).iterate(parsed.match);
   for (const row of candidates as Iterable<any>) {
     if (++checked > 20000 || Date.now() - started > 2500) { truncated = true; break; }
     if (groups.has(row.session_id) && groups.get(row.session_id)!.length >= request.maxFragments) continue;

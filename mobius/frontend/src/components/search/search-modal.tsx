@@ -103,6 +103,18 @@ function relativeTime(iso: string | null): string {
   return new Date(iso).toLocaleDateString('zh-CN')
 }
 
+// 匹配选项小方块 (U / Aa / W): 选中态蓝字蓝框淡蓝底, 未选中灰字灰框透明底.
+// A square match-option toggle (U / Aa / W): blue text, border and tint when on; muted when off.
+function MatchOptionButton({ label, active, title, onClick }: { label: string; active: boolean; title: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={title} aria-pressed={active}
+      className="h-7 w-7 shrink-0 rounded-md border text-[length:var(--fs-sm)] font-semibold transition-colors"
+      style={{ color: active ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: active ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: active ? 'rgba(96,165,250,0.12)' : 'transparent' }}>
+      {label}
+    </button>
+  )
+}
+
 // 时间范围: 已固定为全部历史 (不再暴露筛选控件).
 // Time range is fixed to all history; the filter control has been removed.
 type RangeKey = '1d' | '7d' | '30d' | 'all'
@@ -154,16 +166,20 @@ export function SearchModal({
   const inputRef = useRef<HTMLInputElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const quickAbortRef = useRef<AbortController | null>(null)
-  // 匹配选项: caseSensitive 区分大小写, wholeWord 全字匹配 (与后端 /api/search 的 case/word 参数同口径).
+  // 匹配选项: caseSensitive 区分大小写, wholeWord 全字匹配, userOnly 只搜用户输入 (每组开头消息);
+  // 与后端 /api/search 的 case / word / user 参数同口径.
+  // Match options: case / whole-word / user-only (each group's opening message); same names as the
+  // case / word / user params of /api/search.
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
+  const [userOnly, setUserOnly] = useState(false)
   // 搜索结果先打开命中预览，用户确认后再查看对应会话。
   // 这既让上下文可复制，也避免点击整张结果卡时误跳到非预期片段。
   const [selectedFragment, setSelectedFragment] = useState<SelectedSearchFragment | null>(null)
   // 最新匹配选项的 ref: Enter 键 / 流式回调里读到最新值, 避免闭包陈旧.
   // Latest match options ref, so Enter / stream callbacks read fresh values instead of stale closures.
-  const optsRef = useRef({ caseSensitive, wholeWord })
-  optsRef.current = { caseSensitive, wholeWord }
+  const optsRef = useRef({ caseSensitive, wholeWord, userOnly })
+  optsRef.current = { caseSensitive, wholeWord, userOnly }
   // 搜索范围 (scoped/all) 的 ref: Enter 键立即搜索时读到最新值.
   const activeProjectIdRef = useRef<string | null>(activeProjectId)
   activeProjectIdRef.current = activeProjectId
@@ -179,7 +195,7 @@ export function SearchModal({
     return () => document.removeEventListener('keydown', onKey)
   }, [close, embedded])
 
-  const runSearch = (term: string, cs: boolean = optsRef.current.caseSensitive, ww: boolean = optsRef.current.wholeWord) => {
+  const runSearch = (term: string, cs: boolean = optsRef.current.caseSensitive, ww: boolean = optsRef.current.wholeWord, uo: boolean = optsRef.current.userOnly) => {
     const id = ++reqId.current
     abortRef.current?.abort()
     const query = term.trim()
@@ -194,6 +210,7 @@ export function SearchModal({
     if (activeProjectIdRef.current) params.set('project_id', activeProjectIdRef.current)
     if (cs) params.set('case', '1')
     if (ww) params.set('word', '1')
+    if (uo) params.set('user', '1')
     searchConversations(params, controller.signal).then(response => {
       if (id !== reqId.current || controller.signal.aborted) return
       setResults(response.results)
@@ -283,14 +300,14 @@ export function SearchModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
-  // 切换大小写 / 全字 / 搜索范围: 用当前关键词立即重搜 (显式动作, 不防抖; 空关键词不触发).
-  // Toggling case / whole-word / project scope re-runs the search immediately (explicit action, no debounce).
+  // 切换大小写 / 全字 / 仅用户 / 搜索范围: 用当前关键词立即重搜 (显式动作, 不防抖; 空关键词不触发).
+  // Toggling case / whole-word / user-only / project scope re-runs the search immediately (explicit action, no debounce).
   useEffect(() => {
     if (q.trim().length < 2 && !(mode === 'quick' && q.trim())) return
     if (mode === 'quick') runQuickSearch(q)
     else runSearch(q)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [caseSensitive, wholeWord, scoped])
+  }, [caseSensitive, wholeWord, userOnly, scoped])
 
   // 次级预览确认后 → 进入该 Session 并跳到指定命中片段所属的卡片.
   // 优先用片段 uuid (claude entry.uuid / codex entry.id), 缺失则用 timestamp 区间兜底 (见 JsonlView).
@@ -412,13 +429,10 @@ export function SearchModal({
             {isLoading && <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" style={{ color: 'var(--text-muted)' }} />}
             <div className="ml-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-1.5">
               {!isQuick && <>
-                {/* 匹配选项: 大小写敏感 (Aa) / 全字匹配 (W). */}
-                <button type="button" onClick={() => setCaseSensitive(v => !v)} title="区分大小写" aria-pressed={caseSensitive}
-                  className="h-7 w-7 flex-shrink-0 rounded-md border text-[length:var(--fs-sm)] font-semibold transition-colors"
-                  style={{ color: caseSensitive ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: caseSensitive ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: caseSensitive ? 'rgba(96,165,250,0.12)' : 'transparent' }}>Aa</button>
-                <button type="button" onClick={() => setWholeWord(v => !v)} title="全字匹配" aria-pressed={wholeWord}
-                  className="h-7 w-7 flex-shrink-0 rounded-md border text-[length:var(--fs-sm)] font-semibold transition-colors"
-                  style={{ color: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: wholeWord ? 'rgba(96,165,250,0.12)' : 'transparent' }}>W</button>
+                {/* 匹配选项: 仅用户输入 (U) / 大小写敏感 (Aa) / 全字匹配 (W). */}
+                <MatchOptionButton label="U" active={userOnly} onClick={() => setUserOnly(v => !v)} title="仅搜索用户输入（每组开头的消息）" />
+                <MatchOptionButton label="Aa" active={caseSensitive} onClick={() => setCaseSensitive(v => !v)} title="区分大小写" />
+                <MatchOptionButton label="W" active={wholeWord} onClick={() => setWholeWord(v => !v)} title="全字匹配" />
               </>}
             </div>
             {/* 清空关键词: 文字胶囊 (不是 ✕) —— 旁边就是「关闭搜索」的 ✕, 两个同名图标根本分不清. */}
@@ -452,12 +466,9 @@ export function SearchModal({
               </button>
             )}
             {loading && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: 'var(--text-muted)' }} />}
-            <button type="button" onClick={() => setCaseSensitive(v => !v)} title="区分大小写" aria-pressed={caseSensitive}
-              className="h-7 w-7 shrink-0 rounded-md border text-[length:var(--fs-sm)] font-semibold transition-colors"
-              style={{ color: caseSensitive ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: caseSensitive ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: caseSensitive ? 'rgba(96,165,250,0.12)' : 'transparent' }}>Aa</button>
-            <button type="button" onClick={() => setWholeWord(v => !v)} title="全字匹配" aria-pressed={wholeWord}
-              className="h-7 w-7 shrink-0 rounded-md border text-[length:var(--fs-sm)] font-semibold transition-colors"
-              style={{ color: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--text-muted)', borderColor: wholeWord ? 'var(--accent-primary, #60a5fa)' : 'var(--border-color)', background: wholeWord ? 'rgba(96,165,250,0.12)' : 'transparent' }}>W</button>
+            <MatchOptionButton label="U" active={userOnly} onClick={() => setUserOnly(v => !v)} title="仅搜索用户输入（每组开头的消息）" />
+            <MatchOptionButton label="Aa" active={caseSensitive} onClick={() => setCaseSensitive(v => !v)} title="区分大小写" />
+            <MatchOptionButton label="W" active={wholeWord} onClick={() => setWholeWord(v => !v)} title="全字匹配" />
           </div>
         )}
 
@@ -472,7 +483,7 @@ export function SearchModal({
             <div className="px-4 py-10 flex flex-col items-center gap-2 text-center">
               {isQuick ? <Zap className="h-7 w-7" style={{ color: 'var(--text-warning)' }} /> : <FileSearch className="h-7 w-7" style={{ color: 'var(--text-muted)' }} />}
               <p className="text-[length:var(--fs-md)]" style={{ color: 'var(--text-muted)' }}>{isQuick ? '输入关键词快速定位项目、任务或会话' : '输入关键词搜索会话内容'}</p>
-              <p className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)', opacity: 0.7 }}>{isQuick ? '仅匹配名称与描述，响应更快' : '中文按词搜索；空格分隔关键词，同一条消息需全部包含；不支持任意半截词'}</p>
+              <p className="text-[length:var(--fs-xs)]" style={{ color: 'var(--text-muted)', opacity: 0.7 }}>{isQuick ? '仅匹配名称与描述，响应更快' : `${userOnly ? '仅搜索用户输入（每组开头的消息）；' : ''}中文按词搜索；空格分隔关键词，同一条消息需全部包含；不支持任意半截词`}</p>
             </div>
           ) : isQuick ? (
             quickResults.projects.length === 0 ? (
@@ -552,7 +563,7 @@ export function SearchModal({
               {loading && results.length === 0 ? '正在搜索…' : ''}
               {searched && results.length > 0 ? `命中 ${results.length} 个会话${loading ? '…' : ''}` : ''}
               {meta?.took_ms != null ? ` · ${meta.took_ms} ms` : ''}
-              {caseSensitive || wholeWord ? ` · ${[caseSensitive ? '区分大小写' : '', wholeWord ? '全字匹配' : ''].filter(Boolean).join(' / ')}` : ''}
+              {caseSensitive || wholeWord || userOnly ? ` · ${[userOnly ? '仅用户输入' : '', caseSensitive ? '区分大小写' : '', wholeWord ? '全字匹配' : ''].filter(Boolean).join(' / ')}` : ''}
             </span>
             {meta?.indexing && <span role="status" style={{ color: 'var(--text-warning)' }}>正在建立历史索引，结果暂不完整</span>}
             {!!meta?.unavailable && <span role="status" style={{ color: 'var(--text-warning)' }}>{meta.unavailable} 个会话历史尚未归集</span>}

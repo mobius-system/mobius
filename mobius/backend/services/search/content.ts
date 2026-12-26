@@ -2,7 +2,7 @@ const Segmenter = (Intl as any).Segmenter;
 if (!Segmenter) throw new Error('全文搜索需要支持 Intl.Segmenter 的 Node.js');
 const segmenter = new Segmenter('zh', { granularity: 'word' });
 
-export type SearchOptions = { caseSensitive?: boolean; wholeWord?: boolean };
+export type SearchOptions = { caseSensitive?: boolean; wholeWord?: boolean; userOnly?: boolean };
 
 export function searchWords(text: string): string[] {
   const words = new Set<string>();

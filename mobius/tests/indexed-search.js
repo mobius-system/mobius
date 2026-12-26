@@ -4,7 +4,7 @@ const { initializeSearchIndex, indexBatch, queryIndex } = require('../backend/se
 const { parseSearchQuery, extractSearchContent, matchingSnippet, searchWords } = require('../backend/services/search/content')
 
 const db = new Database(':memory:')
-db.exec(`CREATE TABLE entries(session_id TEXT,uuid TEXT,seq INTEGER,ts INTEGER,json TEXT);
+db.exec(`CREATE TABLE entries(session_id TEXT,uuid TEXT,seq INTEGER,ts INTEGER,json TEXT,round_opener INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE ingest_state(session_id TEXT PRIMARY KEY,error TEXT);`)
 initializeSearchIndex(db)
 const allowed = new Set(['inside', 'old-session'])
@@ -13,9 +13,9 @@ assert.strictEqual(extractSearchContent({ message: { content: [
   { type: 'text', text: '图片说明文字' }
 ] } }).text, '图片说明文字')
 assert.ok(!extractSearchContent({ payload: { type: 'function_call_output', output: '截图 data:image/png;base64,QUJDRA== 完成' } }).text.includes('QUJDRA'))
-function add(session, uuid, text) {
-  db.prepare('INSERT INTO entries VALUES(?,?,?,?,?)').run(session, uuid, 1, Date.now(),
-    JSON.stringify({ type: 'user', message: { role: 'user', content: text } }))
+function add(session, uuid, text, opener = 0) {
+  db.prepare('INSERT INTO entries VALUES(?,?,?,?,?,?)').run(session, uuid, 1, Date.now(),
+    JSON.stringify({ type: 'user', message: { role: 'user', content: text } }), opener)
 }
 function search(query, options = {}) {
   return queryIndex(db, { query, sessionIds: [...allowed], limit: 50, maxFragments: 3, ...options })
@@ -64,6 +64,14 @@ assert.strictEqual(search('数据库 修复').hits.length, 0)
 add('inside', 'new', '新增中文内容，修复连接问题')
 drain()
 assert.strictEqual(search('修复 连接').hits[0].fragments[0].uuid, 'new')
+// 「仅用户输入」(userOnly): 只有每组开头的消息 (round_opener=1) 算命中, 同词出现在回复里不算.
+// "User only" (userOnly): only a group's opening message (round_opener=1) may match; the same
+// words inside a reply do not.
+add('inside', 'opener-hit', '用户提问 含有 连接 关键词', 1)
+add('inside', 'reply-hit', '助手回复 含有 连接 关键词', 0)
+drain()
+assert.deepStrictEqual(search('连接 关键词').hits[0].fragments.map(item => item.uuid).sort(), ['opener-hit', 'reply-hit'])
+assert.deepStrictEqual(search('连接 关键词', { userOnly: true }).hits[0].fragments.map(item => item.uuid), ['opener-hit'])
 const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name='history_search_fts'").get().sql
 assert.ok(sql.includes("content=''"), 'index must not store another copy of message text')
 // 「尚未归集」只算真能归集但还没归的: 无状态行和 error 行计入, 已入库的不计;
