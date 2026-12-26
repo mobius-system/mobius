@@ -299,7 +299,7 @@
         });
       }).then(function () {
         textarea.value = '';
-        setStatus('提交成功，感谢反馈！', 'ok');
+        setStatus('提交成功，感谢反馈！请等待5分钟，点击右侧的刷新按钮查看解决进度。', 'ok');
         try { positionPanel(); } catch (e) {}
         refreshGraph();
       }).catch(function (err) {
