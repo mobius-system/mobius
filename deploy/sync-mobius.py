@@ -122,8 +122,8 @@ class Yiteam(Deployment):
     def head(self):
         return self.sh("cd /app && GIT_OPTIONAL_LOCKS=0 git rev-parse HEAD").strip()
 
-    def tracked_dirty(self):
-        return int(self.sh("cd /app && GIT_OPTIONAL_LOCKS=0 git status --porcelain | grep -vc '^??' || true").strip() or 0)
+    def dirty_tracked(self):
+        return _dirty_tracked(self, "cd /app")
 
 
 class Host7254(Deployment):
@@ -144,8 +144,14 @@ class Host7254(Deployment):
     def head(self):
         return self.sh(f"cd {self.repo} && GIT_OPTIONAL_LOCKS=0 git rev-parse HEAD").strip()
 
-    def tracked_dirty(self):
-        return int(self.sh(f"cd {self.repo} && GIT_OPTIONAL_LOCKS=0 git status --porcelain | grep -vc '^??' || true").strip() or 0)
+    def dirty_tracked(self):
+        return _dirty_tracked(self, f"cd {self.repo}")
+
+
+def _dirty_tracked(dep, repo_cmd):
+    """Names of tracked files modified on the remote (untracked files are ignored)."""
+    out = dep.sh(f"{repo_cmd} && GIT_OPTIONAL_LOCKS=0 git status --porcelain | grep -v '^??' | sed -E 's/^.. //' | sed -E 's/.* -> //' || true")
+    return {l.strip() for l in out.splitlines() if l.strip()}
 
 
 def _q(s):
@@ -281,10 +287,10 @@ def ship_code(dep, target, remote_head):
     tracking = f"git update-ref refs/remotes/origin/main {target}" if dep.name == "7254" else "true"
     out = dep.sh(
         f"set -e; {repo_cmd}; git bundle verify {remote_bundle} >/dev/null 2>&1; "
-        f"[ \"$(git status --porcelain | grep -vc '^??' || true)\" = 0 ] || {{ echo 'tracked files are dirty, refusing to switch'; exit 3; }}; "
         f"git fetch -q {remote_bundle} refs/heads/{ship_branch}:refs/heads/sync-in; "
         f"[ \"$(git merge-base --is-ancestor HEAD sync-in && echo yes)\" = yes ] || {{ echo 'not a fast-forward'; exit 4; }}; "
-        f"git merge --ff-only sync-in | tail -1; git branch -D sync-in >/dev/null; git branch -f dev {target}; {tracking}; "
+        f"merge_out=$(git merge --ff-only sync-in 2>&1) || {{ echo \"$merge_out\" | tail -3; exit 5; }}; echo \"$merge_out\" | tail -1; "
+        f"git branch -D sync-in >/dev/null; git branch -f dev {target}; {tracking}; "
         f"echo \"HEAD=$(git rev-parse --short HEAD)\"; rm -f {remote_bundle}"
     )
     log("  " + out.strip().replace("\n", "\n  "))
@@ -421,8 +427,13 @@ def main():
                 if subprocess.run(["git", "merge-base", "--is-ancestor", remote_head, target], cwd=ROOT).returncode != 0:
                     raise Fail(f"remote HEAD {remote_head[:8]} is not an ancestor of the target; this is a merge, not a sync")
                 has_ddl = content_checks(remote_head, target, name, args.skip_checks)
-                if dep.tracked_dirty():
-                    raise Fail("tracked files are modified on the remote; commit or stash them there first")
+                dirty = dep.dirty_tracked()
+                incoming = set(git("diff", "--name-only", remote_head, target).splitlines())
+                clash = sorted(dirty & incoming)
+                if clash:
+                    raise Fail("tracked files modified on the remote would be overwritten by the sync; commit or stash them there first: " + ", ".join(clash[:8]))
+                if dirty:
+                    log(f"  remote has {len(dirty)} tracked modification(s) outside the sync range (left alone)")
                 backup_remote(dep, has_ddl, os.path.join(LOCAL_BACKUPS, f"{name}-{STAMP}"))
                 ship_code(dep, target, remote_head)
             if name == "7254" and not args.no_ext:
