@@ -131,7 +131,8 @@ function extractToken(req: Request): string | undefined {
 }
 
 const AUTH_COOKIE_NAME = 'cc-token';
-const AUTH_COOKIE_OPTIONS = { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: 7 * 24 * 60 * 60 * 1000 };
+const AUTH_COOKIE_ATTRS = { httpOnly: true, sameSite: 'lax' as const, path: '/' };
+const AUTH_COOKIE_OPTIONS = { ...AUTH_COOKIE_ATTRS, maxAge: 7 * 24 * 60 * 60 * 1000 };
 
 function extractCookieToken(req: Request): string | undefined {
   const match = String(req.headers.cookie || '').match(/(?:^|;\s*)cc-token=([^;]+)/);
@@ -145,9 +146,10 @@ function rememberAuthCookie(res: Response, token: string | undefined): void {
 }
 
 /* Expire the httpOnly auth cookie. Extension access (optionalAuthUser) falls back to this cookie, so an
- * extension page can only really sign out when the server clears it; dropping the local token is not enough. */
+ * extension page can only really sign out when the server clears it; dropping the local token is not enough.
+ * maxAge must be omitted here: the serializer recomputes Expires from maxAge and would re-extend the cookie. */
 export function clearAuthCookie(res: Response): void {
-  try { res.clearCookie(AUTH_COOKIE_NAME, AUTH_COOKIE_OPTIONS); } catch { /* cookie helper unavailable */ }
+  try { res.clearCookie(AUTH_COOKIE_NAME, AUTH_COOKIE_ATTRS); } catch { /* cookie helper unavailable */ }
 }
 
 // docker 隔离的心跳: 任意带 JWT 的鉴权请求都会续命/创建该用户的沙箱容器 (方案 A, 2026-10-13).
