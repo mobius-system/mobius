@@ -684,6 +684,7 @@ interface HttpError extends Error {
 function createExtensionSkeleton({ extensionName, displayName, description }: ExtensionSkeletonArgs): ExtensionSkeletonResult {
   // 局部 require 以避免顶层导入未迁移的 .js service
   const { EXTENSION_ROOT } = require('../config');
+  const { DEFAULT_RSI_LEADING_PROMPT } = require('../services/extension-manifest');
   const extRoot = path.join(EXTENSION_ROOT, extensionName);
   if (fs.existsSync(extRoot)) {
     throw Object.assign(new Error(`拓展目录已存在：mobius/extension/${extensionName}/`), { statusCode: 400 }) as HttpError;
@@ -696,7 +697,11 @@ function createExtensionSkeleton({ extensionName, displayName, description }: Ex
     display_name: safeDisplayName,
     description: safeDescription,
     version: '0.1.0',
-    rsi: { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: '' },
+    // leading_prompt 写入真正的默认提示词: 留空会被归一化回落到默认, 但磁盘上写着 "" 会让人以为
+    // 引导提示词是关掉的, 而实际上访客反馈原文会被直接喂给管理员 Agent.
+    // Write the real default: a blank is normalized back to the default, but "" on disk reads as
+    // "prompt disabled" while raw guest feedback is in fact handed straight to the admin agent.
+    rsi: { enable: false, rsi_issue: '', rsi_session: '', leading_prompt: DEFAULT_RSI_LEADING_PROMPT },
   };
 
   fs.mkdirSync(path.join(extRoot, 'backend'), { recursive: true });
@@ -2755,8 +2760,12 @@ router.get('/:id/extension-rsi-config', auth, (req: express.Request, res: expres
       }
     }
     res.json({ ok: true, config, can_edit: user.role === 'admin' || role === 'owner' || role === 'developer', issues, sessions });
-  } catch (e) {
-    res.status(500).json({ error: (e as Error).message || '读取 RSI 配置失败' });
+  } catch (e: any) {
+    // 字段类型写错时 normalizeRsiConfig 抛的是 400. 一律回 500 会让面板永远渲染不出表单,
+    // 管理员只能去改磁盘上的 extension.json, 只能靠猜. 保留原始状态码.
+    // A bad field type throws with status 400. Collapsing everything to 500 means the panel never
+    // renders its form and the admin can only guess at the file on disk. Keep the original status.
+    res.status(e?.status || 500).json({ error: e?.message || '读取 RSI 配置失败' });
   }
 });
 
