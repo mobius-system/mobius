@@ -138,7 +138,7 @@ class Host7254(Deployment):
     ssh = SSH_BASE + ["7.254"]
     db_files = ["process.env.HOME + '/mobius/host_data/data/mobuis.db'"]
     node_modules = "process.env.HOME + '/mobius/mobius/node_modules/better-sqlite3'"
-    pm2 = "pm2"
+    pm2 = "npx --no-install pm2"  # pm2 is a local dependency of the app; only node lives in the nvm bin dir
 
     def sh(self, script, stdin=None, timeout=900, check=True):
         # non-interactive ssh shells do not load nvm from .bashrc, so node is put on PATH explicitly
@@ -334,11 +334,13 @@ def sync_extensions(dep, ext_names, allow_create, include_config):
 def deploy(dep, target, files, force_full):
     """pm2 reload for code-only changes, start.py --detach when the build or wiring changed."""
     if force_full or any(f in FULL_DEPLOY_FILES or f.startswith(FULL_DEPLOY_PREFIXES) for f in files):
-        log("  deploy: start.py --detach (frontend/env/start scripts in range)")
-        dep.sh(f"cd {dep.repo} && python3 start.py --detach 2>&1 | grep -E 'online|errored|stopped|failed' | head -4", timeout=1200)
+        log("deploy: start.py --detach (frontend/env/start scripts in range)")
+        # the remote keeps the exit code and prints the tail of its own log, so a failed start is reported immediately
+        dep.sh(f"cd {dep.repo} && python3 start.py --detach >/tmp/sync-start-{STAMP}.log 2>&1; rc=$?; grep -E 'online|errored|stopped|failed|Error' /tmp/sync-start-{STAMP}.log | head -4; exit $rc", timeout=1200)
         return "full"
-    log("  deploy: pm2 reload (code-only change)")
-    dep.sh(f"cd {dep.app_dir} && {dep.pm2} reload mobius-system mobius-system-tokenproxy 2>&1 | grep -E 'online|errored|stopped' | head -3")
+    log("deploy: pm2 reload (code-only change)")
+    out = dep.sh(f"cd {dep.app_dir} && {dep.pm2} reload mobius-system mobius-system-tokenproxy 2>&1 || {{ cd {dep.app_dir} && {dep.pm2} reload mobius-system mobius-system-tokenproxy 2>&1; exit 1; }}")
+    log("  " + " | ".join(l.strip() for l in out.splitlines() if "online" in l or "errored" in l or "stopped" in l)[:400])
     return "reload"
 
 
@@ -359,10 +361,15 @@ def sync_deployment(dep, target, args):
     remote_head = dep.head()
     if remote_head == target:
         log(f"already at {target[:8]}")
+        running = dep.health()
         if args.no_deploy:
             pass
-        elif not dep.health().startswith(target[:7]):
-            deploy(dep, target, [], True)  # same code but the service runs something else: full restart
+        elif not running.startswith(target[:7]):
+            # checkout is current but the service still runs an older commit: restart for the files between them
+            running_full = git("rev-parse", "--verify", "--quiet", running + "^{commit}", check=False).strip() if len(running) >= 7 else ""
+            files = git("diff", "--name-only", running_full, target).splitlines() if running_full and is_ancestor(running_full, target) else []
+            log(f"service runs {running or 'n/a'}; restarting for {len(files) or 'unknown count of'} changed file(s)")
+            deploy(dep, target, files, not files)
     else:
         if subprocess.run(["git", "cat-file", "-e", remote_head], cwd=ROOT, capture_output=True).returncode != 0:
             raise Fail(f"remote HEAD {remote_head[:8]} is unknown locally; fetch it first (this is a merge, not a sync)")
