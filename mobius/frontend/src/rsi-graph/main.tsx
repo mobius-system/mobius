@@ -70,6 +70,7 @@ function RsiProgressApp() {
     missingHint: '提交反馈后，管理员 Agent 的处理进度会显示在这里（每 60 秒自动刷新）',
     pollMs: POLL_MS,
     refreshMessage: REFRESH_MESSAGE,
+    minimap: false,
   }), [extensionName])
   return <ResearchGraphCanvas source={source} />
 }

@@ -86,6 +86,9 @@ export interface GraphSource {
   // 收到 data.type 等于该值的 window message 时静默刷新 (面板提交反馈后立即拉一次)
   // A window message whose data.type equals this value triggers a silent refresh
   refreshMessage?: string
+  // 是否显示小地图 (默认显示); 小容器里会盖住节点, 拓展 RSI 面板关掉
+  // Show the minimap (default on); it covers nodes in small containers, so the RSI panel turns it off
+  minimap?: boolean
 }
 
 const DEFAULT_TEXT_NODE_WIDTH = 280
@@ -108,7 +111,10 @@ type TextNodeSettings = {
 }
 
 type LayoutMode = 'grid' | 'hierarchy'
-const DEFAULT_LAYOUT_MODE: LayoutMode = 'grid'
+const LAYOUT_MODES: LayoutMode[] = ['grid', 'hierarchy']
+// 默认层级布局 (dagre 自上而下); 方格布局需手动切换. Research 页与拓展 RSI 面板共用此默认值
+// Hierarchy (dagre top-down) is the default; the grid layout is opt-in. Shared by the Research page and the RSI panel
+const DEFAULT_LAYOUT_MODE: LayoutMode = 'hierarchy'
 
 // ChatGPT 风格: 只保留单一温和动画 (fade-up). 多种特效已收敛, 减少视觉负担.
 type ReplayEffect = 'fade'
@@ -141,23 +147,31 @@ function ringColorFor(effects: VisualEffect[]): string | undefined {
   return undefined
 }
 
-function posStorageKey(storageKey: string) {
-  return `rg-pos:${storageKey}`
+// 节点位置按布局模式分开存: 切换模式 / 默认模式变更时不会把另一种布局的坐标套到当前布局上
+// Positions are stored per layout mode so switching modes (or changing the default) never reuses the other layout's coordinates
+function posStorageKey(storageKey: string, mode: LayoutMode) {
+  return `rg-pos:${storageKey}:${mode}`
 }
 
-function loadPositions(storageKey: string): Record<string, { x: number; y: number }> {
+function loadPositions(storageKey: string, mode: LayoutMode): Record<string, { x: number; y: number }> {
   try {
-    const raw = localStorage.getItem(posStorageKey(storageKey))
+    const raw = localStorage.getItem(posStorageKey(storageKey, mode))
     return raw ? JSON.parse(raw) : {}
   } catch {
     return {}
   }
 }
 
-function savePositions(storageKey: string, positions: Record<string, { x: number; y: number }>) {
+function savePositions(storageKey: string, mode: LayoutMode, positions: Record<string, { x: number; y: number }>) {
   try {
-    localStorage.setItem(posStorageKey(storageKey), JSON.stringify(positions))
+    localStorage.setItem(posStorageKey(storageKey, mode), JSON.stringify(positions))
   } catch {}
+}
+
+function clearPositions(storageKey: string) {
+  LAYOUT_MODES.forEach((mode) => {
+    try { localStorage.removeItem(posStorageKey(storageKey, mode)); } catch { /* ignore */ }
+  })
 }
 
 function dagreLayout(nodes: GraphNode[], edges: GraphEdge[], nodeSize: TextNodeSettings) {
@@ -510,7 +524,7 @@ function GraphInner({ source }: { source: GraphSource }) {
     const { nodes: rawNodes, edges: rawEdges } = dataRef.current
     const imageSrc = sourceRef.current.imageUrl
     const markdown = sourceRef.current.markdown || {}
-    const saved = forceAuto ? {} : loadPositions(storageKey)
+    const saved = forceAuto ? {} : loadPositions(storageKey, mode)
     const imgSizes = imgSizeRef.current
     const auto = computeLayout(mode, rawNodes, rawEdges, textNodeSettings)
     const horizontal = mode === 'grid'
@@ -603,7 +617,7 @@ function GraphInner({ source }: { source: GraphSource }) {
     }))
 
     positionsRef.current = merged
-    if (forceAuto) savePositions(storageKey, merged)
+    if (forceAuto) savePositions(storageKey, mode, merged)
     setNodes([...regular, ...imageNodes])
     setEdges([...parentEdges, ...imageEdges])
   }, [storageKey, persistImgSize, setNodes, setEdges, textNodeSettings])
@@ -673,7 +687,7 @@ function GraphInner({ source }: { source: GraphSource }) {
 
   const onNodeDragStop = useCallback((_e: any, node: Node) => {
     positionsRef.current = { ...positionsRef.current, [node.id]: node.position }
-    savePositions(storageKey, positionsRef.current)
+    savePositions(storageKey, modeRef.current, positionsRef.current)
   }, [storageKey])
 
   const relayout = useCallback((mode: LayoutMode) => {
@@ -685,7 +699,7 @@ function GraphInner({ source }: { source: GraphSource }) {
   }, [buildNodes, storageKey, fitView, stopReplay])
 
   const resetLayout = useCallback(() => {
-    localStorage.removeItem(posStorageKey(storageKey))
+    clearPositions(storageKey)
     relayout(modeRef.current)
   }, [storageKey, relayout])
 
@@ -898,7 +912,9 @@ function GraphInner({ source }: { source: GraphSource }) {
       >
         <Background gap={18} color="var(--border-color)" />
         <Controls showInteractive={false} />
-        <MiniMap pannable zoomable className="rg-minimap" style={{ background: 'var(--bg-secondary)' }} />
+        {source.minimap !== false && (
+          <MiniMap pannable zoomable className="rg-minimap" style={{ background: 'var(--bg-secondary)' }} />
+        )}
       </ReactFlow>
     </div>
   )
