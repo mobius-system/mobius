@@ -290,8 +290,11 @@ def ship_code(dep, target, remote_head):
     log("  " + out.strip().replace("\n", "\n  "))
 
 
-def sync_extensions(dep, ext_names, allow_create=False):
-    """rsync untracked extension directories (7254 only); a directory missing on the target is created only when explicitly requested."""
+def sync_extensions(dep, ext_names, allow_create=False, include_config=False):
+    """rsync untracked extension directories (7254 only); a directory missing on the target is created only when explicitly requested.
+
+    extension.json is deployment configuration (open/guest policy, RSI issue and session ids, model wiring) and is
+    never overwritten unless --include-ext-config is given; a difference is only reported."""
     synced = []
     absent = []
     for name in ext_names:
@@ -305,6 +308,11 @@ def sync_extensions(dep, ext_names, allow_create=False):
             absent.append(name)
             continue
         rs = ["rsync", "-rlpt", "--itemize-changes", "--exclude", "node_modules", "--exclude", ".git", "--exclude", ".deploy*", "--exclude", "*.log"]
+        if not include_config:
+            rs += ["--exclude", "extension.json"]
+            cfg = run(["rsync", "-rlpt", "--dry-run", "--itemize-changes", "-e", " ".join(SSH_BASE), os.path.join(local, "extension.json"), f"7.254:{remote_dir}/extension.json"]).splitlines()
+            if any("extension.json" in l for l in cfg):
+                log(f"  extension {name}: extension.json differs (deployment config: left alone on {dep.name})")
         rscmd = rs + ["-e", " ".join(SSH_BASE)]
         dry = run(rscmd + ["--dry-run", local + "/", f"7.254:{remote_dir}/"]).splitlines()
         changes = [l for l in dry if not l.startswith(".d") and l.strip()]
@@ -376,6 +384,7 @@ def main():
     ap.add_argument("--target", default="main", help="commit / ref to sync (default: main)")
     ap.add_argument("--ext", action="append", default=None, help="untracked extension dir to rsync to 7254 (repeatable; default: every untracked dir present on both sides)")
     ap.add_argument("--no-ext", action="store_true", help="do not touch untracked extension dirs")
+    ap.add_argument("--include-ext-config", action="store_true", help="also overwrite extension.json of synced extensions (deployment config; off by default)")
     ap.add_argument("--no-deploy", action="store_true", help="update checkouts only, do not run start.py")
     ap.add_argument("--skip-checks", action="store_true", help="skip the commit content checks")
     ap.add_argument("--allow-dirty", action="store_true", help="allow uncommitted local changes (they are not synced)")
@@ -417,7 +426,7 @@ def main():
                 backup_remote(dep, has_ddl, os.path.join(LOCAL_BACKUPS, f"{name}-{STAMP}"))
                 ship_code(dep, target, remote_head)
             if name == "7254" and not args.no_ext:
-                sync_extensions(dep, ext_names, allow_create=args.ext is not None)
+                sync_extensions(dep, ext_names, allow_create=args.ext is not None, include_config=args.include_ext_config)
             results[name] = "ok" if deploy_and_verify(dep, target, not args.no_deploy) else "ok (no deploy)"
             if name == "yiteam":
                 yiteam_done = True
