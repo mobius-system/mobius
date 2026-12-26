@@ -38,7 +38,9 @@ STAMP = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
 LOCAL_BACKUPS = os.path.expanduser("~/.mobius-backups")
 CACHE_DIR = os.path.expanduser("~/.cache/mobius-sync")
 CHECKED_TIP = os.path.join(CACHE_DIR, "checked-tip")
-SSH_BASE = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes"]
+# one master connection per host is reused by every ssh and rsync call of the run (saves a handshake per command)
+SSH_BASE = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes",
+            "-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", "ControlPath=" + os.path.expanduser("~/.ssh/cm-%C")]
 
 NAME_RE = re.compile("[一-鿿]")
 AI_RE = re.compile("claude|anthropic|codex|openai|chatgpt|gpt-?[0-9]|copilot|gemini|co-authored-by|generated with|cursoragent", re.I)
