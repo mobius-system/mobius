@@ -144,6 +144,12 @@ function rememberAuthCookie(res: Response, token: string | undefined): void {
   try { res.cookie(AUTH_COOKIE_NAME, token, AUTH_COOKIE_OPTIONS); } catch { /* cookie helper unavailable */ }
 }
 
+/* Expire the httpOnly auth cookie. Extension access (optionalAuthUser) falls back to this cookie, so an
+ * extension page can only really sign out when the server clears it; dropping the local token is not enough. */
+export function clearAuthCookie(res: Response): void {
+  try { res.clearCookie(AUTH_COOKIE_NAME, AUTH_COOKIE_OPTIONS); } catch { /* cookie helper unavailable */ }
+}
+
 // docker 隔离的心跳: 任意带 JWT 的鉴权请求都会续命/创建该用户的沙箱容器 (方案 A, 2026-10-13).
 function touchIsolationHeartbeat(dbUser: unknown): void {
   try {

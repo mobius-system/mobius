@@ -7,7 +7,7 @@
  * /api/ext/* with an allowlist and extension-access checks.
  */
 import express from 'express';
-import { authOrQuery } from '../middleware/auth';
+import { authOrQuery, clearAuthCookie } from '../middleware/auth';
 import { getGuestAgentForRequester, requireExtensionAccess } from '../services/extension-guest-agent';
 import { Sessions } from '../repositories/sessions';
 import { Projects } from '../repositories/projects';
@@ -49,14 +49,14 @@ function checkExtensionSessionAccess(req: any, sessionId: string): { status: num
   return null;
 }
 
-/* /api/ext/auth/{config,branding,me,external/start,external/callback} and login/exchange (same behavior as /api/auth). */
+/* /api/ext/auth/{config,branding,me,external/start,external/callback} and login/exchange (same behavior as /api/auth), plus logout. */
 export const extensionAuthRouter = express.Router();
 extensionAuthRouter.use((req, res, next) => {
   const allowed = (req.method === 'GET' && (
     req.path === '/config' || req.path === '/branding' || req.path === '/me'
     || req.path === '/external/start' || req.path === '/external/callback'
   ))
-    || (req.method === 'POST' && (req.path === '/login' || req.path === '/external/exchange'));
+    || (req.method === 'POST' && (req.path === '/login' || req.path === '/external/exchange' || req.path === '/logout'));
   if (!allowed) {
     res.status(404).json({ error: '未找到拓展接口' });
     return;
@@ -66,6 +66,13 @@ extensionAuthRouter.use((req, res, next) => {
 extensionAuthRouter.get('/me', authOrQuery, (req: express.Request, res: express.Response) => {
   res.set('Cache-Control', 'private, no-store');
   res.json((req as any).user);
+});
+/* POST /api/ext/auth/logout — expire the httpOnly cc-token cookie. Extension access falls back to that cookie,
+ * so an extension page needs the server to clear it before dropping its local token; no auth required (idempotent). */
+extensionAuthRouter.post('/logout', (req: express.Request, res: express.Response) => {
+  clearAuthCookie(res);
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true });
 });
 extensionAuthRouter.use(authRouter);
 
