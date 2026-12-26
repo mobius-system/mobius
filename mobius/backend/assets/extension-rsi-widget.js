@@ -22,6 +22,10 @@
   var PANEL_TITLE = 'RSI面板';
   var GRAPH_PATH = '/extension/_ext/rsi-graph/index.html';
   var GRAPH_URL = EXT_NAME ? GRAPH_PATH + '?extension_name=' + encodeURIComponent(EXT_NAME) : GRAPH_PATH;
+  // 稳定版入口: 后端仅在当前拓展不带 -stable 后缀且已注册同名 -stable 拓展时下发, 为空则不渲染按钮
+  // Stable twin entry: the backend only sets it when this extension lacks the -stable suffix and a
+  // registered "<name>-stable" twin exists; empty means the button is not rendered
+  var STABLE_URL = String(cfg.stable_url || '');
   // 与 src/rsi-graph/main.tsx 的 REFRESH_MESSAGE 一致: 提交反馈成功后让进度图立即拉一次
   // Must match REFRESH_MESSAGE in src/rsi-graph/main.tsx: refresh the graph right after a feedback is sent
   var GRAPH_REFRESH_MESSAGE = 'mobius-rsi-graph-refresh';
@@ -153,6 +157,7 @@
       '  <div class="mobius-rsi-title">' + INFINITY_SVG + '<span>' + PANEL_TITLE + '</span></div>',
       '  <div class="mobius-rsi-head-actions">',
       '    <a class="mobius-rsi-open" href="' + GRAPH_URL + '" target="_blank" rel="noreferrer" title="在新标签页中打开处理进度图">进度图 ↗</a>',
+      STABLE_URL ? '    <a class="mobius-rsi-open" href="' + STABLE_URL + '" target="_blank" rel="noreferrer" title="在新标签页中打开稳定版（不含自主改进）">前往稳定版</a>' : '',
       '    <button type="button" class="mobius-rsi-x" aria-label="关闭">✕</button>',
       '  </div>',
       '</div>',
