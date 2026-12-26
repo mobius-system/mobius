@@ -282,13 +282,13 @@ def ship_code(dep, target, remote_head):
     with open(bundle, "rb") as f:
         dep.sh(f"cat > {remote_bundle}", stdin=f.read())
     os.remove(bundle)
-    tracking = f"git update-ref refs/remotes/origin/main {target};" if dep.name == "7254" else "true;"
+    tracking = f"git update-ref refs/remotes/origin/main {target};" if dep.name == "7254" else ":"
     out = dep.sh(
         f"set -e; cd {dep.repo}; git bundle verify {remote_bundle} >/dev/null 2>&1; "
         f"git fetch -q {remote_bundle} refs/heads/{ship_branch}:refs/heads/{ship_branch}; "
         f"[ \"$(git merge-base --is-ancestor HEAD {ship_branch} && echo yes)\" = yes ] || {{ echo 'not a fast-forward'; exit 4; }}; "
         f"merge_out=$(git merge --ff-only {ship_branch} 2>&1) || {{ echo \"$merge_out\" | tail -3; exit 5; }}; echo \"$merge_out\" | tail -1; "
-        f"git branch -D {ship_branch} >/dev/null; git branch -f dev {target} {tracking} echo \"HEAD=$(git rev-parse --short HEAD)\"; rm -f {remote_bundle}"
+        f"git branch -D {ship_branch} >/dev/null; git branch -f dev {target}; {tracking} echo \"HEAD=$(git rev-parse --short HEAD)\"; rm -f {remote_bundle}"
     )
     return out.strip().replace("\n", " | ")
 
