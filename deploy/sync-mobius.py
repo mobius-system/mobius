@@ -340,7 +340,9 @@ def deploy(dep, target, files, force_full):
         return "full"
     log("deploy: pm2 reload (code-only change)")
     out = dep.sh(f"cd {dep.app_dir} && {dep.pm2} reload mobius-system mobius-system-tokenproxy 2>&1 || {{ cd {dep.app_dir} && {dep.pm2} reload mobius-system mobius-system-tokenproxy 2>&1; exit 1; }}")
-    log("  " + " | ".join(l.strip() for l in out.splitlines() if "online" in l or "errored" in l or "stopped" in l)[:400])
+    summary = " | ".join(l.strip() for l in out.splitlines() if "online" in l or "errored" in l or "stopped" in l)
+    if summary:
+        log("  " + summary[:400])
     return "reload"
 
 
