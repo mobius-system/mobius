@@ -290,16 +290,18 @@ def ship_code(dep, target, remote_head):
     log("  " + out.strip().replace("\n", "\n  "))
 
 
-def sync_extensions(dep, ext_names):
-    """rsync untracked extension directories that exist on both sides (7254 only)."""
+def sync_extensions(dep, ext_names, allow_create=False):
+    """rsync untracked extension directories (7254 only); a directory missing on the target is created only when explicitly requested."""
     synced = []
     absent = []
     for name in ext_names:
         local = os.path.join(ROOT, "mobius", "extension", name)
         if not os.path.isdir(local):
+            log(f"  extension {name}: not present locally, skipped")
             continue
         remote_dir = f"{dep.repo}/mobius/extension/{name}"
-        if dep.sh(f"test -d {remote_dir} && echo yes || echo no").strip() != "yes":
+        existed = dep.sh(f"test -d {remote_dir} && echo yes || echo no").strip() == "yes"
+        if not existed and not allow_create:
             absent.append(name)
             continue
         rs = ["rsync", "-rlpt", "--itemize-changes", "--exclude", "node_modules", "--exclude", ".git", "--exclude", ".deploy*", "--exclude", "*.log"]
@@ -309,9 +311,13 @@ def sync_extensions(dep, ext_names):
         if not changes:
             log(f"  extension {name}: up to date")
             continue
-        dep.sh(f"set -e; B=$HOME/mobius-backup-{STAMP}; mkdir -p $B; tar cf $B/ext-{name}-before.tar -C {dep.repo}/mobius/extension {name}")
+        if existed:
+            dep.sh(f"set -e; B=$HOME/mobius-backup-{STAMP}; mkdir -p $B; tar cf $B/ext-{name}-before.tar -C {dep.repo}/mobius/extension {name}")
         run(rscmd + [local + "/", f"7.254:{remote_dir}/"])
-        log(f"  extension {name}: {len(changes)} file(s) updated: " + ", ".join(l.split()[-1] for l in changes[:6]))
+        if existed:
+            log(f"  extension {name}: {len(changes)} file(s) updated: " + ", ".join(l.split()[-1] for l in changes[:6]))
+        else:
+            log(f"  extension {name}: created ({len(changes)} files)")
         synced.append(name)
     if absent:
         log(f"  extensions not present on {dep.name} (left alone): {', '.join(absent)}")
@@ -411,7 +417,7 @@ def main():
                 backup_remote(dep, has_ddl, os.path.join(LOCAL_BACKUPS, f"{name}-{STAMP}"))
                 ship_code(dep, target, remote_head)
             if name == "7254" and not args.no_ext:
-                sync_extensions(dep, ext_names)
+                sync_extensions(dep, ext_names, allow_create=args.ext is not None)
             results[name] = "ok" if deploy_and_verify(dep, target, not args.no_deploy) else "ok (no deploy)"
             if name == "yiteam":
                 yiteam_done = True
