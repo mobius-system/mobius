@@ -1902,7 +1902,9 @@ function pruneUnresolvableContextItems(snapshot: any, user: AnyUser, session: An
     // 合成记忆「本任务知识」不入记忆库, 按文件在不在判.
     if (id.startsWith(ISSUE_KNOWLEDGE_ID_PREFIX)) return issueKnowledgeLive && !!issue && canReadIssue(user, issue);
     try {
-      const live = Memories.findById(id) as any;
+      // 旧目录 id (项目知识随创建者 id 迁移过目录) 回落到同项目同 slug 的现存那条, 不误判成已删除
+      // Fall back to the live sibling so a pre-migration id is not mistaken for a deleted memory
+      const live = (Memories.findById(id) || Memories.findProjectMemorySibling(id)) as any;
       return !!live && canReadContextItem(user, 'memory', live);
     } catch { return false; }
   };
@@ -2126,7 +2128,9 @@ router.post('/:id/emphasize', auth, async (req: express.Request, res: express.Re
     messageContent = `用户要求你重视 ${relPath} 文件中的 skill`;
   } else {
     // 记忆库条目 (user: / project: 前缀) 走库解析.
-    const memory = Memories.findById(id) as any;
+    // 旧目录 id (项目知识随创建者 id 迁移过目录) 回落到同项目同 slug 的现存那条
+    // A pre-migration directory id falls back to the live sibling with the same project + slug
+    const memory = (Memories.findById(id) || Memories.findProjectMemorySibling(id)) as any;
     let memoryBody: string | null = memory && canReadContextItem(user, 'memory', memory)
       ? (typeof memory.body === 'string' ? memory.body : '')
       : null;

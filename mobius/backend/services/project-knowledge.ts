@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as memoriesFs from './memories-fs';
 import { Projects } from '../repositories/projects';
+import { Users } from '../repositories/users';
 import {
   MAX_MEMORY_MARKDOWN_BYTES,
   formatBytes,
@@ -137,6 +138,21 @@ function readProjectKnowledgeHistoryFile(project: any, filename: any): any {
   }
 }
 
+/*
+ * Resolve the user segment of the project knowledge memory path. Memory ids and paths
+ * embed the username (see the uuid identity migration rules), while projects.created_by
+ * is a uuid since that migration: map it back so the file stays at its original location.
+ * An unmigrated created_by that is already a username, or a user row that is gone, keeps
+ * the stored value; only an empty created_by falls back to the caller-supplied username.
+ */
+function projectKnowledgeOwnerUserId(project: any, opts: any): string {
+  const createdBy = String(project?.created_by || '').trim();
+  const ownerRow = createdBy ? Users.findAnyById(createdBy) : null;
+  const username = String(ownerRow?.username || '').trim();
+  if (username) return username;
+  return createdBy || String(opts?.fallbackUserId || '').trim();
+}
+
 function syncProjectKnowledge(project: any, opts: any = {}): any {
   if (!project?.id) return { ok: false, error: '项目不存在' };
 
@@ -168,7 +184,12 @@ function syncProjectKnowledge(project: any, opts: any = {}): any {
   try { body = fs.readFileSync(sourcePath, 'utf8'); }
   catch (e) { return { ok: false, error: `读取项目知识文件失败: ${e.message}`, path: sourcePath, memory_name: memoryName }; }
 
-  const ownerUserId = (project.created_by || opts.fallbackUserId || '').trim();
+  // memory 路径的用户段一律是 username (与其它 memory / skill 一致). created_by 迁成 uuid 后若直接
+  // 拿来拼路径, 同步会把文件写到 user=<uuid>/ 新目录, 旧目录那份仍被 listForProject 列出 → 项目知识显示两遍.
+  // The user segment of a memory path is always the username (like every other memory). Feeding the
+  // post-migration uuid created_by straight into the path moved the file to user=<uuid>/ while the
+  // old copy stayed listed, so the project knowledge showed up twice.
+  const ownerUserId = projectKnowledgeOwnerUserId(project, opts);
   if (!ownerUserId) {
     return { ok: false, error: '项目缺少创建者, 无法确定项目知识 Memory 归属', path: sourcePath, memory_name: memoryName };
   }
@@ -185,6 +206,14 @@ function syncProjectKnowledge(project: any, opts: any = {}): any {
     return { ok: false, error: result.error || '同步项目知识 Memory 失败', path: sourcePath, memory_name: memoryName };
   }
 
+  // ✨ 正式副本已落盘, 再收口其它用户目录下的同 slug 陈旧副本 (如 uuid 目录), 保证一个项目只有一份
+  // ✨ The canonical copy now exists, so collapse stale same-slug copies under other user dirs
+  const removedDuplicates = memoriesFs.removeProjectMemoryDuplicates({
+    projectId: project.id,
+    slug: PROJECT_KNOWLEDGE_SLUG,
+    keepUserId: ownerUserId,
+  });
+
   return {
     ok: true,
     synced: true,
@@ -193,6 +222,7 @@ function syncProjectKnowledge(project: any, opts: any = {}): any {
     memory_name: memoryName,
     body_length: body.length,
     memory: result.memory,
+    removed_duplicates: removedDuplicates,
   };
 }
 

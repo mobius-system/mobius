@@ -60,6 +60,7 @@
     "test:project-memberships": "node --require tsx/cjs tests/project-memberships.js",
     "test:project-deletion-policy": "node --require tsx/cjs tests/project-deletion-policy.js",
     "test:project-deletion-route": "node --require tsx/cjs tests/project-deletion-route.js",
+    "test:project-knowledge-dedupe": "node --require tsx/cjs tests/project-knowledge-dedupe.js",
     "test:agent-tmux-server": "node --require tsx/cjs tests/agent-tmux-server.js",
     "test:agent-bridge-l5": "node --require tsx/cjs tests/agent-bridge-l5.js",
     "test:claude-realtime-info": "node --require tsx/cjs tests/claude-realtime-info.js",

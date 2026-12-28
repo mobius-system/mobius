@@ -17,6 +17,7 @@ const Memories = {
   listForProject: listForProjectWithKnowledgeSync,
   listAll: memoriesFs.listAll,
   findById: memoriesFs.findById,
+  findProjectMemorySibling: memoriesFs.findProjectMemorySibling,
   create: memoriesFs.create,
   upsertProjectMemory: memoriesFs.upsertProjectMemory,
   replaceProjectAimuxRemoteInventory: memoriesFs.replaceProjectAimuxRemoteInventory,

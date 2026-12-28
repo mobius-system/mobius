@@ -194,6 +194,25 @@ function findById(id: any): any {
   return null;
 }
 
+/*
+ * Locate the live sibling of a project-scoped memory id: the memory with the same
+ * project and slug stored under a different user directory. Ids recorded before the
+ * owner id migrated (username -> uuid) stop resolving once the stale copy is removed,
+ * so callers use this to keep treating them as the memory that survives today.
+ * Returns null for other scopes or when no sibling exists.
+ */
+function findProjectMemorySibling(id: any): any {
+  const parsed = parseMemoryId(id);
+  if (!parsed || parsed.scope !== 'project' || !isSafeSlug(parsed.slug)) return null;
+  for (const memory of listForProject(parsed.projectId)) {
+    const other = parseMemoryId(memory.id);
+    // 只认其它用户目录下的同 slug 文件, 同目录就是它自己
+    // Only a same-slug file under another user directory counts; the same dir is itself
+    if (other && other.userId !== parsed.userId && other.slug === parsed.slug) return memory;
+  }
+  return null;
+}
+
 // slug 是后端生成的, 但仍要防御性校验: 只允许 [A-Za-z0-9._-], 防止 ../ 越权.
 function isSafeSlug(slug: any): boolean {
   if (typeof slug !== 'string' || !slug || slug.length > 128) return false;
@@ -286,6 +305,39 @@ function upsertProjectMemory({ userId, projectId, slug, name, description, body 
   const m = readMemoryFromFile(file);
   if (!m) return { ok: false, error: '写入后读取失败' };
   return { ok: true, memory: shapeProject(m, ownerId, targetProjectId), changed: shouldWrite };
+}
+
+/*
+ * Collapse same-slug copies of a system-synced project memory down to the single
+ * file under user=<keepUserId>/project=<projectId>/<slug>.md.
+ *
+ * The owner directory of such a memory is derived from projects.created_by, which
+ * migrated from usernames to uuids; every sync after that writes a fresh copy under
+ * the new directory while the old one stays behind, and listForProject() unions all
+ * user=* directories — so the project knowledge showed up twice in session panels.
+ * Callers must only invoke this once the kept file is known to exist (after upsert).
+ */
+function removeProjectMemoryDuplicates({ projectId, slug, keepUserId }: any): number {
+  const targetProjectId = String(projectId || '').trim();
+  const safeSlug = String(slug || '').trim();
+  const owner = String(keepUserId || '').trim();
+  if (!targetProjectId || !isSafeSlug(safeSlug) || !owner) return 0;
+  if (!fs.existsSync(ROOT)) return 0;
+  let removed = 0;
+  for (const ud of fs.readdirSync(ROOT, { withFileTypes: true })) {
+    if (!ud.isDirectory() || !ud.name.startsWith('user=')) continue;
+    // 只清其它用户目录下的副本, 保留目录本身不碰
+    // Only copies under other user directories are touched; the kept one is skipped
+    if (ud.name.slice(5) === owner) continue;
+    const file = path.join(ROOT, ud.name, `project=${targetProjectId}`, `${safeSlug}.md`);
+    if (!withinRoot(file) || !fs.existsSync(file)) continue;
+    // ✨ 删掉陈旧副本并同步清缓存, 下次 listForProject 只剩一份
+    // ✨ Drop the stale copy and its cache entry so the next listForProject yields one
+    fs.unlinkSync(file);
+    memoryFileCache.delete(file);
+    removed += 1;
+  }
+  return removed;
 }
 
 function replaceProjectAimuxRemoteInventory({ userId, projectId, description, body }: any): any {
@@ -552,8 +604,10 @@ export {
   listForProject,
   listAll,
   findById,
+  findProjectMemorySibling,
   create,
   upsertProjectMemory,
+  removeProjectMemoryDuplicates,
   replaceProjectAimuxRemoteInventory,
   AIMUX_REMOTE_INVENTORY_NAME,
   AIMUX_REMOTE_INVENTORY_SLUG,

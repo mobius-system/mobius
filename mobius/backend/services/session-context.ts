@@ -548,7 +548,7 @@ function gatherSources(user: any, sessionId: string): any {
     if (storedSelection) {
       // 勾选状态取记录, 正文/名称一律取实时库 (快照里的旧正文不再参与注入).
       researchSources.skills = keepUsedContextItems(researchSources.skills, storedSelection.skills);
-      researchSources.memories = keepUsedContextItems(researchSources.memories, storedSelection.memories);
+      researchSources.memories = keepUsedContextItems(researchSources.memories, storedSelection.memories, liveMemoryId);
       researchSources.selection_totals = storedSelection.totals;
       researchSources.selection_excluded_skill_ids = storedSelection.excluded_skill_ids;
       researchSources.selection_excluded_memory_ids = storedSelection.excluded_memory_ids;
@@ -593,7 +593,7 @@ function gatherSources(user: any, sessionId: string): any {
   if (storedSelection) {
     // 勾选状态取记录, 正文/名称一律取实时库 (快照里的旧正文不再参与注入).
     issueSources.skills = keepUsedContextItems(issueSources.skills, storedSelection.skills);
-    issueSources.memories = keepUsedContextItems(issueSources.memories, storedSelection.memories);
+    issueSources.memories = keepUsedContextItems(issueSources.memories, storedSelection.memories, liveMemoryId);
     issueSources.selection_totals = storedSelection.totals;
     issueSources.selection_excluded_skill_ids = storedSelection.excluded_skill_ids;
     issueSources.selection_excluded_memory_ids = storedSelection.excluded_memory_ids;
@@ -788,21 +788,49 @@ function sessionUsedSelection(session: any, live: any): { skills: Set<string>; m
   if (stored) {
     return {
       skills: new Set(stored.skills.map((sk: any) => sk.id)),
-      memories: new Set(stored.memories.map((m: any) => m.id)),
+      // 记录里的旧目录 id 换成实时库里现存的那条, 项目知识才不会从「已注入」掉回「追加」
+      // Swap stale directory ids for the live copy so project knowledge stays injected
+      memories: new Set(stored.memories.map((m: any) => liveMemoryId(m.id) || m.id)),
     };
   }
   const exSkills = new Set(parseStoredIdArray(session?.session_excluded_skills));
-  const exMemories = new Set(parseStoredIdArray(session?.session_excluded_memories));
+  const exMemories = new Set(parseStoredIdArray(session?.session_excluded_memories).map((id: string) => liveMemoryId(id) || id));
   return {
     skills: new Set((live?.skills || []).map((sk: any) => sk.id).filter((id: string) => !exSkills.has(id))),
     memories: new Set((live?.memories || []).map((m: any) => m.id).filter((id: string) => !exMemories.has(id))),
   };
 }
 
+// 记录里的 memory id 若在实时库已不存在 (项目知识随创建者 id 迁移过目录), 换成同项目同 slug 的现存那条.
+// A recorded memory id that no longer resolves (project knowledge moved with its owner id)
+// is swapped for the live memory with the same project and slug; null when nothing live matches.
+function liveMemoryId(id: any): string | null {
+  const raw = typeof id === 'string' ? id : '';
+  if (!raw) return null;
+  try {
+    if (Memories.findById(raw)) return raw;
+    const sibling = Memories.findProjectMemorySibling(raw);
+    return sibling && sibling.id ? String(sibling.id) : null;
+  } catch {
+    return null;
+  }
+}
+
 // 注入用: 保留记录里「用过」的条目, 内容取实时库 (记录里已删除的条目自动消失).
-function keepUsedContextItems(liveItems: any, usedItems: any): any[] {
-  const usedIds = new Set((Array.isArray(usedItems) ? usedItems : []).map((it: any) => it && it.id).filter(Boolean));
-  return (Array.isArray(liveItems) ? liveItems : []).filter((it: any) => it && usedIds.has(it.id));
+// mapUsedId 可选: 把记录里的 id 换算成实时库 id 后再比对 (见 liveMemoryId).
+// mapUsedId (optional) rewrites recorded ids to their live counterparts before matching.
+function keepUsedContextItems(liveItems: any, usedItems: any, mapUsedId: ((id: string) => string | null) | null = null): any[] {
+  const usedIds = new Set<string>();
+  for (const it of Array.isArray(usedItems) ? usedItems : []) {
+    const id = it && it.id ? String(it.id) : '';
+    if (!id) continue;
+    usedIds.add(id);
+    // ✨ 旧目录 id 追加映射后的实时 id, 实时列表里任一命中即视为「用过」
+    // ✨ Also add the mapped live id so either form counts as used against the live list
+    const mapped = mapUsedId ? mapUsedId(id) : null;
+    if (mapped) usedIds.add(mapped);
+  }
+  return (Array.isArray(liveItems) ? liveItems : []).filter((it: any) => it && usedIds.has(String(it.id)));
 }
 
 // 实时重建展示快照: 全量目录取实时库, 勾选状态取会话记录. 不落库.
@@ -821,7 +849,16 @@ function buildLiveSessionSelectionSnapshot(user: any, session: any): any {
 // 用实时目录重建展示快照, 再把成功注入的 id 标成 enabled —— 这样会话创建后才新增的
 // skill / memory 也能正确合并, 不依赖旧快照里是否已有该条目.
 function markSessionSelectionEnabled(user: any, session: any, kind: 'skill' | 'memory', ids: string[]): boolean {
-  const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || '')).filter(Boolean));
+  const wanted = new Set<string>();
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const raw = String(id || '');
+    if (!raw) continue;
+    wanted.add(raw);
+    // 旧目录 id 追加实时 id, 才能和 all_memories 里的现行条目对上
+    // Also add the live id so a pre-migration id matches the current all_memories entry
+    const live = kind === 'memory' ? liveMemoryId(raw) : null;
+    if (live) wanted.add(live);
+  }
   const sessionId = session?.session_id ? String(session.session_id) : '';
   if (!sessionId || wanted.size === 0) return false;
   const snapshot = buildLiveSessionSelectionSnapshot(user, session);
@@ -852,7 +889,10 @@ function resolveSessionContextItem(user: any, session: any, kind: string, itemId
   const live = gatherLiveSessionSources(user, session);
   if (!live) return null;
   const pool = kind === 'skill' ? (live.skills || []) : (live.memories || []);
-  const hit = pool.find((it: any) => it && it.id === itemId);
+  // 旧目录 id 先换成实时 id 再在实时列表里找, 老快照里的项目知识仍可浏览 / 强调
+  // Resolve a stale directory id to its live counterpart so old snapshots stay browsable
+  const wantedId = kind === 'memory' ? (liveMemoryId(itemId) || itemId) : itemId;
+  const hit = pool.find((it: any) => it && it.id === wantedId);
   if (!hit) return null;
   return {
     id: hit.id,
