@@ -4378,6 +4378,8 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
           {/* 窄屏/窄中栏: 侧栏被 CSS 隐藏, 这里补一个入口用弹窗管理 Skill/Memory
               (critique P1: 常规模式移动端此前完全没有入口). */}
           {(isMobile || chatBodyNarrow) && (
+            /* 去描边只留图标; iconOnly 固定 22x22, 去掉边框不影响尺寸 (同「…」按钮).
+               Borderless icon only; the iconOnly box is a fixed 22x22 so dropping the border costs no size (same as the "…" button). */
             <HeaderActionButton
               tone="neutral"
               iconOnly
@@ -4385,6 +4387,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
               aria-label="记忆和技能"
               disabled={!sessionId}
               onClick={() => setSkillMemoryModal('skill')}
+              style={{ borderWidth: 0 }}
               icon={<BrainCircuit className="h-3.5 w-3.5" strokeWidth={1.9} />}
             />
           )}
