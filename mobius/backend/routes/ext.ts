@@ -616,7 +616,13 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
     // ✨ 给"已登录 + 该拓展开了 RSI"的请求注入 rsiReport(text): handler 在服务端生成正文并投递, 正文不再经过浏览器
     // ✨ Inject rsiReport(text) for logged-in users on RSI-enabled extensions: the handler builds and delivers the text server-side, it never passes through the browser
     const rsiReport = user && getRsiConfig(project)?.enable
-      ? (text: string) => reportToRsi({ user, project, text })
+      ? async (text: string) => {
+          const r = await reportToRsi({ user, project, text });
+          // 预期内的失败 (额度超限 / RSI 未配置…) 以 reject 交给 handler, 与 guestOperation 的约定一致; HTTP 路由则用返回值
+          // Expected failures (quota exceeded / RSI misconfigured…) reach the handler as a rejection, matching the guestOperation convention; the HTTP route uses the return value
+          if (r && r.ok === false) throw Object.assign(new Error(r.error || 'RSI 投递失败'), { status: r.status, code: r.code });
+          return r;
+        }
       : undefined;
     const result = await invokeHandler({
       entry,
