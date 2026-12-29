@@ -48,6 +48,8 @@ import { buildExtensionRsiInjection } from '../services/extension-rsi-widget';
 import { buildExtensionLoginInjection } from '../services/extension-login-widget';
 import { isWithin, joinWithin } from '../services/file-access';
 import { createGuestAgent, ensureExtensionGuestProfile, requireExtensionAccess, stopGuestAgent } from '../services/extension-guest-agent';
+import { getRsiConfig } from '../services/extension-rsi-config';
+import { reportToRsi } from './extension-guest';
 import { resolveGuestPaths, resolveGuestUserPaths } from '../services/extension-guest-config';
 import { buildExtensionBusinessBillingContext } from '../services/business-billing';
 
@@ -611,6 +613,11 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       return guest && guestProfile && guest.project_id === project.id && guest.guest_uuid === guestProfile.guest_uuid ? guest : undefined;
     };
     const businessBilling = buildExtensionBusinessBillingContext(user, extension_name);
+    // ✨ 给"已登录 + 该拓展开了 RSI"的请求注入 rsiReport(text): handler 在服务端生成正文并投递, 正文不再经过浏览器
+    // ✨ Inject rsiReport(text) for logged-in users on RSI-enabled extensions: the handler builds and delivers the text server-side, it never passes through the browser
+    const rsiReport = user && getRsiConfig(project)?.enable
+      ? (text: string) => reportToRsi({ user, project, text })
+      : undefined;
     const result = await invokeHandler({
       entry,
       username: actor,
@@ -618,6 +625,7 @@ invokeRouter.post(['/', '/action'], extensionAccess(req => req.body?.extension_n
       ext_main_payload: ext_main_payload === undefined ? {} : ext_main_payload,
       guestStorageDir,
       business_billing: businessBilling,
+      rsiReport,
       guestOperation: math && ['create_question', 'create_paper', 'ask_followup', 'delete_question'].includes(action)
         ? async (data: any) => {
           if (action === 'delete_question') {

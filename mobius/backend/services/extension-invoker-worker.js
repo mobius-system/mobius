@@ -62,7 +62,7 @@ async function main() {
   };
 
   try {
-    const { can_read_session_statuses, can_use_guest_operation, ...handlerContext } = ctx;
+    const { can_read_session_statuses, can_use_guest_operation, can_use_rsi_report, ...handlerContext } = ctx;
     const readSessionStatuses = can_read_session_statuses ? (items) => new Promise((resolve) => {
       parentPort.once('message', (msg) => resolve(msg?.__kind === 'session_statuses' ? msg.statuses : []));
       parentPort.postMessage({ __kind: 'read_session_statuses', items });
@@ -75,7 +75,23 @@ async function main() {
       });
       parentPort.postMessage({ __kind: 'guest_operation', payload });
     }) : undefined;
-    const value = await handlerFn({ ...handlerContext, logger, readSessionStatuses, guestOperation });
+    // ✨ rsiReport(text): 把拓展在服务端生成的正文交给主线程, 由主线程投递到本拓展的 RSI session (鉴权 / 每日额度都在主线程)
+    // ✨ rsiReport(text): hand server-generated text to the main thread, which delivers it to this extension's RSI session (auth and daily quota live on the main thread)
+    let rsiReportSeq = 0;
+    const rsiReport = can_use_rsi_report ? (payload) => new Promise((resolve, reject) => {
+      const reqId = ++rsiReportSeq;
+      // 用 on/off + reqId 匹配: 只认自己那次请求的回传, 不吞其它能力 / 其它调用的消息
+      // Match on reqId with on/off: only accept the reply of this very request, never swallow other capabilities' or other calls' messages
+      const onMsg = (msg) => {
+        if (!msg || msg.__kind !== 'rsi_report_result' || msg.reqId !== reqId) return;
+        parentPort.off('message', onMsg);
+        if (msg.error) return reject(Object.assign(new Error(msg.error), { status: msg.status, code: msg.code }));
+        resolve(msg.value);
+      };
+      parentPort.on('message', onMsg);
+      parentPort.postMessage({ __kind: 'rsi_report', reqId, payload });
+    }) : undefined;
+    const value = await handlerFn({ ...handlerContext, logger, readSessionStatuses, guestOperation, rsiReport });
     parentPort.postMessage({ __kind: 'result', value });
   } catch (e) {
     parentPort.postMessage({ __kind: 'error', message: e && e.message ? e.message : String(e), status: e?.status, code: e?.code });

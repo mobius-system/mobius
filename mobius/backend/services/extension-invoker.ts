@@ -32,7 +32,7 @@ import {
 
 const WORKER_BOOT_FILE = path.join(__dirname, 'extension-invoker-worker.js');
 
-function invokeHandler({ entry, username, display_name, ext_main_payload, readSessionStatuses, guestOperation, guestStorageDir, business_billing }: any): Promise<any> {
+function invokeHandler({ entry, username, display_name, ext_main_payload, readSessionStatuses, guestOperation, rsiReport, guestStorageDir, business_billing }: any): Promise<any> {
   return new Promise((resolve) => {
     let settled = false;
     let timeout: NodeJS.Timeout;
@@ -52,6 +52,9 @@ function invokeHandler({ entry, username, display_name, ext_main_payload, readSe
           business_billing: business_billing && typeof business_billing === 'object' ? business_billing : undefined,
           can_read_session_statuses: typeof readSessionStatuses === 'function',
           can_use_guest_operation: typeof guestOperation === 'function',
+          // rsiReport 能力只传标志; 函数本体留在主线程 (持有已鉴权的 user/project), worker 通过消息请求主线程代办
+          // Only a flag crosses into the worker; the rsiReport function itself stays on the main thread (it holds the authenticated user/project)
+          can_use_rsi_report: typeof rsiReport === 'function',
         },
       },
       resourceLimits: {
@@ -73,7 +76,23 @@ function invokeHandler({ entry, username, display_name, ext_main_payload, readSe
 
     let statusReadUsed = false;
     let guestOperationUsed = false;
+    let rsiReportUsed = false;
     worker.on('message', async (msg: any) => {
+      if (msg?.__kind === 'rsi_report') {
+        // 一次性: 每次 handler 调用最多投递一次, handler 不能拿它刷每日额度; 不满足条件时回错误而不是沉默 (沉默会让 handler 等到 30s 超时)
+        // One-shot: at most one delivery per handler invocation; invalid requests get an error reply instead of silence (silence would hang the handler until the 30s timeout)
+        let reply;
+        if (settled) return;
+        if (rsiReportUsed || typeof rsiReport !== 'function' || typeof msg.payload !== 'string' || !msg.payload) {
+          reply = { error: rsiReportUsed ? 'rsiReport 每次调用只能投递一次' : 'rsiReport 当前不可用', code: 'RSI_REPORT_UNAVAILABLE' };
+        } else {
+          rsiReportUsed = true;
+          try { reply = { value: await rsiReport(msg.payload) }; }
+          catch (error: any) { reply = { error: String(error?.message || 'RSI 投递失败'), status: error?.status, code: error?.code }; }
+        }
+        worker.postMessage({ __kind: 'rsi_report_result', reqId: msg.reqId, ...reply });
+        return;
+      }
       if (msg?.__kind === 'guest_operation') {
         if (settled || guestOperationUsed || typeof guestOperation !== 'function') return;
         guestOperationUsed = true;

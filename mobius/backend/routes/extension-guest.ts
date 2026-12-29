@@ -228,11 +228,79 @@ function resolveRsiSessionActor(requestUser: any, session: any): any {
   return actor;
 }
 
+/*
+ * Core of the RSI report path: an already-authenticated user, the extension project and the
+ * text → post (leading_prompt + text) into the extension's RSI session. Shared by the HTTP
+ * route below (used by the ∞ feedback widget) and by the handler capability ctx.rsiReport
+ * (services/extension-invoker.ts), so server-side callers never need the user's token.
+ * Expected failures resolve to { ok:false, status, code, error }; unexpected ones throw.
+ */
+export async function reportToRsi({ user, project, text }: { user: any; project: any; text: string }): Promise<any> {
+  const config = getRsiConfig(project);
+  if (!config.enable) {
+    return { ok: false, status: 400, code: 'RSI_DISABLED', error: '当前拓展未启用 RSI' };
+  }
+  if (!config.rsi_issue || !config.rsi_session) {
+    return { ok: false, status: 400, code: 'RSI_CONFIG_INCOMPLETE', error: 'RSI 未配置 rsi_issue 或 rsi_session' };
+  }
+  validateRsiConfig(project, config);
+  const session = Sessions.findById(config.rsi_session) as any;
+  if (!session) {
+    return { ok: false, status: 400, code: 'RSI_SESSION_INVALID', error: 'RSI session 不存在或无效' };
+  }
+  const actor = resolveRsiSessionActor(user, session);
+  const content = `${config.leading_prompt || ''}${text}`;
+  const requestId = `rsi-report-${project.extension_name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // ✨ 核心：按 guest + 自然日原子占用反馈次数，超限直接拒绝
+  // ✨ Core: atomically reserve the daily per-guest feedback slot and reject when exceeded
+  const guestKey = `user:${user.id}`;
+  const day = rsiFeedbackDayKey();
+  const reservation = reserveRsiFeedbackSlot({
+    projectId: project.id,
+    guestKey,
+    day,
+    limit: config.max_feedback_a_guest_per_day,
+  });
+  if (!reservation.allowed) {
+    return {
+      ok: false,
+      status: 429,
+      code: 'RSI_FEEDBACK_LIMIT_EXCEEDED',
+      error: `每个访客每天最多提交 ${reservation.limit} 次反馈`,
+      limit: reservation.limit,
+      remaining: 0,
+    };
+  }
+  let result: any;
+  try {
+    result = await runSessionMessage({
+      user: actor,
+      sessionId: config.rsi_session,
+      content,
+      requestId,
+      source: `extension.${project.extension_name}.rsi_report`,
+      kind: MOBIUS_KIND.extension,
+      logger: console,
+    } as any);
+  } catch (error) {
+    releaseRsiFeedbackSlot({ projectId: project.id, guestKey, day });
+    throw error;
+  }
+  return {
+    ok: true,
+    session_id: result.session_id,
+    turn_number: result.turn_number,
+    request_id: requestId,
+    backend: result.backend,
+    limit: reservation.limit,
+    remaining: reservation.remaining,
+  };
+}
+
 async function reportToMobiusExtSelfImproveAgent(req: express.Request, res: express.Response): Promise<void> {
   try {
     const extensionName = String(req.body?.extension_name ?? req.query.extension_name ?? '').trim();
-    const access = requireExtensionAccess(req, extensionName);
-    const { user, project } = access;
+    const { user, project } = requireExtensionAccess(req, extensionName);
     if (!user) {
       res.status(401).json({ ok: false, code: 'LOGIN_REQUIRED', error: '请先登录后再提交反馈' });
       return;
@@ -247,68 +315,17 @@ async function reportToMobiusExtSelfImproveAgent(req: express.Request, res: expr
       res.status(400).json({ ok: false, error: '反馈内容过长，请控制在 8000 字以内' });
       return;
     }
-    const config = getRsiConfig(project);
-    if (!config.enable) {
-      res.status(400).json({ ok: false, code: 'RSI_DISABLED', error: '当前拓展未启用 RSI' });
+    // ✨ 与 handler 能力 ctx.rsiReport 共用同一个投递函数 (同额度池 / 同校验)
+    // ✨ Share the delivery function with the handler capability ctx.rsiReport (same quota pool / same checks)
+    const result = await reportToRsi({ user, project, text });
+    if (!result.ok) {
+      // status 只用于设 HTTP 状态码, 不进响应体 (与改造前的错误体保持一致)
+      // status only sets the HTTP status code; keep it out of the body so the error shape stays as before
+      const { status, ...body } = result;
+      res.status(Number(status) || 500).json(body);
       return;
     }
-    if (!config.rsi_issue || !config.rsi_session) {
-      res.status(400).json({ ok: false, code: 'RSI_CONFIG_INCOMPLETE', error: 'RSI 未配置 rsi_issue 或 rsi_session' });
-      return;
-    }
-    validateRsiConfig(project, config);
-    const session = Sessions.findById(config.rsi_session) as any;
-    if (!session) {
-      res.status(400).json({ ok: false, code: 'RSI_SESSION_INVALID', error: 'RSI session 不存在或无效' });
-      return;
-    }
-    const actor = resolveRsiSessionActor(user, session);
-    const content = `${config.leading_prompt || ''}${text}`;
-    const requestId = `rsi-report-${project.extension_name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    // ✨ 核心：按 guest + 自然日原子占用反馈次数，超限直接拒绝
-    // ✨ Core: atomically reserve the daily per-guest feedback slot and reject when exceeded
-    const guestKey = `user:${user.id}`;
-    const day = rsiFeedbackDayKey();
-    const reservation = reserveRsiFeedbackSlot({
-      projectId: project.id,
-      guestKey,
-      day,
-      limit: config.max_feedback_a_guest_per_day,
-    });
-    if (!reservation.allowed) {
-      res.status(429).json({
-        ok: false,
-        code: 'RSI_FEEDBACK_LIMIT_EXCEEDED',
-        error: `每个访客每天最多提交 ${reservation.limit} 次反馈`,
-        limit: reservation.limit,
-        remaining: 0,
-      });
-      return;
-    }
-    let result: any;
-    try {
-      result = await runSessionMessage({
-        user: actor,
-        sessionId: config.rsi_session,
-        content,
-        requestId,
-        source: `extension.${project.extension_name}.rsi_report`,
-        kind: MOBIUS_KIND.extension,
-        logger: console,
-      } as any);
-    } catch (error) {
-      releaseRsiFeedbackSlot({ projectId: project.id, guestKey, day });
-      throw error;
-    }
-    res.json({
-      ok: true,
-      session_id: result.session_id,
-      turn_number: result.turn_number,
-      request_id: requestId,
-      backend: result.backend,
-      limit: reservation.limit,
-      remaining: reservation.remaining,
-    });
+    res.json(result);
   } catch (error) {
     sendError(res, error);
   }
