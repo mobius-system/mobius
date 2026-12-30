@@ -7136,11 +7136,6 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
   height: 28px;
   background: color-mix(in srgb, var(--border-color) 120%, transparent);
 }
-[data-page="easy-mode"] .easy-welcome-brand__tag {
-  font-size: calc(var(--fs-xs) * 2);
-  color: var(--text-muted);
-  letter-spacing: .08em;
-}
 [data-page="easy-mode"] .easy-welcome-headline {
   margin: 0 0 10px;
   color: var(--text-primary);
@@ -7179,7 +7174,6 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 }
 [data-page="easy-mode"] .easy-welcome-brand { justify-content: flex-start; margin-bottom: 16px; }
 [data-page="easy-mode"] .easy-welcome-brand__name { font-size: calc(var(--fs-2xl) * 2); color: var(--text-secondary); }
-[data-page="easy-mode"] .easy-welcome-brand__tag { font-size: calc(var(--fs-xs) * 2); }
 [data-page="easy-mode"] .easy-content--context { display: flex; flex-direction: column; overflow: hidden; }
 [data-page="easy-mode"] .easy-content--context .easy-content-header { width: 100%; flex: 0 0 auto; }
 [data-page="easy-mode"] .easy-context-tabs { display: flex; width: 100%; max-width: 1050px; flex: 0 0 auto; gap: 4px; margin: 0 auto 10px; border-bottom: 1px solid var(--border-color); }
