@@ -249,6 +249,14 @@ export default function EasyModePage() {
   const [deletingSession, setDeletingSession] = useState<RecentSession | null>(null)
   const [createErrorToast, setCreateErrorToast] = useState<{ message: string; title?: string } | null>(null)
   const [createIssueOverride, setCreateIssueOverride] = useState('')
+  // 从欢迎页任务下拉打开「创建新任务」时, 默认项目要用输入框里选中的项目 (它不同步到 URL),
+  // 不能落到 URL 上的 project 参数, 所以单独记一份覆盖值.
+  // The welcome composer's project never reaches the URL, so opening "create task" from its
+  // dropdown stores that project here instead of falling back to the URL project param.
+  const [createProjectOverride, setCreateProjectOverride] = useState('')
+  // 新建任务后递增, 让配置条重拉该项目任务列表 (否则新任务不在下拉里, 选不中).
+  // Bumped after a task is created so the config bar refetches the project's task list.
+  const [issuesRefreshKey, setIssuesRefreshKey] = useState(0)
   const [createSuccessToast, setCreateSuccessToast] = useState<{ name: string } | null>(null)
   const [projectSuccessToast, setProjectSuccessToast] = useState<{ name: string } | null>(null)
   const [collapsedSessionGroups, setCollapsedSessionGroups] = useState<Set<string>>(() => new Set())
@@ -350,7 +358,7 @@ export default function EasyModePage() {
 
   const selectedSession = sessions.find(session => session.session_id === sessionParam) || null
   const contextMatchesProject = !!selectedSession && (!effectiveProject || selectedSession.project_id === effectiveProject)
-  const createDefaultProjectId = effectiveProject || (currentSession as RecentSession | null)?.project_id || undefined
+  const createDefaultProjectId = createProjectOverride || effectiveProject || (currentSession as RecentSession | null)?.project_id || undefined
   const createDefaultIssueId = createIssueOverride || ((
     createDefaultProjectId &&
     (currentSession as RecentSession | null)?.project_id === createDefaultProjectId &&
@@ -643,6 +651,16 @@ export default function EasyModePage() {
   const openCreateSession = (issueId = '') => {
     setCreateIssueOverride(issueId)
     setCreateKind('session')
+  }
+
+  /*
+   * Open the create-task dialog from the welcome composer's task dropdown.
+   * Reuses GlobalCreateRoot (kind "issue" → CreateIssueForm), the same dialog the topbar
+   * "+" menu opens; the composer's selected project becomes the form's default project.
+   */
+  const openCreateIssue = (projectId = '') => {
+    setCreateProjectOverride(projectId)
+    setCreateKind('issue')
   }
 
   const openWelcome = () => {
@@ -1328,6 +1346,8 @@ export default function EasyModePage() {
                       projects={projects}
                       dark={theme !== 'light'}
                       onCreateProject={() => setCreateKind('project')}
+                      onCreateIssue={() => openCreateIssue(welcomeSelection.projectId)}
+                      issuesRefreshKey={issuesRefreshKey}
                       onOpenMarket={() => setMarketModalOpen(true)}
                     />
                   }
@@ -1384,6 +1404,20 @@ export default function EasyModePage() {
           entitySuccessMode={createKind === 'project' ? 'external' : 'dialog'}
           onSessionCreated={handleSessionCreated}
           onEntityCreated={(kind, entity) => {
+            if (kind === 'issue' && entity?.id) {
+              // 新建任务直接落回欢迎页: 重拉任务列表, 并把它选为当前任务 (项目跟着任务走,
+              // 用户可能在表单里换过项目).
+              // Drop the new task straight into the composer: refetch the list and select it,
+              // following the task's own project in case it was changed inside the form.
+              setIssuesRefreshKey(key => key + 1)
+              setWelcomeSelection(current => (current.createProject ? current : {
+                ...current,
+                projectId: entity.project_id ? String(entity.project_id) : current.projectId,
+                issueId: String(entity.id),
+                issueTitle: String(entity.title || ''),
+              }))
+              return
+            }
             if (kind !== 'project' || !entity?.id) return
             setProjects([...projects.filter((project: any) => project.id !== entity.id), entity])
             setProjectSuccessToast({ name: entity.name || entity.id })
@@ -1392,6 +1426,7 @@ export default function EasyModePage() {
           onClose={() => {
             setCreateKind(null)
             setCreateIssueOverride('')
+            setCreateProjectOverride('')
           }}
           onNavigate={navigate}
         />

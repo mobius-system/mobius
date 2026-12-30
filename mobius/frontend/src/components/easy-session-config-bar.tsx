@@ -125,13 +125,17 @@ export function EasySessionModeTabs({ selection, onChange }: {
   )
 }
 
-export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject, onOpenMarket }: {
+export function EasySessionConfigBar({ selection, onChange, projects, dark, onCreateProject, onCreateIssue, issuesRefreshKey, onOpenMarket }: {
   selection: EasySessionSelection
   onChange: (next: EasySessionSelection) => void
   projects: ProjectLite[]
   dark: boolean
-  /** 打开「新建项目」弹窗 (项目选择器的 + 入口) */
+  /** 打开「新建项目」弹窗 (项目选择器列表第一项) */
   onCreateProject: () => void
+  /** 打开「创建新任务」弹窗 (任务下拉第一项; 复用顶栏 + 菜单的 CreateIssueForm) */
+  onCreateIssue?: () => void
+  /** 递增即重拉当前项目的任务列表 (新建任务后让新任务出现在下拉里) */
+  issuesRefreshKey?: number
   /** 打开技能市场 (Skill 弹窗入口) */
   onOpenMarket?: () => void
 }) {
@@ -171,7 +175,10 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
     return () => { alive = false }
   }, [])
 
-  // 二级联动: 选定项目后拉该项目全部任务 (不传 status → 活跃与已完成都可见)
+  // 二级联动: 选定项目后拉该项目全部任务 (不传 status → 活跃与已完成都可见);
+  // 新建任务后父级递增 issuesRefreshKey, 这里跟着重拉一次.
+  // Project picked → fetch all its tasks; the parent bumps issuesRefreshKey after a task
+  // is created so the list (and the dropdown) picks the new one up.
   useEffect(() => {
     if (!projectId) { setProjectIssues([]); return }
     let alive = true
@@ -182,7 +189,7 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
       })
       .catch(() => { if (alive) setProjectIssues([]) })
     return () => { alive = false }
-  }, [projectId])
+  }, [projectId, issuesRefreshKey])
 
   // 数据源: 选中任务 → 该任务级上下文预览; 未选任务 → 用户级 + 内置条目直通 (方案 B, 欢迎页零前置可用).
   // 勾选的默认排除集只在任务级预览里回填 (用户上一次的勾选保存在那个任务里).
@@ -346,7 +353,9 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
           />
           {/* 任务下拉 (issue 2026-10-28): 欢迎页要和执行页一样把「有哪些能力」摆出来 ——
               任务不选也能建 (自动定位最近任务), 但用户得看得见这一项存在, 看得见才能挑.
-              没有项目时置灰, 顺带把「先选项目」讲明白. */}
+              没有项目时置灰, 顺带把「先选项目」讲明白.
+              列表第一项固定是「创建新任务」(panelAction 区块, 不随列表滚动), 弹窗复用顶栏
+              + 菜单同一个 CreateIssueForm; 空项目因此不再置灰 —— 第一个任务就从这里建. */}
           <DropdownSelect
             value={issueId}
             onChange={v => {
@@ -357,10 +366,11 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
             dark={dark}
             size="sm"
             icon={<ListChecks className="h-3.5 w-3.5" strokeWidth={1.8} />}
-            disabled={!projectId || taskOptions.length === 0}
+            disabled={!projectId}
             selectedAccent
             placeholder={projectId ? '选择任务' : '先选项目'}
             emptyText={projectId ? '该项目下暂无任务' : '先选项目'}
+            panelAction={projectId && onCreateIssue ? { label: '创建新任务', onClick: onCreateIssue } : undefined}
           />
         </>
       )}

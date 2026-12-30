@@ -2190,7 +2190,6 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   }, [])
   useEffect(() => {
     setEasyToolsOpen(false)
-    setEasyRoundCount(0)
     setEasyExpandAllSignal(0)
   }, [sessionId])
   const handleEasyRoundCountChange = useCallback((count: number) => {
