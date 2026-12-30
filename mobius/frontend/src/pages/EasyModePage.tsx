@@ -336,9 +336,9 @@ export default function EasyModePage() {
     ? (welcomeSelection.issueTitle || '')
     : ''
   const welcomeHeadline = welcomeProjectName && welcomeIssueTitle
-    ? `已锁定${welcomeProjectName}项目的${welcomeIssueTitle}任务，请下达命令吧！`
+    ? `已锁定「${welcomeProjectName}」项目的「${welcomeIssueTitle}」任务，请下达命令吧！`
     : welcomeProjectName
-      ? `在${welcomeProjectName}项目中，我怎么帮助您？`
+      ? `在「${welcomeProjectName}」项目中，我怎么帮助您？`
       : '有什么需要我搞定的？'
   const projectSessions = effectiveProject
     ? sessions.filter(session => session.project_id === effectiveProject)
