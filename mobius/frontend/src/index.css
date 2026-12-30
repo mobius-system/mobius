@@ -7158,7 +7158,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-welcome-greet { margin-bottom: 20px; }
 [data-page="easy-mode"] .easy-welcome-hello {
   margin: 0 0 4px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: var(--fs-2xl);
   font-weight: 700;
   line-height: 1.32;
