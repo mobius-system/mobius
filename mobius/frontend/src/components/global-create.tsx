@@ -334,7 +334,7 @@ export function DropdownSelect({
                 <div className="flex items-center gap-1.5 rounded-lg px-2 h-8" style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
                   <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
                   <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索…" autoFocus
-                    className="flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none placeholder:!text-[var(--placeholder-color)]"
+                    className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-md)] focus:outline-none placeholder:!text-[var(--placeholder-color)]"
                     style={{ color: 'var(--text-primary)' }} />
                   {q && (
                     <button type="button" onClick={() => setQ('')} className="flex-shrink-0 rounded hover:bg-[var(--bg-card-hover)]" style={{ color: 'var(--text-muted)' }}>
