@@ -16,7 +16,6 @@ import {
   ListCollapse,
   MessageSquare,
   MonitorSmartphone,
-  Network,
   PanelLeft,
   Plus,
   Pencil,
@@ -1054,13 +1053,15 @@ export default function EasyModePage() {
         >
           <div className="easy-sidebar-primary">
             {/* 导航图标与名称恢复为用户熟悉的组合 (issue 2026-10-27, 参考截图):
-                  新任务 SquarePen · 全局纵观 Network · 项目与拓展 Boxes · 跨设备 MonitorSmartphone */}
+                  新任务 SquarePen · 全局纵观 Sparkles (2026-12-30 用户指定, 原 Network) · 项目与拓展 Boxes · 跨设备 MonitorSmartphone */}
             <button type="button" className={`easy-sidebar-nav ${activePrimaryNav === 'welcome' ? 'is-active' : ''}`} aria-current={activePrimaryNav === 'welcome' ? 'page' : undefined} onClick={openWelcome} title="新任务">
               <SquarePen className="easy-nav-icon" />
               <span>新任务</span>
             </button>
             <button type="button" className={`easy-sidebar-nav ${activePrimaryNav === 'overview' ? 'is-active' : ''}`} aria-current={activePrimaryNav === 'overview' ? 'page' : undefined} onClick={() => selectPanel('overview')}>
-              <Network className="easy-nav-icon" />
+              {/* ✨ 全局纵观图标改为 lucide Sparkles (用户 2026-12-30 指定)。 */}
+              {/* ✨ The overview entry icon is now lucide Sparkles (requested 2026-12-30). */}
+              <Sparkles className="easy-nav-icon" />
               <span>全局纵观</span>
             </button>
             <button type="button" className={`easy-sidebar-nav ${activePrimaryNav === 'extensions' ? 'is-active' : ''}`} aria-current={activePrimaryNav === 'extensions' ? 'page' : undefined} onClick={() => selectPanel('extensions')}>

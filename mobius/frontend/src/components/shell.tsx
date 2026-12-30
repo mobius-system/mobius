@@ -10,7 +10,7 @@ import { AimuxStatusBadge } from './aimux-status-badge'
 import { ProjectPathBindGate } from './project-path-bind-gate'
 import type { AdminPanelTab } from './panels'
 import { MobiusLogo } from './mobius-logo'
-import { Check, ChevronDown, ChevronRight, CircleDot, Feather, FlaskConical, History, LayoutGrid, Loader2, Menu, MessageSquare, Moon, Network, Palette, Plus, Search, Sliders, Sparkles, Sun, Type, UserRound, WavesHorizontal, createLucideIcon } from 'lucide-react'
+import { Check, Cherry, ChevronDown, ChevronRight, CircleDot, FlaskConical, History, LayoutGrid, Loader2, Menu, MessageSquare, Moon, Network, Palette, Plus, Search, Sliders, Sparkles, Sun, Type, UserRound, WavesHorizontal, createLucideIcon } from 'lucide-react'
 import { THEME_OPTIONS, getThemeOption } from '../theme'
 import { applyCustomThemeToRoot, customThemeSwatches, getBaseOption, loadActiveCustomThemeId, loadCustomThemes, saveActiveCustomThemeId, type CustomTheme } from '../services/custom-themes'
 import { pollRecursive } from '../services/polling'
@@ -613,12 +613,12 @@ function RecentSessionsPanel({
         <LinklessRouteButton
           to={`/u/${userParam}/mobius_overview_cluster`}
           onClick={onPick}
-          title="系统可视化 · 查看全局会话集群图谱"
+          title="全局纵观 · 查看全局会话集群图谱"
           className="inline-flex flex-shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[length:var(--fs-sm)] font-medium leading-none transition-colors hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--text-secondary)' }}
         >
           <Network className="h-3.5 w-3.5" />
-          <span>系统可视化</span>
+          <span>全局纵观</span>
         </LinklessRouteButton>
       </div>
       {projects.length > 1 && (
@@ -1220,12 +1220,12 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
                 <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 {/* {!isMobile && <span className="mobius-topnav-search-label text-[length:var(--fs-md)] font-medium">搜索</span>} */}
               </TopNavActionElement>
-              {/* 系统可视化入口 — 固定在搜索按钮右侧，沿用当前用户路由上下文。 */}
+              {/* 全局纵观入口 — 固定在搜索按钮右侧，沿用当前用户路由上下文。 */}
               <TopNavActionElement
                 type="button"
                 onClick={() => navigate(`/u/${userParam}/mobius_overview_cluster`)}
-                title="系统可视化"
-                aria-label="前往系统可视化"
+                title="全局纵观"
+                aria-label="前往全局纵观"
                 data-tour="top-overview-cluster"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
@@ -1282,7 +1282,7 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
           >
             {easyTopNavCollapsed
               ? <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-              : <Feather className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />}
+              : <Cherry className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />}
           </TopNavActionElement>
           {!IS_DESKTOP && !easyTopNavCollapsed && (
             <div data-tour="top-system-status" className="mobius-topnav-status flex shrink-0 items-center gap-2">
@@ -1441,7 +1441,7 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
                   className="w-full rounded-md px-2 py-2 text-left hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-2"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  <Feather className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                  <Cherry className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[length:var(--fs-md)] font-semibold leading-4">简易模式</span>
                     <span className="block truncate text-[length:var(--fs-sm)] leading-4" style={{ color: 'var(--text-muted)' }}>
