@@ -175,8 +175,8 @@ assert.match(
 )
 assert.match(
   createSource,
-  /\(selectedAccent && hasValidValue\) \? '#60a5fa'/,
-  'DropdownSelect 选中后文字要变蓝',
+  /\(selectedAccent && hasValidValue\) \? 'var\(--accent-primary\)' /,
+  'DropdownSelect 选中后文字要变蓝 (主题强调色变量)',
 )
 assert.match(
   pillSource,

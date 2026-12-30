@@ -10,7 +10,7 @@ import { AimuxStatusBadge } from './aimux-status-badge'
 import { ProjectPathBindGate } from './project-path-bind-gate'
 import type { AdminPanelTab } from './panels'
 import { MobiusLogo } from './mobius-logo'
-import { Check, ChevronDown, ChevronRight, CircleDot, FlaskConical, History, LayoutPanelTop, Loader2, Menu, MessageSquare, Moon, Network, Palette, Plus, Search, Sliders, Sparkles, Sun, Type, UserRound, WavesHorizontal, createLucideIcon } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleDot, Feather, FlaskConical, History, LayoutGrid, Loader2, Menu, MessageSquare, Moon, Network, Palette, Plus, Search, Sliders, Sparkles, Sun, Type, UserRound, WavesHorizontal, createLucideIcon } from 'lucide-react'
 import { THEME_OPTIONS, getThemeOption } from '../theme'
 import { applyCustomThemeToRoot, customThemeSwatches, getBaseOption, loadActiveCustomThemeId, loadCustomThemes, saveActiveCustomThemeId, type CustomTheme } from '../services/custom-themes'
 import { pollRecursive } from '../services/polling'
@@ -19,7 +19,7 @@ import { useDesktopWindowDrag, WindowControls } from './window-controls'
 import { WorkspaceLayoutToggle } from './workspace/workspace-layout-toggle'
 import { TopNavActionElement } from './top-nav-action'
 import { RecentSessionGroupList } from './recent-session-group-list'
-import { setLayoutMode, useLayoutMode } from '../services/layout-mode'
+import { buildNormalModeTargetUrl, setLayoutMode, useLayoutMode } from '../services/layout-mode'
 import { assistantAllowedFor } from '../services/assistant-availability'
 import { buildEasyModeUrlFromContext } from '../services/easy-route-state'
 import { buildRecentSessionTreeGroups } from '../services/recent-session-tree'
@@ -1243,6 +1243,47 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
           >
             <GithubIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
           </TopNavActionElement>
+          {/* GitHub 右侧的模式切换图标 — 两种模式都渲染, 图标与文案指向"点下去会切到的那个模式"。 */}
+          {/* Mode toggle icon right of GitHub — rendered in both modes; icon and label point at the target mode. */}
+          <TopNavActionElement
+            type="button"
+            onClick={() => {
+              if (easyTopNavCollapsed) {
+                // ✨ 只翻转全局 layout_mode; /easy_mode 页由 EasyModePage 的同步 effect 构造目标 URL。
+                // ✨ Only flip the global mode; on /easy_mode the EasyModePage effect builds the target URL.
+                setLayoutMode('normal_mode')
+                // 停在非 easy_mode 路由 (如深链进来的项目页) 时没有那个 effect 兜底, 顶栏自己按当前会话跳转。
+                // On other routes no such effect exists, so the top nav navigates from the current session.
+                if (!/\/easy_mode\/?$/.test(location.pathname)) {
+                  navigate(buildNormalModeTargetUrl({
+                    user: userParam || '',
+                    projectId: (currentSession as any)?.project_id,
+                    issueId: (currentSession as any)?.issue_id,
+                    researchId: (currentSession as any)?.research_id,
+                    scopeType: (currentSession as any)?.scope_type ?? null,
+                    sessionId: currentSession?.session_id,
+                  }))
+                }
+                return
+              }
+              // ✨ 普通 → 精简: 与「外观」菜单里的开关同一条路径, 携带当前会话跳进 easy_mode。
+              // ✨ Normal → easy: same path as the switch inside the appearance menu, carrying the session.
+              setLayoutMode('easy_mode')
+              navigate(buildEasyModeUrlFromContext({
+                user: userParam || '',
+                sessionId: currentSession?.session_id,
+                researchId: (currentSession as any)?.research_id,
+                scopeType: (currentSession as any)?.scope_type,
+              }))
+            }}
+            title={easyTopNavCollapsed ? '切换到普通模式' : '切换到精简模式'}
+            aria-label={easyTopNavCollapsed ? '切换到普通模式' : '切换到精简模式'}
+            data-tour="top-mode-toggle"
+          >
+            {easyTopNavCollapsed
+              ? <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              : <Feather className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />}
+          </TopNavActionElement>
           {!IS_DESKTOP && !easyTopNavCollapsed && (
             <div data-tour="top-system-status" className="mobius-topnav-status flex shrink-0 items-center gap-2">
               <DiskIndicator />
@@ -1400,7 +1441,7 @@ export function TopNav({ rightExtra }: { rightExtra?: React.ReactNode } = {}) {
                   className="w-full rounded-md px-2 py-2 text-left hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-2"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  <LayoutPanelTop className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                  <Feather className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[length:var(--fs-md)] font-semibold leading-4">简易模式</span>
                     <span className="block truncate text-[length:var(--fs-sm)] leading-4" style={{ color: 'var(--text-muted)' }}>
