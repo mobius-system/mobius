@@ -2302,6 +2302,10 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [backendFailedReason, setBackendFailedReason] = useState('')
   const [backendFailedAt, setBackendFailedAt] = useState('')
   const [backendPid, setBackendPid] = useState<number | null>(null)
+  // 会话当前实际运行的 harness (sessions_v2.agent_backend, 由 /status 返回).
+  // 与模型所属 harness 不同时, 模型 pill 要把渠道副标签显示出来 (相同时隐藏).
+  // The harness this session actually runs on; drives the model pill sub label.
+  const [sessionBackend, setSessionBackend] = useState<string | null>(null)
   // agent TUI 实时状态行 (如 "✻ Propagating… (7m 44s · ↓ 24.1k tokens)"), 给 LIVE 卡片.
   // 非 claude-code / 非 working 时为 "". 由 /status 轮询返回.
   const [backendRealTimeInfo, setBackendRealTimeInfo] = useState('')
@@ -2554,6 +2558,9 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         setModelAvailable(_modelOk)
         modelAvailableRef.current = _modelOk
         setBackendPid(r?.pid ?? null)
+        // 会话实际运行的 harness (DB 里记的 agent_backend; 老会话为空 → 回落按模型解析)
+        // Session's recorded harness; empty on legacy rows, the pill then falls back to the model
+        setSessionBackend(typeof r?.session_backend === 'string' && r.session_backend ? r.session_backend : null)
         setBackendRealTimeInfo(typeof r?.real_time_info === 'string' ? r.real_time_info : '')
         const liveAgentStatus = suppressed ? 'idle' : runtimeStatusForSessionList(r)
         const store = useStore.getState()
@@ -4006,9 +4013,10 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('session', created.session_id)
+      if (layout === 'easy' && created.continue_from_session_id) url.searchParams.set('view', 'recent')
       navigate(url.pathname + url.search + url.hash)
     } catch {}
-  }, [currentIssueId, sessionsMap, setCurrentSession, setCurrentTask, setSessionsMap, navigate])
+  }, [currentIssueId, sessionsMap, setCurrentSession, setCurrentTask, setSessionsMap, navigate, layout])
 
   // 由"开始执行?"弹窗的「立即执行!」按钮触发: 自动用 Session 元数据
   // (name / description) 拼成第一条消息发出去, 不需要用户再输入.
@@ -4696,6 +4704,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   sessionId={sessionId}
                   sessionModelKey={(currentSession as any)?.model || (currentTask as any)?.model || ''}
                   sessionModelLabel={currentModelLabel}
+                  sessionBackend={sessionBackend}
                   sessionDeviceId={boundAimuxDeviceId(currentSession ?? currentTask)}
                   onChangeSessionDevice={async (deviceId: string) => {
                     await handleSwitchAimuxDevice(deviceId, boundAimuxDeviceId(currentSession ?? currentTask))
@@ -5250,7 +5259,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         <ModelContinuationModal
           key={modelContinuation.requestId}
           selection={modelContinuation}
-          dark={theme === 'dark'}
+          dark={theme !== 'light'}
           isResearch={!!(currentSession as any)?.research_id}
           onClose={() => setModelContinuation(null)}
           onCreated={created => {

@@ -186,6 +186,8 @@ class TmuxClaudeCodeBackend extends AgentBackend {
     return listWindowsRowsCached().some((cols: string[]) => cols[0] === sessionId)
   }
 
+  isAliveNow(sessionId: string) { return windowExists(sessionId) }
+
   /*
    * Whether the session is mid-turn. The transcript is the arbiter, not the pane: the tail of the
    * jsonl is read backwards for the nearest record that says anything about the turn (see

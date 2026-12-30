@@ -257,6 +257,8 @@ export function knownBackendNameForSessionModel(modelOrKey: any): string | null 
   // 按模型名前缀兜底选 backend; 仍无法判断时回退默认 backend.
   // 真正启动会话的 modelLaunchOptionsFor 仍会抛错, 这里只解决"读已有会话".
   const k = String(modelOrKey || '')
+  const builtinKey = modelKeyFor(k)
+  if (builtinKey) return (MODEL_OPTIONS as Record<string, any>)[builtinKey]?.backend || null
   if (k.startsWith('deepseek-harness:')) return 'deepseek-harness'
   if (k.startsWith('codex:') || k === 'codex' || k === 'gpt-5.5') return 'tmux-codex'
   if (k.startsWith('claude-code:') || k.startsWith('claude-') || k === 'opus') return 'tmux-claude-code'

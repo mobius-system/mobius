@@ -1244,7 +1244,7 @@ export default function EasyModePage() {
                   品牌行 → 问候语 → 主标题, 自上而下三行, 输入框仍是页面第一动作. */}
               <div className="easy-welcome-greet">
                 <div className="easy-welcome-brand">
-                  <MobiusLogo size={30} className="easy-welcome-brand__logo" />
+                  <MobiusLogo size={60} className="easy-welcome-brand__logo" />
                   <span className="easy-welcome-brand__name">Mobius</span>
                   <span className="easy-welcome-brand__divider" aria-hidden="true" />
                   {/* data-text-redaction-ignore: 欢迎页定位语是固定品牌文案, 不参与管理员「文字替换隐藏」规则 */}

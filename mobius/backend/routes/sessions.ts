@@ -557,31 +557,37 @@ router.patch('/:id/model', auth, async (req: express.Request, res: express.Respo
   if (!newModel) { res.status(400).json({ error: 'model 不能为空' }); return; }
   const resolved = await resolveModelSelection(user, newModel, res);
   if (!resolved) return;
+  const needsContinuation = (current: AnySession): boolean => {
+    const sourceBackend = modelSwitchSourceBackend(current);
+    if (sourceBackend && sourceBackend === resolved.backend) return false;
+    res.status(409).json({
+      error: '不能原地切换 Harness，请新建继承会话', code: 'MODEL_SWITCH_REQUIRES_CONTINUATION',
+      from_backend: sourceBackend, to_backend: resolved.backend, from_model: current.model,
+      model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue,
+    });
+    return true;
+  };
+  const current = findSessionOperable(id, user);
+  if (!current) { res.status(404).json({ error: '未找到或无权修改' }); return; }
+  if (needsContinuation(current)) return;
+  const result = { ok: true, model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue };
+  if (current.model === result.model) { res.json(result); return; }
   const release = beginSessionModelSwitch(id);
   if (!release) { res.status(409).json({ error: '会话正在发送消息或切换模型，请稍后重试', code: 'MODEL_SWITCH_BUSY' }); return; }
   try {
-    const current = findSessionOperable(id, user);
-    if (!current) { res.status(404).json({ error: '未找到或无权修改' }); return; }
     const sourceBackend = modelSwitchSourceBackend(current);
-    if (sourceBackend !== resolved.backend || !sourceBackend) {
-      res.status(409).json({
-        error: '不能原地切换 Harness，请新建继承会话', code: 'MODEL_SWITCH_REQUIRES_CONTINUATION',
-        from_backend: sourceBackend, to_backend: resolved.backend, from_model: current.model,
-        model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue,
-      });
-      return;
-    }
-    const result = { ok: true, model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue };
-    if (current.model === result.model) { res.json(result); return; }
-    const backend = agents.get(sourceBackend);
+    const backend = agents.get(sourceBackend!);
+    const isAlive = () => typeof backend.isAliveNow === 'function' ? backend.isAliveNow(id) : backend.isAlive(id);
     if (backend.isWorking(id)) {
       res.status(409).json({ error: '会话正在执行，请等当前任务结束后再换模型', code: 'MODEL_SWITCH_BUSY' }); return;
     }
-    if (backend.isAlive(id)) {
-      await backend.terminateSession(id);
-      if (backend.isAlive(id)) throw new Error('old backend is still alive');
+    if (isAlive()) {
+      const workspace = resolveSessionWorkspace(user, id);
+      if (workspace.error) throw new Error(workspace.error);
+      await backend.pauseCurrentAndTerminateSession({ sessionId: id, cwd: workspace.workDir, flagRoot: workspace.projectRoot || workspace.workDir });
+      if (isAlive()) throw new Error('old backend is still alive');
     }
-    Sessions.updateModel(id, result.model, sourceBackend);
+    Sessions.updateModel(id, result.model, resolved.backend);
     auditSessionAccess(user, 'change_session_model', Sessions.findById(id) as any);
     res.json(result);
   } catch (e) {
@@ -1846,6 +1852,9 @@ router.get('/:id/status', extensionSessionReadAuth(auth), (req: express.Request,
     failed_at: failedAt || null,
     pid,
     agent_backend: backend.name,
+    // 会话实际运行的 harness (DB 记的 agent_backend); 老会话为空, 前端回落按会话模型解析
+    // Harness the session actually runs on; null on legacy rows, clients fall back to the model
+    session_backend: session.agent_backend || null,
     use_proxy: useProxyForSession(session, backend as any),
     agent_session_id: session.agent_session_id || null,
     worktree_ignored: worktreeIgnored,

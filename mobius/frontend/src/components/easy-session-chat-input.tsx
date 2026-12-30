@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type Cl
 import { createPortal } from 'react-dom'
 import { ArrowUp, BrainCircuit, ChevronDown, Clock, Mic, Paperclip, Plus, RefreshCw, Search, Square, Upload, Zap } from 'lucide-react'
 import { SessionModelDropdown } from './quick-create-session'
-import { useSessionModelOptions, promptBackendKeyForOption, PROMPT_BACKEND_LABEL } from './session-model-picker'
+import { useSessionModelOptions, promptBackendKeyForOption, promptBackendKeyForBackendName, PROMPT_BACKEND_LABEL } from './session-model-picker'
 import { EasySessionToolMenu, type EasySessionLite } from './easy-session-tool-menu'
 import { EasySessionDevicePill } from './easy-session-device-pill'
 import { SkillQuickPalette } from './skill-quick-palette'
@@ -98,6 +98,9 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   sessionModelKey?: string
   /** 当前会话的模型展示名 (例如 "DeepSeek V4.1 Flash · DeepSeek 高") */
   sessionModelLabel?: string
+  /** 当前会话实际运行的 harness (后端 agent_backend, 如 tmux-claude-code); 老会话为空 */
+  /** Harness the session actually runs on (backend agent_backend); null on legacy sessions */
+  sessionBackend?: string | null
   /** 切换模型；跨 Harness 由会话页打开继承确认。 */
   onChangeSessionModel?: (model: string) => Promise<void> | void
   /** 当前会话绑定的运行设备 id (空串 = 跑在中枢上) */
@@ -534,6 +537,8 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
                 isDark={isDark}
                 modelLabel={follow.sessionModelLabel || ''}
                 modelKey={follow.sessionModelKey || ''}
+                sessionModelKey={follow.sessionModelKey || ''}
+                sessionBackend={follow.sessionBackend ?? null}
                 onChange={async (model: string) => {
                   if (!follow.onChangeSessionModel) return
                   await follow.onChangeSessionModel(model)
@@ -725,10 +730,16 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
  *
  * 显示文案: 优先用服务端给的 label, 否则查 model-options 拿 title + sub (例如 "GLM-5.3 (最新) · DeepSeek 高").
  */
-function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled }: {
+function EasySessionModelPill({ isDark, modelLabel, modelKey, sessionModelKey, sessionBackend, onChange, disabled }: {
   isDark: boolean
   modelLabel: string
   modelKey: string
+  /** 当前会话正在跑的模型 key (欢迎页没有会话, 不传) */
+  /** Model key the session currently runs on; omitted on the welcome page where no session exists */
+  sessionModelKey?: string
+  /** 会话实际运行的 harness (后端 agent_backend); 没有时按会话模型解析 */
+  /** Harness the session actually runs on; falls back to the session model when absent */
+  sessionBackend?: string | null
   onChange: (model: string) => void
   disabled?: boolean
 }) {
@@ -769,6 +780,14 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
   const displayText = subFirst && matched
     ? `${friendlyTitle} · ${subFirst}`
     : friendlyTitle
+  // 当前会话的 harness: 优先用后端记的 agent_backend, 没有 (老会话) 才按会话模型解析
+  // Prefer the recorded agent_backend; fall back to the session model on legacy rows
+  const sessionOption = sessionModelKey ? options.find(opt => opt.key === sessionModelKey) : undefined
+  const sessionHarness = promptBackendKeyForBackendName(sessionBackend)
+    || (sessionOption ? promptBackendKeyForOption(sessionOption) : null)
+  // pill 里这个模型所属的 harness; 与会话当前 harness 相同时副标签是重复信息, 隐藏
+  // Same harness as the session means the sub label repeats what the session already is
+  const harnessRedundant = !!sessionHarness && sessionHarness === promptBackendKeyForOption(matched)
 
   useLayoutEffect(() => {
     if (!open) return
@@ -830,8 +849,9 @@ function EasySessionModelPill({ isDark, modelLabel, modelKey, onChange, disabled
         <span className="truncate text-[length:var(--fs-md)] font-medium">
           {friendlyTitle || '模型'}
           {/* 渠道副标签 (· Claude Code): 移动端隐藏, 只留模型名 —— 副标签是次要信息,
-              手机上留着它会把 pill 撑宽, 挤掉右侧动作键 (issue 2026-10-29). */}
-          {subFirst && matched && <span className="easy-model-sub"> · {subFirst}</span>}
+              手机上留着它会把 pill 撑宽, 挤掉右侧动作键 (issue 2026-10-29).
+              与会话当前 harness 相同时同样隐藏 (用户要求: 相同时不重复显示). */}
+          {subFirst && matched && !harnessRedundant && <span className="easy-model-sub"> · {subFirst}</span>}
         </span>
         <ChevronDown className={`h-4 w-4 flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>

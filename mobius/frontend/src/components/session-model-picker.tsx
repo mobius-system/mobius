@@ -38,6 +38,18 @@ export const PROMPT_BACKEND_LABEL: Record<PromptBackendKey, string> = {
   deepseek_harness: 'DeepSeek Harness',
 }
 
+/*
+ * Map a backend agent name (sessions_v2.agent_backend, e.g. tmux-claude-code) to the
+ * prompt backend bucket. Unknown / missing names return null so callers can fall back
+ * to the model option instead of silently guessing Claude Code.
+ */
+export function promptBackendKeyForBackendName(name?: string | null): PromptBackendKey | null {
+  if (name === 'tmux-codex') return 'codex'
+  if (name === 'deepseek-harness') return 'deepseek_harness'
+  if (name === 'tmux-claude-code') return 'claude_code'
+  return null
+}
+
 type LimitUsageState = {
   count: number
   limit: number | null

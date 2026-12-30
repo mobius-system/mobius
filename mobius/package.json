@@ -48,6 +48,7 @@
     "test:remote-device-names": "node --require tsx/cjs tests/remote-device-names.js",
     "test:file-tree-menu-logic": "node --require tsx/cjs tests/file-tree-menu-logic.js",
     "test:session-transfer": "node --require tsx/cjs tests/session-transfer.js",
+    "test:session-model-switch": "node --require tsx/cjs tests/session-model-switch.js",
     "test:project-session-search": "node --require tsx/cjs tests/project-session-search.js",
     "test:project-cluster-overview": "node --require tsx/cjs tests/project-cluster-overview-route.js",
     "test:indexed-search": "node --require tsx/cjs tests/indexed-search.js",

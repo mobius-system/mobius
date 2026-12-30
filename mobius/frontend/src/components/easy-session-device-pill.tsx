@@ -260,7 +260,7 @@ export function EasySessionDevicePill({
                   <div className="easy-list-empty">
                     <Cpu className="h-5 w-5" strokeWidth={1.8} />
                     <span>暂无协作设备</span>
-                    <span style={{ fontSize: 'var(--fs-xs)' }}>在目标机器上运行 aimux reverse connect 后自动出现。</span>
+                    <span style={{ fontSize: 'var(--fs-xs)' }}>请尝试运行桌面客户端或终端客户端(TUI)后再来这里</span>
                   </div>
                 )}
               </>

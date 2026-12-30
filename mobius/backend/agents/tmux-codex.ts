@@ -948,6 +948,8 @@ class TmuxCodexBackend extends AgentBackend {
     return listWindowsRowsCached().some((cols: string[]) => cols[0] === sessionId)
   }
 
+  isAliveNow(sessionId: string) { return windowExists(sessionId) }
+
   // The rollout jsonl decides when it can; entry.working is the fallback, and a session with a
   // known working flag but no jsonl path yet (spawn in flight) is working.
   isWorking(sessionId: string) {

@@ -25,7 +25,7 @@ import {
 import {
   findSessionOperable,
   sessionJsonlPath,
-  terminateBackgroundSession,
+  inspectBackgroundSession,
   type AnySession,
 } from './sessions';
 // @ts-ignore — service 仍是 .js
@@ -386,12 +386,14 @@ researchScoped.post('/', auth, async (req: express.Request, res: express.Respons
     } catch (e) {
       console.warn(`[researches] save transfer marker failed (${sessionId}): ${(e as Error).message}`);
     }
-    const closed = await terminateBackgroundSession(sourceSession, sourceSession.session_id);
-    try {
-      const project = Projects.findById(research.project_id) as any;
-      if (project?.bind_path) safeRemoveRunningFlag(path.resolve(project.bind_path), sourceSession.session_id, 'session-transfer');
-    } catch {}
-    try { Sessions.setIdle(sourceSession.session_id, sourceSession.user_id || user.id); } catch {}
+    const closed = inspectBackgroundSession(sourceSession, sourceSession.session_id);
+    if (!closed.wasAlive) {
+      try {
+        const project = Projects.findById(research.project_id) as any;
+        if (project?.bind_path) safeRemoveRunningFlag(path.resolve(project.bind_path), sourceSession.session_id, 'session-transfer');
+      } catch {}
+      try { Sessions.setIdle(sourceSession.session_id, sourceSession.user_id || user.id); } catch {}
+    }
     try {
       Messages.insertSystem(
         sourceSession.session_id,
