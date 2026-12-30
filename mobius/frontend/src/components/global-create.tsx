@@ -259,7 +259,10 @@ export function DropdownSelect({
     const update = () => {
       const el = triggerRef.current; if (!el) return
       const r = el.getBoundingClientRect()
-      const panelH = Math.min(340, options.length * 48 + (showSearch ? 56 : 0) + 16)
+      // 顶部操作行 (panelAction) 与空态文案都要算进高度, 否则向上展开时会压到触发器
+      // The top action row and the empty-state text both add height; miss them and an
+      // upward-opening panel lands on top of its trigger.
+      const panelH = Math.min(340, Math.max(options.length * 48, 48) + (showSearch ? 56 : 0) + (panelAction ? 44 : 0) + 16)
       const openUp = r.bottom + panelH + 12 > window.innerHeight && r.top - panelH > 8
       // 紧凑触发器宽度随内容收缩, 面板按需加宽, 避免长项目/任务名被挤成一列窄条.
       setPos({ top: openUp ? Math.max(8, r.top - panelH - 4) : r.bottom + 4, left: r.left, width: size === 'sm' ? Math.max(r.width, 200) : r.width })
@@ -272,7 +275,7 @@ export function DropdownSelect({
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', onScroll)
     }
-  }, [open, options.length, showSearch, size])
+  }, [open, options.length, showSearch, size, !!panelAction])
 
   // 外部点击 / Escape 关闭
   useEffect(() => {

@@ -4,7 +4,7 @@
 // =====================================================================
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, FolderOpen, Search } from 'lucide-react'
+import { ChevronDown, FolderPlus, FolderOpen, Search } from 'lucide-react'
 import { closeMobileSheet } from '../services/mobile-sheet'
 
 export type EasyProjectOption = {
@@ -226,47 +226,52 @@ export function EasySessionProjectSelector({
               </button>
             )}
           </div>
-          <div className="mt-1 max-h-[320px] overflow-y-auto">
-            {filtered.length === 0 ? (
-              <div className="easy-list-empty">
-                <Search className="h-5 w-5" strokeWidth={1.8} />
-                <span>{query.trim() ? '未找到匹配项目' : '暂无可用项目'}</span>
-              </div>
-            ) : (
-              filtered.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => { onSelectProject(p.id); closeMobileSheet(() => setOpen(false)) }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{
-                    color: 'var(--text-primary)',
-                    background: p.id === selectedProjectId ? 'rgba(59,130,246,0.12)' : undefined,
-                  }}
-                >
-                  <FolderOpen className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  {p.kind && (
-                    <span className="text-[length:var(--fs-xs)] flex-shrink-0 px-1.5 py-0.5 rounded"
-                          style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
-                      {p.kind}
-                    </span>
-                  )}
-                </button>
-              ))
-            )}
-          </div>
-          {/* 新建项目: 固定在弹窗底部, 不随项目列表滚动 (issue 2026-10-17) */}
+          {/* 新建项目: 列表第一项, 紧贴搜索框下方固定, 不随项目列表滚动 (issue 2026-10-17 曾放底部,
+              现按「创建入口置顶」与任务下拉的「创建新任务」对齐); 弹窗复用顶栏 + 菜单的 NewProjectModal. */}
+          {/* "New project" is the first row: pinned under the search box so it never scrolls
+              with the list, aligned with "create task" in the task dropdown; same dialog as
+              the topbar "+" menu (NewProjectModal). */}
+          <button
+            type="button"
+            data-testid="easy-project-create"
+            onClick={() => { closeMobileSheet(() => setOpen(false)); onCreateProject() }}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[length:var(--fs-sm)] font-medium transition-colors hover:bg-blue-500/10"
+            style={{ color: 'var(--accent-primary)' }}
+          >
+            <FolderPlus className="h-3.5 w-3.5 flex-shrink-0" />
+            <span>新建项目</span>
+          </button>
           <div className="mt-0.5 border-t pt-0.5" style={{ borderColor: 'var(--border-color)' }}>
-            <button
-              type="button"
-              onClick={() => { closeMobileSheet(() => setOpen(false)); onCreateProject() }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--accent-primary)' }}
-            >
-              <span className="text-[length:var(--fs-xl)] leading-none">+</span>
-              <span>新建项目</span>
-            </button>
+            <div className="max-h-[320px] overflow-y-auto">
+              {filtered.length === 0 ? (
+                <div className="easy-list-empty">
+                  <Search className="h-5 w-5" strokeWidth={1.8} />
+                  <span>{query.trim() ? '未找到匹配项目' : '暂无可用项目'}</span>
+                </div>
+              ) : (
+                filtered.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => { onSelectProject(p.id); closeMobileSheet(() => setOpen(false)) }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{
+                      color: 'var(--text-primary)',
+                      background: p.id === selectedProjectId ? 'rgba(59,130,246,0.12)' : undefined,
+                    }}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    {p.kind && (
+                      <span className="text-[length:var(--fs-xs)] flex-shrink-0 px-1.5 py-0.5 rounded"
+                            style={{ background: 'var(--bg-card-hover)', color: 'var(--text-muted)' }}>
+                        {p.kind}
+                      </span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
           </div>
         </div>,
         document.body,
