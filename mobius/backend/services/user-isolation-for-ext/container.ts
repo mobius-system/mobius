@@ -5,7 +5,7 @@ import { ExtensionGuestRepo } from '../../repositories/extension-guest';
 import { repairGuestPermissionsInContainer, tightenHostGuestRoot } from './guest-permissions';
 import type { GuestPathSet } from '../extension-guest-config';
 import {
-  containerNameFor, dockerSandboxAvailable, isDockerIsolation, sandboxImageRef,
+  containerNameFilter, containerNameFor, CONTAINER_NAME_PREFIX, dockerSandboxAvailable, isDockerIsolation, sandboxImageRef,
   SBX_CPUS, SBX_IDLE_DESTROY_MS, SBX_MEMORY, SBX_PIDS_LIMIT,
 } from '../user-isolation/config';
 import { sandboxEndpoint, startWithSandboxAddress, withSandboxAddress } from '../user-isolation/network';
@@ -41,10 +41,10 @@ function inspect(name: string) {
   throw new Error(`无法检查访客沙箱: ${result.stderr || result.error?.message}`);
 }
 
-/* Readable shared-container name for one extension's guest agents. */
+/* Readable shared-container name for one extension's guest agents, under this instance's CONTAINER_NAME_PREFIX. */
 export function guestContainerNameFor(extensionName: string): string {
   const slug = String(extensionName || '').trim().replace(/[^A-Za-z0-9_.-]/g, '-') || 'unknown';
-  return `mobius-sbx-ext-${slug}`;
+  return `${CONTAINER_NAME_PREFIX}ext-${slug}`;
 }
 
 /*
@@ -118,9 +118,10 @@ export function ensureGuestContainer(userId: string, projectId: string, paths: G
   return name;
 }
 
-/* Reclaim only labelled guest containers after a full idle grace period. */
+/* Reclaim only this instance's labelled guest containers after a full idle grace period. */
 export function reapIdleGuestContainers(now = Date.now()): void {
-  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`, '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}']);
+  const result = docker(['ps', '-a', '--no-trunc', '--filter', `label=${kind}`, '--filter', `name=${containerNameFilter('ext-')}`,
+    '--format', '{{.ID}}\t{{.Label "mobius.sandbox.project"}}']);
   if (result.status !== 0) return;
   const activeProjects = new Set(ExtensionGuestRepo.listActiveAgents().map((agent) => agent.project_id));
   const present = new Set<string>();

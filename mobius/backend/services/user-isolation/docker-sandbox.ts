@@ -15,7 +15,7 @@ import { db } from '../../../db';
 import {
   SBX_GATEWAY_IP, SBX_MEMORY, SBX_CPUS, SBX_PIDS_LIMIT,
   SBX_HOME_DIRNAME, SBX_IDLE_DESTROY_MS, isDockerIsolation, dockerSandboxAvailable, sandboxImageRef,
-  containerNameFor,
+  containerNameFilter, containerNameFor,
 } from './config';
 import { exceptionPathsFor } from '../agent-sandbox';
 import { ensureTempRoot } from '../file-access';
@@ -440,9 +440,12 @@ export function startBackgroundTimers(): void {
 }
 
 // 后端重启 reconcile: docker ps 按 label 收编存量容器 (registry 缺条目则重建条目).
+// 只认本实例前缀下的容器, 同机其他实例的容器不收编
+// Only containers under this instance's prefix are adopted; other instances on the host are left alone
 export function reconcileSandboxes(): void {
   if (!isDockerIsolation()) return;
-  const r = docker(['ps', '--filter', `label=mobius.sandbox.user`, '--format', '{{.Names}}\t{{.ID}}\t{{.Label "mobius.sandbox.user"}}']);
+  const r = docker(['ps', '--filter', `label=mobius.sandbox.user`, '--filter', `name=${containerNameFilter()}`,
+    '--format', '{{.Names}}\t{{.ID}}\t{{.Label "mobius.sandbox.user"}}']);
   if (r.status !== 0) return;
   for (const line of r.stdout.split('\n')) {
     const [name, , userId] = line.trim().split('\t');

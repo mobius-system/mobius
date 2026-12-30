@@ -4,6 +4,9 @@
  * USER_ISOLATION_METHOD=landlock (默认, 现状零变化) | docker (用户沙箱容器).
  * USER_ISOLATION_DOCKER_IMAGE: docker 模式必填的沙箱镜像 tag, 留空 = 自检 fail-closed.
  *
+ * CONTAINER_NAME_PREFIX: 沙箱容器名前缀 (含结尾 "-"), 同一台机跑多个 Mobius 实例时各配一个,
+ * 容器名与按名枚举 (reconcile / 回收 / 管理页) 都只认自己的前缀.
+ *
  * 三道闸: boot_utils.py RUNTIME_SETTINGS + ecosystem.config.js envKeys + 本目录消费
  * (backend/config.js 同步 re-export 供 CommonJS 侧使用).
  */
@@ -15,6 +18,23 @@ if (!['landlock', 'docker'].includes(USER_ISOLATION_METHOD)) {
 }
 
 export const USER_ISOLATION_DOCKER_IMAGE = String(process.env.USER_ISOLATION_DOCKER_IMAGE || '').trim();
+
+export const DEFAULT_CONTAINER_NAME_PREFIX = 'mobius-sandbox-';
+
+/* Normalize CONTAINER_NAME_PREFIX: keep [A-Za-z0-9_.-], fall back to the default, always end with "-". */
+function normalizeContainerNamePrefix(raw: string | undefined): string {
+  const cleaned = String(raw || '').replace(/[^A-Za-z0-9_.-]/g, '');
+  if (!cleaned) return DEFAULT_CONTAINER_NAME_PREFIX;
+  return cleaned.endsWith('-') ? cleaned : `${cleaned}-`;
+}
+
+export const CONTAINER_NAME_PREFIX = normalizeContainerNamePrefix(process.env.CONTAINER_NAME_PREFIX);
+
+/* Anchored docker `name=` filter covering this instance's containers with the given suffix ("" = all of them). */
+export function containerNameFilter(suffix = ''): string {
+  const escaped = CONTAINER_NAME_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `^${escaped}${suffix}`;
+}
 
 export function isDockerIsolation(): boolean {
   return USER_ISOLATION_METHOD === 'docker';
@@ -68,8 +88,9 @@ export function sandboxImageRef(): string {
   return USER_ISOLATION_DOCKER_IMAGE;
 }
 
-// 容器名: userId 消毒 (同 file-access.tempRootFor 的字符白名单口径).
+// 容器名: userId 消毒 (同 file-access.tempRootFor 的字符白名单口径), 前缀来自 CONTAINER_NAME_PREFIX
+// Container name: userId is sanitized like file-access.tempRootFor; the prefix comes from CONTAINER_NAME_PREFIX
 export function containerNameFor(userId: string): string {
   const uid = String(userId || '').replace(/[^A-Za-z0-9_.@-]/g, '_') || 'anonymous';
-  return `mobius-sbx-${uid}`;
+  return `${CONTAINER_NAME_PREFIX}${uid}`;
 }

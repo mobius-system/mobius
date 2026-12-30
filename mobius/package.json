@@ -25,6 +25,7 @@
     "test:extension-rsi-progress": "node --require tsx/cjs tests/extension-rsi-progress.js",
     "test:extension-rsi-config": "node --require tsx/cjs tests/extension-rsi-config.js",
     "test:sandbox-addresses": "node --require tsx/cjs tests/sandbox-addresses.js",
+    "test:container-name-prefix": "node --require tsx/cjs tests/container-name-prefix.js",
     "test:user-work-dir-role": "node --require tsx/cjs tests/user-work-dir-role.js",
     "test:user-directory-policy": "node --require tsx/cjs tests/user-directory-policy.js",
     "test:assistant-running-flag": "node --require tsx/cjs tests/assistant-running-flag.js",

@@ -4,7 +4,7 @@
 import express from 'express';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { isDockerIsolation, USER_ISOLATION_DOCKER_IMAGE, SBX_IDLE_DESTROY_MS } from './config';
+import { containerNameFilter, isDockerIsolation, USER_ISOLATION_DOCKER_IMAGE, SBX_IDLE_DESTROY_MS } from './config';
 import * as registry from './registry';
 import { rebuildNow, containerAlive, destroySandbox } from './docker-sandbox';
 import { Projects } from '../../repositories/projects';
@@ -14,8 +14,10 @@ const execFileAsync = promisify(execFile);
 const extensionGuestLabel = 'mobius.sandbox.kind=extension-guest';
 
 async function listExtensionSandboxes() {
+  // 只列本实例前缀下的访客容器, 同机其他实例的容器不进本实例的运维面
+  // Only guest containers under this instance's prefix; other instances on the host stay out of this admin face
   const { stdout } = await execFileAsync('docker', ['ps', '-a', '--no-trunc',
-    '--filter', `label=${extensionGuestLabel}`, '--format',
+    '--filter', `label=${extensionGuestLabel}`, '--filter', `name=${containerNameFilter('ext-')}`, '--format',
     '{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Image}}\t{{.Label "mobius.sandbox.project"}}\t{{.Label "mobius.sandbox.guest"}}',
   ], { timeout: 5_000 });
   const projects = new Map<string, ReturnType<typeof Projects.findById>>();
@@ -57,7 +59,8 @@ router.post('/extension/:containerId/stop', async (req, res) => {
   if (!/^[a-f0-9]{64}$/.test(containerId)) { res.status(400).json({ error: '无效的容器 ID' }); return; }
   try {
     const { stdout } = await execFileAsync('docker', ['ps', '-a', '--no-trunc',
-      '--filter', `label=${extensionGuestLabel}`, '--filter', `id=${containerId}`, '--format', '{{.ID}}',
+      '--filter', `label=${extensionGuestLabel}`, '--filter', `name=${containerNameFilter('ext-')}`,
+      '--filter', `id=${containerId}`, '--format', '{{.ID}}',
     ], { timeout: 5_000 });
     if (!stdout.trim().split('\n').includes(containerId)) {
       res.status(404).json({ error: '拓展访客容器不存在，请刷新列表' });

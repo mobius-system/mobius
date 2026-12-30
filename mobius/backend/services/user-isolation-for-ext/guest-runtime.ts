@@ -14,7 +14,7 @@ import { ExtensionGuestRepo } from '../../repositories/extension-guest';
 import {
   ensureGuestDirectories, guestPathsForSession,
 } from '../extension-guest-config';
-import { SBX_GATEWAY_IP, isDockerIsolation } from '../user-isolation/config';
+import { containerNameFilter, SBX_GATEWAY_IP, isDockerIsolation } from '../user-isolation/config';
 import { nonAdminModelProvider } from '../non-admin-model-provider';
 import { ensureGuestContainer, guestContainerNameFor } from './container';
 
@@ -187,7 +187,7 @@ export function adoptGuestPaths(projectId: string, uid: number, targets: string[
   if (!uid || !targets.length) return false;
   const listed = dockerSync([
     'ps', '--filter', 'label=mobius.sandbox.kind=extension-guest',
-    '--filter', `label=mobius.sandbox.project=${projectId}`, '--format', '{{.Names}}',
+    '--filter', `label=mobius.sandbox.project=${projectId}`, '--filter', `name=${containerNameFilter('ext-')}`, '--format', '{{.Names}}',
   ], 15000);
   if (listed.status !== 0) return false;
   const container = String(listed.stdout || '').trim().split('\n').map((line) => line.trim()).filter(Boolean)[0];

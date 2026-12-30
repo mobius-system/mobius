@@ -60,6 +60,9 @@ const TOKEN_PROXY_BASE_URL = `http://${TOKEN_PROXY_HOST}:${TOKEN_PROXY_PORT}`;
 // 留空 = 启动自检 fail-closed (禁止普通用户, admin 不受影响).
 const USER_ISOLATION_METHOD = process.env.USER_ISOLATION_METHOD || 'landlock';
 const USER_ISOLATION_DOCKER_IMAGE = process.env.USER_ISOLATION_DOCKER_IMAGE || '';
+// 沙箱容器名前缀 (含结尾 "-"): 同机多实例各配一个, 规范化与消费见 services/user-isolation/config.ts
+// Sandbox container name prefix (trailing "-" included): one per instance on a host; normalized in services/user-isolation/config.ts
+const CONTAINER_NAME_PREFIX = process.env.CONTAINER_NAME_PREFIX || 'mobius-sandbox-';
 
 function parseMobiusSshPort(raw) {
   const text = String(raw || '').trim();
@@ -285,6 +288,7 @@ module.exports = {
   // 用户隔离模式 (消费见 backend/services/user-isolation/).
   USER_ISOLATION_METHOD,
   USER_ISOLATION_DOCKER_IMAGE,
+  CONTAINER_NAME_PREFIX,
 
   TEST_ROOT,
 };
