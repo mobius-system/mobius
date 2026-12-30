@@ -4375,20 +4375,30 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
               <small>{easyRoundCount} 轮</small>
             </div>
           </div>
-          {/* 右侧: 文件编辑栏开关 (简易模式的代码对话入口, 打开后右侧出现 文件树+编辑器) */}
+          {/* 右侧: VSCode Web 入口 (复用经典模式「选择 VSCode Web 打开路径」, 纯图标) + 文件编辑栏开关 (简易模式的代码对话入口, 打开后右侧出现 文件树+编辑器) */}
+          {/* Right side: VSCode Web entry (reuses classic-mode "选择 VSCode Web 打开路径", icon only) + file editor toggle (easy-mode code entry; opens file tree + editor on the right) */}
           {currentProjectId && (
-            <button
-              type="button"
-              onClick={toggleEasyFiles}
-              aria-pressed={easyFilesOpen}
-              aria-label={easyFilesOpen ? '收起文件编辑栏' : '展开文件编辑栏'}
-              title={easyFilesOpen ? '收起文件编辑栏' : '展开文件编辑栏'}
-              data-testid="easy-files-toggle"
-              className="easy-files-toggle inline-flex h-5 flex-shrink-0 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--bg-hover)]"
-              style={{ color: easyFilesOpen ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-            >
-              <FolderTree className="h-3.5 w-3.5" strokeWidth={1.8} />
-            </button>
+            <div className="flex flex-shrink-0 items-center gap-1">
+              <OpenInVSCodeButton
+                projectId={currentProjectId}
+                subPath={currentVscodeSubPath}
+                showWorktreeOption={!!currentVscodeSubPath}
+                iconOnly
+                className="inline-flex h-5 flex-shrink-0 items-center rounded px-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)]"
+              />
+              <button
+                type="button"
+                onClick={toggleEasyFiles}
+                aria-pressed={easyFilesOpen}
+                aria-label={easyFilesOpen ? '收起文件编辑栏' : '展开文件编辑栏'}
+                title={easyFilesOpen ? '收起文件编辑栏' : '展开文件编辑栏'}
+                data-testid="easy-files-toggle"
+                className="easy-files-toggle inline-flex h-5 flex-shrink-0 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: easyFilesOpen ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+              >
+                <FolderTree className="h-3.5 w-3.5" strokeWidth={1.8} />
+              </button>
+            </div>
           )}
         </div>
       )}

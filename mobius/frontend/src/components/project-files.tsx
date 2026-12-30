@@ -346,8 +346,10 @@ export function OpenInVSCodeButton({
   const defaultFolder = vscodeWorkspacePath || bindPath
   const parentFolder = dirnamePosix(bindPath)
   const buttonClassName = className || 'h-7 px-2.5 text-[length:var(--fs-sm)] border border-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/10 transition-colors flex items-center gap-1.5'
+  // iconOnly 只留图标: 走默认整按钮样式时收成固定方块 (px-2 w-9); 调用方自带 className 时由其自行控制尺寸 (如与相邻纯图标按钮对齐).
+  // iconOnly keeps just the icon: the default full-button className shrinks to a fixed square (px-2 w-9); a caller-supplied className controls its own sizing (e.g. matching a sibling icon-only button).
   const effectiveClassName = iconOnly
-    ? (buttonClassName.replace(/\s+px-2\.5\s+/g, " ").replace(/\s+px-3\s+/g, " ").replace(/\s+text-\[11px\]\s+/g, " ").replace(/\s+text-\[12px\]\s+/g, " ").trim() + " px-2 w-9 justify-center")
+    ? (buttonClassName.replace(/\s+px-2\.5\s+/g, " ").replace(/\s+px-3\s+/g, " ").replace(/\s+text-\[11px\]\s+/g, " ").replace(/\s+text-\[12px\]\s+/g, " ").trim() + (className ? '' : ' px-2 w-9 justify-center'))
     : buttonClassName
 
   const openFolder = (folder: string) => {
