@@ -457,31 +457,62 @@ async function stopAllPortForwards(): Promise<void> {
 }
 
 // ——— 登录成功后：装 aimux → 反连 → 加载用户主页 ———
+function bootLog(message: string): void {
+  appendAimuxLog(`[${new Date().toISOString()}] [boot] ${message}\n`);
+}
+
 /** 用隐藏窗口把 JWT 注入服务器 origin 的 localStorage['cc-token']，让 web UI 免二次登录。
- *  web UI 的 api() 从 cc-token 取 token 发 Bearer，App.tsx 启动若有 token 就调 /api/auth/me 自动登录。*/
+ *  web UI 的 api() 从 cc-token 取 token 发 Bearer，App.tsx 启动若有 token 就调 /api/auth/me 自动登录。
+ *
+ *  注入目标故意选同源的公开 JSON 接口 (/api/auth/branding)，而不是 SPA 首页：
+ *  首页会带着 localStorage 里的旧 token 立刻请求 /api/auth/me，旧 token 过期时 401 会把刚写入的
+ *  cc-token 再删掉并跳转，注入被竞态覆盖（2026-12-30 “两次登录”的根因）。
+ *  在无脚本的 JSON 文档上写入并回读校验，确保 tab 打开前 token 已写入 localStorage。 */
 async function seedWebAuth(origin: string, jwt: string): Promise<void> {
-  return new Promise((resolve) => {
-    const seed = new BrowserWindow({
-      show: false,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
-    });
+  const base = origin.replace(/\/+$/, "");
+  const target = `${base}/api/auth/branding`;
+  const seed = new BrowserWindow({
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  const expected = JSON.stringify(jwt);
+  const writeCode = `(() => { try { localStorage.setItem('cc-token', ${expected}); return localStorage.getItem('cc-token') === ${expected} ? 'OK' : 'MISMATCH'; } catch (e) { return 'ERR:' + e; } })()`;
+  let attempts = 0;
+  await new Promise<void>((resolve) => {
     let done = false;
-    const finish = () => {
+    let retryTimer: NodeJS.Timeout | null = null;
+    const finish = (why: string) => {
       if (done) return;
       done = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      bootLog(`seedWebAuth done (${why}) attempts=${attempts}`);
       try { seed.destroy(); } catch { /* ignore */ }
       resolve();
     };
-    seed.webContents.once("dom-ready", async () => {
+    const attempt = async (trigger: string) => {
+      if (done) return;
+      attempts += 1;
+      const url = seed.webContents.getURL();
+      if (!url.startsWith(base)) {
+        bootLog(`seedWebAuth skip trigger=${trigger} url=${url}`);
+        if (attempts < 6) retryTimer = setTimeout(() => void attempt("retry"), 400);
+        else finish("wrong-url");
+        return;
+      }
       try {
-        await seed.webContents.executeJavaScript(
-          `try { localStorage.setItem('cc-token', ${JSON.stringify(jwt)}); } catch (e) {} true`
-        );
-      } catch { /* ignore */ }
-      finish();
-    });
-    seed.loadURL(`${origin}/`).catch(finish);
-    setTimeout(finish, 5000); // 兜底，避免隐藏窗口卡住阻塞进工作台
+        const result = await seed.webContents.executeJavaScript(writeCode);
+        bootLog(`seedWebAuth write trigger=${trigger} attempt=${attempts} result=${String(result)}`);
+        if (result === "OK") { finish("verified"); return; }
+      } catch (e) {
+        bootLog(`seedWebAuth execute failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (attempts < 6) retryTimer = setTimeout(() => void attempt("retry"), 400);
+      else finish("gave-up");
+    };
+    seed.webContents.on("did-fail-load", (_e, code, desc, url) => bootLog(`seedWebAuth did-fail-load code=${code} ${desc} url=${url}`));
+    seed.webContents.once("did-finish-load", () => { void attempt("did-finish-load"); });
+    seed.loadURL(target).catch((e) => { bootLog(`seedWebAuth loadURL error: ${e instanceof Error ? e.message : String(e)}`); finish("load-error"); });
+    setTimeout(() => finish("timeout"), 10000);
   });
 }
 
@@ -501,6 +532,7 @@ async function startAimuxConnection(): Promise<void> {
 async function bootDesktop(): Promise<void> {
   if (!mainWindow || !creds) return;
   const server = serverOrigin();
+  bootLog(`bootDesktop server=${server} user=${creds.username} aimuxEnabled=${aimuxEnabled}`);
 
   if (aimuxEnabled) {
     await startAimuxConnection();
@@ -512,6 +544,7 @@ async function bootDesktop(): Promise<void> {
   }
 
   await seedWebAuth(server, creds.jwt);
+  bootLog("seedWebAuth finished, restoring tabs");
   // 多 tab（实验版 0.0.12）：mainWindow.webContents 降级为空白容器，TabManager 接管所有页面。
   // 每个用户页面 = contentView 的子 WebContentsView，独立 webContents 状态隔离；
   // restore() 有 lastTabs 则恢复上次 tab 列表，否则建一个用户主页 tab。
@@ -796,6 +829,7 @@ ipcMain.handle("auth:login", async (_e, c: { server: string; username: string; p
   serverUrl = c.server.replace(/\/$/, "");
   saveCreds(creds);
   saveServerUrl(serverUrl);
+  bootLog(`login ok user=${creds.username} server=${serverUrl} tokenLen=${creds.jwt?.length || 0}`);
   void bootDesktop();
   return { ok: true as const };
 });
@@ -826,6 +860,7 @@ ipcMain.handle("auth:directory-login", async (event) => {
     serverUrl = server;
     saveCreds(creds);
     saveServerUrl(server);
+    bootLog(`directory login ok user=${creds.username} server=${server} tokenLen=${creds.jwt?.length || 0}`);
     void bootDesktop();
     return { ok: true };
   } catch (error) {
@@ -1355,20 +1390,23 @@ if (!gotLock) {
       if (savedUrl) saveServerUrl(savedUrl);
     }
     if (savedUrl) serverUrl = savedUrl;
+    bootLog(`startup restore saved=${saved ? "yes" : "no"} savedUrl=${savedUrl || "-"} nutshellAiOrigin=${saved?.nutshellAiOrigin || "-"}`);
     if (saved?.nutshellAiOrigin) {
       try {
         const origin = new URL(saved.nutshellAiOrigin);
         if (origin.protocol !== "https:" || origin.origin !== saved.nutshellAiOrigin) throw new Error("Invalid saved origin");
         const result = await fetch(`${origin.origin}/api/auth/me`, { redirect: "error", signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${saved.jwt}` } });
+        bootLog(`startup /api/auth/me status=${result.status}`);
         if (result.ok) {
           serverUrl = origin.origin;
           creds = saved;
           void bootDesktop();
           return;
         }
-      } catch { /* Return to the login screen. */ }
+      } catch (e) { bootLog(`startup /api/auth/me failed: ${e instanceof Error ? e.message : String(e)}`); }
     } else if (saved && serverUrl) {
       const r = await doLogin(serverUrl, saved.username, saved.password);
+      bootLog(`startup password re-login ${"error" in r ? "failed: " + r.error : "ok"}`);
       if (!("error" in r)) {
         creds = { ...saved, jwt: r.jwt, user: r.user, identifier: r.identifier };
         saveCreds(creds);
