@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from 'lucide-react'
 import { useStore, api } from '../store'
 import { MobiusLogo } from '../components/mobius-logo'
@@ -29,8 +29,15 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
   const [registerEnabled, setRegisterEnabled] = useState(false)
   const [nutshellAi, setNutshellAi] = useState(false)
   const [externalLoginLabel, setExternalLoginLabel] = useState('使用 NutshellAI 登录或者注册')
+  // 配置回来前不渲染任何登录入口, 免得先闪一下账户密码表单.
+  // Render no login entry until the config arrives so the credential form never flashes first.
+  const [configLoaded, setConfigLoaded] = useState(false)
+  // 挂了 NutshellAI 时首屏只留两个按钮; 点【管理员登录】才展开账户密码表单.
+  // With NutshellAI attached the first screen is two buttons; the credential form opens only after pressing admin login.
+  const [adminMode, setAdminMode] = useState(false)
   const { setAuth, theme, backgroundFlowEnabled, branding } = useStore()
   const passwordId = useId()
+  const usernameRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     // 公共登录配置不携带本地旧 token，避免受限账号的残留凭证挡住登录页渲染。
@@ -44,6 +51,7 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
         if (typeof r.external_login_label === 'string' && r.external_login_label.trim()) setExternalLoginLabel(r.external_login_label.trim())
       })
       .catch(() => { setPasswordRequired(false); setRegisterEnabled(false) })
+      .finally(() => setConfigLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -120,7 +128,19 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
   }
 
   const brandName = branding.systemNameEn || branding.systemNameZh
-  const alternateAvailable = nutshellAi || registerEnabled
+  // 首屏双按钮态: NutshellAI 登录 + 管理员登录, 不展开账户密码表单.
+  // Two-button first screen: NutshellAI login plus admin login, with the credential form collapsed.
+  const twoChoice = nutshellAi && !adminMode
+  const showForm = configLoaded && !twoChoice
+  const alternateAvailable = configLoaded && (nutshellAi || registerEnabled)
+
+  function openAdminLogin() {
+    setAdminMode(true)
+    setErr('')
+    // 表单挂载后再把焦点交给账户框
+    // Hand focus to the username box once the form has mounted
+    requestAnimationFrame(() => usernameRef.current?.focus())
+  }
 
   return (
     <div className={`mobius-login mobius-login--${mode}`}>
@@ -138,47 +158,57 @@ export default function Login({ mode = 'page' }: { mode?: 'page' | 'embedded' })
 
         <section className="mobius-login__panel" aria-label="登录方式">
           <form onSubmit={event => { event.preventDefault(); if (!loading) void login() }}>
-            <label className="mobius-login__field">
-              账户
-              <span className="mobius-login__input">
-                <UserRound aria-hidden="true" />
-                <input name="username" autoComplete="username" placeholder="输入账户" value={username}
-                  required onChange={event => { setUsername(event.target.value); setErr('') }} />
-              </span>
-            </label>
+            {showForm && (<>
+              <label className="mobius-login__field">
+                账户
+                <span className="mobius-login__input">
+                  <UserRound aria-hidden="true" />
+                  <input ref={usernameRef} name="username" autoComplete="username" placeholder="输入账户" value={username}
+                    required onChange={event => { setUsername(event.target.value); setErr('') }} />
+                </span>
+              </label>
 
-            {passwordRequired && (
-              <div className="mobius-login__field">
-                <label htmlFor={passwordId}>密码</label>
-                <div className="mobius-login__input">
-                  <LockKeyhole aria-hidden="true" />
-                  <input id={passwordId} name="password" type={showPw ? 'text' : 'password'}
-                    autoComplete="current-password" placeholder="输入密码" value={password} required
-                    onChange={event => { setPassword(event.target.value); setErr('') }} />
-                  <button type="button" className="mobius-login__reveal" aria-label={showPw ? '隐藏密码' : '显示密码'}
-                    onClick={() => setShowPw(!showPw)}>
-                    {showPw ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                  </button>
+              {passwordRequired && (
+                <div className="mobius-login__field">
+                  <label htmlFor={passwordId}>密码</label>
+                  <div className="mobius-login__input">
+                    <LockKeyhole aria-hidden="true" />
+                    <input id={passwordId} name="password" type={showPw ? 'text' : 'password'}
+                      autoComplete="current-password" placeholder="输入密码" value={password} required
+                      onChange={event => { setPassword(event.target.value); setErr('') }} />
+                    <button type="button" className="mobius-login__reveal" aria-label={showPw ? '隐藏密码' : '显示密码'}
+                      onClick={() => setShowPw(!showPw)}>
+                      {showPw ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </>)}
 
             {err && <div className="mobius-login__error" role="alert"><CircleAlert aria-hidden="true" />{err}</div>}
 
-            <button type="submit" className="mobius-login__action" disabled={loading}>
-              {loading ? <><LoaderCircle className="mobius-login__spinner" aria-hidden="true" />登录中</> : '登录'}
-            </button>
-          </form>
+            {showForm && (
+              <button type="submit" className="mobius-login__action" disabled={loading}>
+                {loading ? <><LoaderCircle className="mobius-login__spinner" aria-hidden="true" />登录中</> : '登录'}
+              </button>
+            )}
 
-          {alternateAvailable && (
-            <>
-              <div className="mobius-login__divider" aria-hidden="true">或</div>
+            {alternateAvailable && !twoChoice && <div className="mobius-login__divider" aria-hidden="true">或</div>}
+
+            {alternateAvailable && (
               <button type="button" disabled={loading} className="mobius-login__action"
                 onClick={nutshellAi ? startNutshellAi : () => setErr('普通用户请在外部系统注册后登录')}>
                 {nutshellAi ? externalLoginLabel : '注册'}
               </button>
-            </>
-          )}
+            )}
+
+            {twoChoice && (
+              <button type="button" disabled={loading} className="mobius-login__action mobius-login__action--secondary"
+                onClick={openAdminLogin}>
+                管理员登录
+              </button>
+            )}
+          </form>
         </section>
 
       </div>

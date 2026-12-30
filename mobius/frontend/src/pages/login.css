@@ -104,6 +104,10 @@
 }
 
 .mobius-login__action:hover:not(:disabled), .mobius-login__reveal:hover { filter: brightness(1.12); }
+/* 管理员登录次按钮: 透明底 + 细边框, 与拓展登录挂件的样式一致
+   Secondary admin-login button: transparent fill with a thin border, matching the extension login widget */
+.mobius-login__action--secondary { border: 1px solid rgba(173, 202, 255, .22); background: transparent; color: var(--login-ink); }
+.mobius-login__action--secondary:hover:not(:disabled) { background: rgba(167, 177, 196, .12); filter: none; }
 .mobius-login__action:disabled { opacity: .65; cursor: wait; }
 .mobius-login__input:focus-within, .mobius-login button:focus-visible { outline: 2px solid var(--login-accent); outline-offset: 2px; }
 .mobius-login__divider { display: flex; align-items: center; gap: 12px; margin-block: 12px; color: var(--login-muted); font-size: var(--fs-sm); }
