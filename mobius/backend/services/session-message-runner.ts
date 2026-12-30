@@ -9,6 +9,8 @@
  *        multiagent_send 用法提示 (后续通讯走 /api/multiagent_communication 直达).
  */
 import { Sessions } from '../repositories/sessions';
+import fs from 'node:fs';
+import { beginSessionDispatch } from './session-model-switch';
 import { ExtensionGuestRepo } from '../repositories/extension-guest';
 import { nonAdminModelProvider, requireNutshellAIConfigGrant, verifiedNutshellAISubject } from './non-admin-model-provider';
 import { prepareManagedModelLaunch } from './managed-model-launch';
@@ -98,7 +100,7 @@ function assembleInitialPrompt({ user, sessionId, workDir, content, logger }: {
   return content;
 }
 
-async function runSessionMessage({
+async function dispatchSessionMessage({
   user,
   guestBillingActor,
   sessionId,
@@ -149,6 +151,18 @@ async function runSessionMessage({
   if (!user?.id) throw httpError('用户不可用', 401);
   const sess = findSessionOperable(normalizedSessionId, user);
   if (!sess) throw httpError(`session ${normalizedSessionId} 不存在或不属于你`, 404);
+  const needsModelTransfer = !sess.agent_session_id && !!db.prepare(
+    'SELECT 1 FROM session_model_continuations WHERE target_session_id = ?',
+  ).get(normalizedSessionId);
+  if (needsModelTransfer) {
+    const paths = pendingTransferPaths(normalizedSessionId);
+    try {
+      if (!paths?.full || !paths.user_messages || !paths.metadata) throw new Error('missing transfer marker');
+      for (const filename of Object.values(paths)) fs.accessSync(filename!, fs.constants.R_OK);
+    } catch {
+      throw httpError('旧会话转接文件不可读取，未启动新会话。请恢复文件或重新发起继承。', 409, 'session_transfer_unavailable');
+    }
+  }
   let billingSubject: string | null = null;
   let managedGuest = false;
   if (nonAdminModelProvider() === 'nutshellai') {
@@ -247,7 +261,7 @@ async function runSessionMessage({
   let finalContent = sessionContentWithAttachments(normalizedContent, normalizedAttachments);
 
   // 分叉①(首轮 vs 普通): 只有会话的第一条用户消息才拼装上下文, 后续消息整块跳过.
-  const isInitialMessage = Messages.countUserMessagesFor(normalizedSessionId) <= 1;
+  const isInitialMessage = needsModelTransfer || Messages.countUserMessagesFor(normalizedSessionId) <= 1;
   if (isInitialMessage) {
     finalContent = assembleInitialPrompt({ user, sessionId: normalizedSessionId, workDir, content: finalContent, logger });
   }
@@ -313,9 +327,9 @@ async function runSessionMessage({
     // agent 后端原生会话 ID (claude TUI 的 UUID / codex thread ID), 与 mobius 平台会话 ID 是两层体系.
     // 仅首条消息或 respawn 换了原生会话时才回写, 供下次 dispatch resume 同一原生会话 + 定位 jsonl.
     const newAgentSessionId = runtimeInfo?.agentSessionId || null;
-    if (newAgentSessionId && newAgentSessionId !== sess.agent_session_id) {
+    if (newAgentSessionId && (newAgentSessionId !== sess.agent_session_id || sess.agent_backend !== backend.name)) {
       try {
-        db.prepare('UPDATE sessions_v2 SET agent_session_id=? WHERE session_id=?').run(newAgentSessionId, normalizedSessionId);
+        db.prepare('UPDATE sessions_v2 SET agent_session_id=?, agent_backend=? WHERE session_id=?').run(newAgentSessionId, backend.name, normalizedSessionId);
       } catch (e) {
         logger?.warn?.(`[sessions/messages] save agent session id: ${e.message}`);
       }
@@ -342,6 +356,10 @@ async function runSessionMessage({
   }
 }
 
-export {
-  runSessionMessage,
-};
+export async function runSessionMessage(options: Parameters<typeof dispatchSessionMessage>[0] = {}) {
+  const sessionId = String(options.sessionId || '').trim();
+  const release = beginSessionDispatch(sessionId);
+  if (!release) throw httpError('会话正在切换模型，请稍后发送', 409, 'model_switch_busy');
+  try { return await dispatchSessionMessage(options); }
+  finally { release(); }
+}

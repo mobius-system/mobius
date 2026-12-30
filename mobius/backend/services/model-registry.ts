@@ -243,6 +243,10 @@ function resolveSessionModelForCreate(modelOrKey: any): any {
 }
 
 function backendNameForSessionModel(modelOrKey: any): any {
+  return knownBackendNameForSessionModel(modelOrKey) || DEFAULT_AGENT_BACKEND
+}
+
+export function knownBackendNameForSessionModel(modelOrKey: any): string | null {
   const remote = parseNutshellAIModelKey(modelOrKey)
   if (remote) return nutshellAIModelOption(remote).backend
   const resolved = resolveSessionModel(modelOrKey)
@@ -256,7 +260,7 @@ function backendNameForSessionModel(modelOrKey: any): any {
   if (k.startsWith('deepseek-harness:')) return 'deepseek-harness'
   if (k.startsWith('codex:') || k === 'codex' || k === 'gpt-5.5') return 'tmux-codex'
   if (k.startsWith('claude-code:') || k.startsWith('claude-') || k === 'opus') return 'tmux-claude-code'
-  return DEFAULT_AGENT_BACKEND
+  return null
 }
 
 function labelForSessionModel(modelOrKey: any): string {

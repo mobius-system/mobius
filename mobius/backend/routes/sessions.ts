@@ -13,7 +13,7 @@ import { SessionPendingMentions } from '../repositories/session-pending-mentions
 // @ts-ignore — bridge instance 仍是 .js
 import { bridge } from '../bridge/instance';
 // @ts-ignore — service 仍是 .js
-import { buildSessionContext, buildSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, markSessionSelectionEnabled, resolveSessionContextItem } from '../services/session-context';
+import { buildSessionContext, buildSessionSelectionSnapshot, buildResearchSessionSelectionSnapshot, buildLiveSessionSelectionSnapshot, markSessionSelectionEnabled, resolveSessionContextItem } from '../services/session-context';
 // @ts-ignore — service 仍是 .js
 import { parsePcClientMetadata, pcClientMetadataForContinuation } from '../services/pc-client-context';
 // @ts-ignore — repository 仍是 .js
@@ -72,6 +72,8 @@ import * as presence from '../services/user-presence';
 import { pushToUser as pushToUserExt, isEnabled as isExtPushEnabled } from '../services/extension-push';
 // @ts-ignore — service 仍是 .js
 import { writeSessionTransferBundle } from '../services/session-transfer';
+import { beginSessionModelSwitch, isSessionModelSwitchInProgress } from '../services/session-model-switch';
+import { ExtensionGuestRepo } from '../repositories/extension-guest';
 // @ts-ignore — service 仍是 .js
 import { predictNextQuestionsForSession } from '../services/session-next-question-predictor';
 // @ts-ignore — service 仍是 .js
@@ -81,6 +83,7 @@ import { db } from '../../db';
 // @ts-ignore — service 仍是 .js
 import {
   canCreateSessionForIssue,
+  canCreateSessionForResearch,
   canOperateSession,
   canReadIssue,
   canReadResearch,
@@ -541,9 +544,10 @@ router.patch('/:id', auth, async (req: express.Request, res: express.Response) =
   res.json(Sessions.findById(id));
 });
 
-// 原地更换会话模型 (需求: 模型被管理员删除后会话进入只读, 点"更换模型并继续"用此).
-// 权限同 PATCH /:id (findSessionOperable = owner/admin/project-owner). 校验新模型可用.
-// 若旧 backend agent 仍活跃, 先 close 再让下次发消息用新模型启动 (旧 settings/profile 已失效).
+function modelSwitchSourceBackend(session: AnySession) {
+  return session.agent_backend || modelRegistry.knownBackendNameForSessionModel(session.model);
+}
+
 router.patch('/:id/model', auth, async (req: express.Request, res: express.Response) => {
   const id = String(req.params.id);
   const user = userOf(req);
@@ -553,18 +557,132 @@ router.patch('/:id/model', auth, async (req: express.Request, res: express.Respo
   if (!newModel) { res.status(400).json({ error: 'model 不能为空' }); return; }
   const resolved = await resolveModelSelection(user, newModel, res);
   if (!resolved) return;
-  // 若旧 agent 仍活跃, 关停它 (模型变了, 旧进程的 settings/profile 已失效).
+  const release = beginSessionModelSwitch(id);
+  if (!release) { res.status(409).json({ error: '会话正在发送消息或切换模型，请稍后重试', code: 'MODEL_SWITCH_BUSY' }); return; }
   try {
-    const backend = backendForSession(session);
-    if (backend.isAlive(id)) {
-      await bridge.closeSessionAsync(session.session_key || id, session.model);
+    const current = findSessionOperable(id, user);
+    if (!current) { res.status(404).json({ error: '未找到或无权修改' }); return; }
+    const sourceBackend = modelSwitchSourceBackend(current);
+    if (sourceBackend !== resolved.backend || !sourceBackend) {
+      res.status(409).json({
+        error: '不能原地切换 Harness，请新建继承会话', code: 'MODEL_SWITCH_REQUIRES_CONTINUATION',
+        from_backend: sourceBackend, to_backend: resolved.backend, from_model: current.model,
+        model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue,
+      });
+      return;
     }
+    const result = { ok: true, model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue };
+    if (current.model === result.model) { res.json(result); return; }
+    const backend = agents.get(sourceBackend);
+    if (backend.isWorking(id)) {
+      res.status(409).json({ error: '会话正在执行，请等当前任务结束后再换模型', code: 'MODEL_SWITCH_BUSY' }); return;
+    }
+    if (backend.isAlive(id)) {
+      await backend.terminateSession(id);
+      if (backend.isAlive(id)) throw new Error('old backend is still alive');
+    }
+    Sessions.updateModel(id, result.model, sourceBackend);
+    auditSessionAccess(user, 'change_session_model', Sessions.findById(id) as any);
+    res.json(result);
   } catch (e) {
-    console.warn(`[sessions/change-model] 关停旧 agent 失败 sid=${id}: ${(e as Error).message}`);
+    console.warn(`[sessions/change-model] sid=${id}: ${(e as Error).message}`);
+    res.status(500).json({ error: '无法完成原地切换，请稍后重试' });
+  } finally {
+    release();
   }
-  Sessions.updateModel(id, resolved.sessionModelValue);
-  auditSessionAccess(user, 'change_session_model', Sessions.findById(id) as any);
-  res.json({ ok: true, model: resolved.sessionModelValue, label: resolved.label || resolved.sessionModelValue });
+});
+
+router.post('/:id/model/continue', auth, async (req: express.Request, res: express.Response) => {
+  const id = String(req.params.id);
+  const user = userOf(req);
+  const { model, request_id: requestId, from_model: fromModel, from_backend: fromBackend, to_backend: toBackend } = req.body || {};
+  if (typeof model !== 'string' || !model.trim() || typeof requestId !== 'string' || !/^[\w-]{8,128}$/.test(requestId)) {
+    res.status(400).json({ error: '需要目标模型和有效的 request_id' }); return;
+  }
+  if (!findSessionOperable(id, user)) { res.status(404).json({ error: '未找到或无权操作旧会话' }); return; }
+  const replyExisting = (): boolean => {
+    const existing = db.prepare(`SELECT target_model, target_session_id FROM session_model_continuations
+      WHERE source_session_id = ? AND user_id = ? AND request_id = ?`).get(id, user.id, requestId) as any;
+    if (!existing) return false;
+    const target = findSessionOperable(existing.target_session_id, user);
+    if (existing.target_model !== model || !target) {
+      res.status(409).json({ error: '该请求已使用，请重新选择模型' });
+    } else {
+      const marker = db.prepare(`SELECT content FROM messages_v2 WHERE task_id = ? AND role = 'system' AND turn_summary = 'session_transfer' ORDER BY id DESC LIMIT 1`).get(target.session_id) as { content: string } | undefined;
+      res.json({ ...withSessionProxyState(target as any), continue_from_session_id: id, history_incomplete: marker ? JSON.parse(marker.content).history_incomplete === true : false });
+    }
+    return true;
+  };
+  if (replyExisting()) return;
+  const resolved = await resolveModelSelection(user, model, res);
+  if (!resolved) return;
+  if (replyExisting()) return;
+  const source = findSessionOperable(id, user);
+  if (!source) { res.status(404).json({ error: '未找到或无权操作旧会话' }); return; }
+  if (isSessionModelSwitchInProgress(id)) { res.status(409).json({ error: '旧会话正在切换模型，请稍后重试', code: 'MODEL_SWITCH_BUSY' }); return; }
+  const sourceBackend = modelSwitchSourceBackend(source);
+  if (source.model !== fromModel || sourceBackend !== fromBackend || resolved.backend !== toBackend || resolved.sessionModelValue !== model || sourceBackend === resolved.backend) {
+    res.status(409).json({ error: '会话或模型目录已变化，请重新选择模型', code: 'MODEL_SWITCH_STATE_CHANGED' }); return;
+  }
+  const research = source.scope_type === 'research' && source.research_id ? Researches.findByIdWithProject(source.research_id) : null;
+  const issue = source.scope_type === 'issue' && source.issue_id ? Issues.findById(source.issue_id) : null;
+  const parent = research || issue;
+  if (!parent || parent.project_id !== source.project_id || !(research ? canCreateSessionForResearch(user, research) : canCreateSessionForIssue(user, issue)) || ExtensionGuestRepo.findAgentBySessionId(id)) {
+    res.status(403).json({ error: '无权在此作用域创建继承会话' }); return;
+  }
+  const limit = modelPromptLimits.checkCreateAllowed(user.id, resolved.key);
+  if (!limit.allowed) { res.status(limit.status as number).json({ error: limit.error, code: limit.code, usage: limit.usage }); return; }
+  const workspace = resolveSessionWorkspace(user, id);
+  const bindPath = String((Projects.findById(source.project_id) as any)?.bind_path || '').trim();
+  if (!bindPath || workspace.error || !workspace.projectRoot || path.resolve(workspace.projectRoot) !== path.resolve(bindPath)) {
+    res.status(400).json({ error: '当前工作区无法读取项目转接文件，不能继续切换模型' }); return;
+  }
+  const targetId = uuid().slice(0, 8);
+  let transfer: ReturnType<typeof writeSessionTransferBundle> | undefined;
+  try {
+    const jsonlPath = sourceBackend ? agentJsonlPathOf(agents.get(sourceBackend), id) : null;
+    transfer = writeSessionTransferBundle({ bindPath, sourceSession: source, targetSessionId: targetId, jsonlPath });
+    const payload = {
+      type: 'session_transfer', format_version: 2, delivery_mode: 'file_references', from_session_id: id,
+      path: transfer.paths.full, paths: transfer.paths, history_incomplete: transfer.historyIncomplete,
+      section_count: transfer.sectionCount, entry_count: transfer.entryCount, user_message_count: transfer.userMessageCount,
+    };
+    const pcMetadata = pcClientMetadataForContinuation(source.pc_client_metadata);
+    const readIds = (raw: unknown): string[] => {
+      try { const list = JSON.parse(String(raw || '[]')); return Array.isArray(list) ? list.filter(value => typeof value === 'string') : []; }
+      catch { return []; }
+    };
+    const skills = readIds(source.session_excluded_skills);
+    const memories = readIds(source.session_excluded_memories);
+    const selectionSnapshot = (research ? buildResearchSessionSelectionSnapshot : buildSessionSelectionSnapshot)(
+      user, parent.id, skills, memories, { pc_client_metadata: pcMetadata },
+    );
+    db.transaction(() => {
+      Sessions.insert({
+        session_id: targetId, project_id: source.project_id, issue_id: issue?.id ?? null,
+        scope_type: source.scope_type, research_id: research?.id ?? null, research_role: research ? 'research_assistant' : null,
+        user_id: user.id, session_key: `web:${user.id}:${targetId}`, name: source.name, description: source.description,
+        model, language: source.language, pc_client_metadata: pcMetadata as any,
+        excluded_skill_ids: skills, excluded_memory_ids: memories, selection_snapshot: selectionSnapshot,
+      });
+      Sessions.updateModel(targetId, model, resolved.backend);
+      Messages.insertSystem(targetId, JSON.stringify(payload), null as any, 'session_transfer');
+      db.prepare(`INSERT INTO session_model_continuations (source_session_id, user_id, request_id, target_model, target_session_id)
+        VALUES (?, ?, ?, ?, ?)`).run(id, user.id, requestId, model, targetId);
+      if (issue) Issues.touchActiveAndIncrement(issue.id);
+    })();
+  } catch (e) {
+    if (transfer) {
+      for (const filename of Object.values(transfer.paths) as string[]) try { fs.unlinkSync(filename); } catch {}
+      try { fs.rmdirSync(path.dirname(transfer.paths.full)); } catch {}
+    }
+    if (replyExisting()) return;
+    console.warn(`[sessions/model/continue] sid=${id}: ${(e as Error).message}`);
+    res.status(409).json({ error: '无法创建转接会话，请确认旧会话已有可读取的历史后重试' }); return;
+  }
+  try { audit(user.id, 'session.continue_with_model', 'session', targetId, JSON.stringify({ from_session_id: id, from_backend: sourceBackend, to_backend: toBackend })); }
+  catch (e) { console.warn(`[sessions/model/continue] audit failed: ${(e as Error).message}`); }
+  replyExisting();
 });
 
 // 切换会话的运行设备 (aimux 协作设备).

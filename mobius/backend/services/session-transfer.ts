@@ -718,9 +718,17 @@ function writeSessionTransferBundle({
     sync: data.sync,
   });
 
-  writeFileAtomic(paths.full as string, full.markdown);
-  writeFileAtomic(paths.user_messages as string, userMessagesMarkdown);
-  writeFileAtomic(paths.metadata as string, `${JSON.stringify(metadata, null, 2)}\n`);
+  try {
+    writeFileAtomic(paths.full as string, full.markdown);
+    writeFileAtomic(paths.user_messages as string, userMessagesMarkdown);
+    writeFileAtomic(paths.metadata as string, `${JSON.stringify(metadata, null, 2)}\n`);
+  } catch (error) {
+    for (const filename of Object.values(paths)) {
+      if (filename) try { fs.unlinkSync(filename); } catch {}
+    }
+    try { fs.rmdirSync(dir); } catch {}
+    throw error;
+  }
   return {
     paths,
     filePath: paths.full,
@@ -730,6 +738,7 @@ function writeSessionTransferBundle({
     cardsOmitted: false,
     individualCardsTruncated: full.individualCardsTruncated,
     truncated: full.individualCardsTruncated,
+    historyIncomplete: data.sync?.syncOk === false || (data.sync?.skippedOversized || 0) > 0 || full.individualCardsTruncated,
   };
 }
 

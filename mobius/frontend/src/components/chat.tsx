@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from '../services/markdown'
 import { MARKDOWN_COMPONENTS } from './markdown-components'
 import { Bot, Bookmark, Wrench, MoreHorizontal, History, Copy, Check, Replace, Archive, Maximize2, Minimize2, X, ZoomIn, FileDiff, Terminal, GitCompare, Loader2, Mic, RefreshCw, SendHorizontal, Zap, Square, Plus, Paperclip, ExternalLink, Server, FolderOpen, FolderPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, Sparkles, Download, FolderTree, BrainCircuit } from 'lucide-react'
-import { useStore, api, HIDDEN_FOLDER_NAME } from '../store'
+import { useStore, api, ApiError, HIDDEN_FOLDER_NAME } from '../store'
 import { closeMobileSheet } from '../services/mobile-sheet'
 import { stopSessionWithFollowup, postMessageWithResearchGuard } from '../services/session-stop'
 import { timeAgo } from './shell'
@@ -13,6 +13,7 @@ import { AgentStatusDot } from './AgentStatusDot'
 import { SessionWelcomeCards, SessionStartModal, SessionSkillMemoryEditor, SessionSkillMemoryModal, type SessionSearchHit } from './session-welcome'
 import { NewSessionModal } from './modals'
 import { CreateSessionForm } from './quick-create-session'
+import { CreateModalShell, Footer } from './global-create'
 import { OpenInVSCodeButton } from './project-files'
 import { ProjectBlueprintDrawer } from './project-page/ProjectBlueprintDrawer'
 import { blueprintRelativePath, type BlueprintFileRequest } from './project-page/blueprint-navigation'
@@ -887,6 +888,73 @@ function SessionInputReplayModal({ sessionId, onPick, onClose }: {
         </div>
       </div>
     </div>
+  )
+}
+
+type ModelContinuation = {
+  sourceId: string
+  requestId: string
+  from_model: string | null
+  from_backend: string | null
+  to_backend: string
+  model: string
+  label: string
+}
+
+const HARNESS_LABELS: Record<string, string> = {
+  'tmux-claude-code': 'Claude Code',
+  'tmux-codex': 'Codex',
+  'deepseek-harness': 'DeepSeek Harness',
+}
+
+function ModelContinuationModal({ selection, onClose, onCreated, isResearch, dark }: {
+  selection: ModelContinuation
+  onClose: () => void
+  onCreated: (created: any) => void
+  isResearch: boolean
+  dark: boolean
+}) {
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState<any>(null)
+  const inFlight = useRef(false)
+  const close = () => { if (!inFlight.current) created ? onCreated(created) : onClose() }
+  const confirm = async () => {
+    if (created) { onCreated(created); return }
+    if (inFlight.current) return
+    inFlight.current = true
+    setSubmitting(true)
+    setError('')
+    try {
+      const result = await api(`/api/sessions/${selection.sourceId}/model/continue`, {
+        method: 'POST', body: JSON.stringify({
+          request_id: selection.requestId, model: selection.model, from_model: selection.from_model,
+          from_backend: selection.from_backend, to_backend: selection.to_backend,
+        }),
+      })
+      if (!result?.session_id) throw new Error('未收到新会话，请重试')
+      if (result.history_incomplete) setCreated(result)
+      else onCreated(result)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建继承会话失败')
+    } finally {
+      inFlight.current = false
+      setSubmitting(false)
+    }
+  }
+  return (
+    <CreateModalShell title="切换 Harness 并继承会话" onClose={close} dark={dark} width={460}
+      footer={<Footer loading={submitting} submitText={created ? '打开新会话' : '创建继承会话'} onClose={close} onSubmit={confirm} />}>
+      <div role="dialog" aria-label="切换 Harness 并继承会话" className="space-y-3 text-[var(--text-secondary)]">
+        <p className="font-semibold text-[var(--text-primary)]">
+          {selection.from_backend ? HARNESS_LABELS[selection.from_backend] || selection.from_backend : '原 Harness 未知'} → {HARNESS_LABELS[selection.to_backend] || selection.to_backend}
+        </p>
+        <p>目标模型：{selection.label}。新会话继承旧会话当前可用的历史；旧会话保持不变，正在执行的任务会继续运行。</p>
+        <p>不会自动发送消息或草稿。你发送下一条消息时，新 Agent 才会启动。{isResearch ? '新会话以研究助理身份加入，不替换原角色。' : ''}</p>
+        {created && <p role="status" className="text-amber-600">新会话已创建，但转接快照可能不完整。你可以先查看转接记录，或稍后从旧会话重新发起。</p>}
+        {error && <p role="alert" className="text-red-500">{error}</p>}
+      </div>
+    </CreateModalShell>
   )
 }
 
@@ -2084,6 +2152,7 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
   const [bashCommandsOpen, setBashCommandsOpen] = useState(false)
   const [compactConfirmOpen, setCompactConfirmOpen] = useState(false)
   const [continueModalOpen, setContinueModalOpen] = useState(false)
+  const [modelContinuation, setModelContinuation] = useState<ModelContinuation | null>(null)
   const [cooperablePcOpen, setCooperablePcOpen] = useState(false)
   const [skillMemoryModal, setSkillMemoryModal] = useState<null | 'skill' | 'memory' | 'git'>(null)
   // 会话内 Web 终端弹窗 (issue session / research agent 共用 ChatArea, 一处入口覆盖两类会话).
@@ -4662,19 +4731,26 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
                   connectionReady={connectionStatus === 'connected'}
                   onChangeSessionModel={async (nextModel: string) => {
                     if (!sessionId) return
+                    setLastSendError('')
                     try {
-                      await api(`/api/sessions/${sessionId}/model`, { method: 'PATCH', body: JSON.stringify({ model: nextModel }) })
+                      const updated = await api(`/api/sessions/${sessionId}/model`, { method: 'PATCH', body: JSON.stringify({ model: nextModel }) })
                       const store = useStore.getState()
                       const sel = store.currentSession
                       if (sel?.session_id === sessionId) {
-                        store.setCurrentSession({ ...sel, model: nextModel })
+                        store.setCurrentSession({ ...sel, model: updated.model })
                       }
                       const task = store.currentTask as any
                       if (task?.task_id === sessionId) {
-                        store.setCurrentTask({ ...task, model: nextModel })
+                        store.setCurrentTask({ ...task, model: updated.model })
                       }
-                    } catch (e: any) {
-                      setLastSendError(e?.message || '切换模型失败')
+                    } catch (err) {
+                      if (useStore.getState().currentSession?.session_id !== sessionId) return
+                      if (err instanceof ApiError && err.code === 'MODEL_SWITCH_REQUIRES_CONTINUATION') {
+                        const details = err.details as Omit<ModelContinuation, 'sourceId' | 'requestId'>
+                        setModelContinuation({ ...details, sourceId: sessionId, requestId: makeSendRequestId() })
+                      } else {
+                        setLastSendError(err instanceof Error ? err.message : '切换模型失败')
+                      }
                     }
                   }}
                   toolbar={
@@ -5170,6 +5246,19 @@ export function ChatArea({ layout = 'default', onNewSession, onMessageSent }: {
         />
       )}
 
+      {modelContinuation && modelContinuation.sourceId === sessionId && (
+        <ModelContinuationModal
+          key={modelContinuation.requestId}
+          selection={modelContinuation}
+          dark={theme === 'dark'}
+          isResearch={!!(currentSession as any)?.research_id}
+          onClose={() => setModelContinuation(null)}
+          onCreated={created => {
+            setModelContinuation(null)
+            if (useStore.getState().currentSession?.session_id === modelContinuation.sourceId) handleContinueSessionCreated(created)
+          }}
+        />
+      )}
       {continueModalOpen && currentSession?.session_id && currentIssueId && (
         <CreateSessionForm
           defaultProjectId={currentProjectId || (currentSession as any).project_id}

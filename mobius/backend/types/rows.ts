@@ -203,6 +203,7 @@ export interface SessionRawRow {
   description: string | null;
   session_key: string;
   agent_session_id: string | null;
+  agent_backend?: string | null;
   model: string | null;
   /** DEPRECATED，保留以避免 migration 风险 */
   use_proxy: number;

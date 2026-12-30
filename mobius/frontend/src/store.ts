@@ -596,12 +596,14 @@ export class ApiError extends Error {
   status: number
   path: string
   code?: string
-  constructor(message: string, status: number, path: string, code?: string) {
+  details?: unknown
+  constructor(message: string, status: number, path: string, code?: string, details?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.path = path
     this.code = code
+    this.details = details
   }
 }
 
@@ -650,6 +652,6 @@ export async function api(path: string, options?: RequestInit) {
     window.location.href = '/'
     throw new ApiError(errorMessage || 'Unauthorized', res.status, path, errorCode)
   }
-  if (!res.ok) throw new ApiError(errorMessage, res.status, path, errorCode)
+  if (!res.ok) throw new ApiError(errorMessage, res.status, path, errorCode, errorCode === 'MODEL_SWITCH_REQUIRES_CONTINUATION' ? data : undefined)
   return data
 }

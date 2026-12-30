@@ -8,6 +8,17 @@ import type { SessionRow } from '../types/rows';
   if (!cols.some(c => c.name === 'pc_client_metadata')) {
     db.exec("ALTER TABLE sessions_v2 ADD COLUMN pc_client_metadata TEXT");
   }
+  if (!cols.some(c => c.name === 'agent_backend')) {
+    db.exec('ALTER TABLE sessions_v2 ADD COLUMN agent_backend TEXT');
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS session_model_continuations (
+    source_session_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    target_model TEXT NOT NULL,
+    target_session_id TEXT NOT NULL UNIQUE,
+    PRIMARY KEY (source_session_id, user_id, request_id)
+  )`);
   // name_human_edited: 会话名是否由人类用户钦定 (重命名 / 创建表单手填). 1 → AI 标题生成器
   // (claude-code syncer / codex generator) 跳过, 永不覆盖用户起的名字. 0 (默认) → AI 可生成首版标题.
   if (!cols.some(c => c.name === 'name_human_edited')) {
@@ -497,7 +508,7 @@ const Sessions = {
   updateDescription: (id: string, description: string) => db.prepare('UPDATE sessions_v2 SET description = ? WHERE session_id = ?').run(description, id),
   updateRiskLevel: (id: string, risk: string) => db.prepare('UPDATE sessions_v2 SET risk_level = ? WHERE session_id = ?').run(risk, id),
   // 原地更换会话模型 (需求: 模型被管理员删除后会话进入只读, 点"更换模型并继续"用此).
-  updateModel: (id: string, model: string) => db.prepare('UPDATE sessions_v2 SET model = ? WHERE session_id = ?').run(model, id),
+  updateModel: (id: string, model: string, backend?: string) => db.prepare('UPDATE sessions_v2 SET model = ?, agent_backend = COALESCE(?, agent_backend) WHERE session_id = ?').run(model, backend ?? null, id),
   // 切换会话绑定的 aimux 设备: 覆盖 pc_client_metadata 里的 aimux_id (其余字段保留),
   // 供前端 RemoteAimuxMcpIndicator 点击切换协作设备用. pcMeta 为 null 时清空该列.
   updatePcClientMetadata: (id: string, pcMeta: object | null) => db.prepare('UPDATE sessions_v2 SET pc_client_metadata = ? WHERE session_id = ?').run(pcMeta ? JSON.stringify(pcMeta) : null, id),

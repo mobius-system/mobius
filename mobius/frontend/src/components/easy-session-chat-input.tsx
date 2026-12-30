@@ -98,7 +98,7 @@ type FollowSessionModeProps = EasySessionChatInputCommonProps & {
   sessionModelKey?: string
   /** 当前会话的模型展示名 (例如 "DeepSeek V4.1 Flash · DeepSeek 高") */
   sessionModelLabel?: string
-  /** 切换当前会话模型 (复用 PATCH /api/sessions/:id/model) */
+  /** 切换模型；跨 Harness 由会话页打开继承确认。 */
   onChangeSessionModel?: (model: string) => Promise<void> | void
   /** 当前会话绑定的运行设备 id (空串 = 跑在中枢上) */
   sessionDeviceId?: string
@@ -721,7 +721,7 @@ export function EasySessionChatInput(props: EasySessionChatInputProps) {
 /**
  * 会话内的"当前模型"显示按钮 (Codex 风格: 文字+下拉箭头, 点击弹 SessionModelDropdown).
  * 复用 SessionModelDropdown 的选项/配额数据, 选中后由 onChange 回调上行 ——
- * 父组件把新模型 POST 到 PATCH /api/sessions/:id/model, 这正是「修改模型并继续」的同一链路.
+ * 父组件请求原地切换，跨 Harness 时改走继承确认。
  *
  * 显示文案: 优先用服务端给的 label, 否则查 model-options 拿 title + sub (例如 "GLM-5.3 (最新) · DeepSeek 高").
  */
