@@ -7184,6 +7184,19 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-context-tabs button { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--text-muted); font-size: var(--fs-sm); }
 [data-page="easy-mode"] .easy-context-tabs button.is-active { border-bottom-color: var(--text-secondary); color: var(--text-primary); }
 [data-page="easy-mode"] .easy-context-body { width: 100%; max-width: 1050px; min-height: 0; flex: 1; overflow: auto; margin: 0 auto; padding: 4px 2px 30px; }
+/* 项目级页签 (项目记忆 / 项目技能) 的项目下拉: 与页签同宽, 列表在下方浮起 */
+[data-page="easy-mode"] .easy-context-project { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1050px; flex: 0 0 auto; margin: 0 auto 10px; }
+[data-page="easy-mode"] .easy-context-project__label { flex: 0 0 auto; color: var(--text-muted); font-size: var(--fs-xs); }
+[data-page="easy-mode"] .easy-context-project__menu { position: relative; min-width: 0; }
+[data-page="easy-mode"] .easy-context-project__trigger { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 10px; color: var(--text-secondary); font-size: var(--fs-sm); }
+[data-page="easy-mode"] .easy-context-project__trigger:hover { background: var(--bg-hover); color: var(--text-primary); }
+[data-page="easy-mode"] .easy-context-project__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-page="easy-mode"] .easy-context-project__value.is-placeholder { color: var(--text-muted); }
+[data-page="easy-mode"] .easy-context-project__list { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; max-width: 320px; max-height: 260px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+[data-page="easy-mode"] .easy-context-project__option { display: block; width: 100%; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; padding: 6px 8px; text-align: left; color: var(--text-secondary); font-size: var(--fs-sm); line-height: 1.4; }
+[data-page="easy-mode"] .easy-context-project__option:hover { background: var(--bg-hover); color: var(--text-primary); }
+[data-page="easy-mode"] .easy-context-project__option.is-active { background: color-mix(in srgb, var(--accent-primary) 13%, transparent); color: var(--accent-primary); }
+[data-page="easy-mode"] .easy-context-project__empty { padding: 6px 8px; color: var(--text-muted); font-size: var(--fs-xs); }
 
 body:has([data-page="easy-mode"]) [data-testid="assistant-bubble"] { display: none; }
 

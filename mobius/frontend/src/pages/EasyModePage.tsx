@@ -105,6 +105,7 @@ type ProjectOption = {
 type WorkView = 'recent' | 'running' | 'completed'
 type EasyPanel = 'sessions' | 'overview' | 'extensions' | 'devices' | 'context'
 type SessionListMode = 'grouped' | 'flat'
+type ContextTab = 'skills' | 'memories' | 'project-memories' | 'project-skills' | 'market'
 
 const RECENT_SESSION_LIMIT = 50
 /* Keep the tail of the visible group list open so the last five groups are always discoverable. */
@@ -257,9 +258,19 @@ export default function EasyModePage() {
   // 导入技能后重挂配置条, 让它重新拉取 Skill/Memory 列表 (配置条内部按挂载拉一次).
   const [skillRefreshKey, setSkillRefreshKey] = useState(0)
   const [sessionListMode, setSessionListMode] = useState<SessionListMode>(readListMode)
-  const [contextTab, setContextTab] = useState<'skills' | 'memories' | 'market'>(() => (
-    search.get('tab') === 'market' ? 'market' : search.get('tab') === 'memories' ? 'memories' : 'skills'
-  ))
+  // 「记忆与技能」面板的页签: 个人级三个 + 项目级两个 (项目记忆 / 项目技能)
+  // Tabs of the memory & skill panel: three personal ones plus two project-scoped ones
+  const [contextTab, setContextTab] = useState<ContextTab>(() => {
+    const requested = search.get('tab')
+    return requested === 'market' || requested === 'memories' || requested === 'project-skills' || requested === 'project-memories'
+      ? requested
+      : 'skills'
+  })
+  // 项目级页签当前选中的项目; 空串表示还没选, 需要用户在下拉里挑
+  // Project picked on the project-scoped tabs; empty means nothing chosen yet
+  const [contextProjectId, setContextProjectId] = useState('')
+  const [contextProjectMenuOpen, setContextProjectMenuOpen] = useState(false)
+  const contextProjectMenuRef = useRef<HTMLDivElement | null>(null)
   const projectFilterButtonRef = useRef<HTMLButtonElement | null>(null)
   const welcomeFileInputRef = useRef<HTMLInputElement | null>(null)
   const messageSentRefreshTimerRef = useRef<number | null>(null)
@@ -350,6 +361,26 @@ export default function EasyModePage() {
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [projectFilterOpen])
+
+  // 项目下拉: 点外面或按 Esc 收起
+  // Project dropdown closes on outside click or Escape
+  useEffect(() => {
+    if (!contextProjectMenuOpen) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (contextProjectMenuRef.current?.contains(event.target as Node)) return
+      setContextProjectMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setContextProjectMenuOpen(false)
+    }
+    document.addEventListener('click', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('click', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [contextProjectMenuOpen])
 
   useEffect(() => {
     if (!layoutMode || layoutMode === 'easy_mode') return
@@ -889,7 +920,7 @@ export default function EasyModePage() {
     setSearch(next)
   }
 
-  const selectContextTab = (tab: 'skills' | 'memories' | 'market') => {
+  const selectContextTab = (tab: ContextTab) => {
     setContextTab(tab)
     const next = new URLSearchParams(search)
     next.set('panel', 'context')
@@ -925,6 +956,9 @@ export default function EasyModePage() {
   const extensionProjects = projects.filter((project: any) => project?.kind === 'extension' && !project.hidden)
   // 工作区: 普通项目 (非拓展) 列表, 与拓展并列展示 (issue 2026-10-23)
   const normalProjects = projects.filter((project: any) => project?.kind !== 'extension' && !project.hidden && !project.muted)
+  // 项目级页签必须先在下拉里选项目, 没选之前不渲染管理器 (项目列表 = 当前用户被授权可见的项目)
+  // Project-scoped tabs require an explicit pick from the dropdown; nothing renders until one is chosen
+  const activeContextProject = normalProjects.find((project: any) => project.id === contextProjectId) || null
   // 工作区搜索词
   const [workspaceQuery, setWorkspaceQuery] = useState('')
   const workspaceFilter = (p: any) => {
@@ -1130,15 +1164,65 @@ export default function EasyModePage() {
             <div className="easy-context-tabs">
               <button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => selectContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button>
               <button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => selectContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button>
+              <button type="button" className={contextTab === 'project-memories' ? 'is-active' : ''} onClick={() => selectContextTab('project-memories')} data-testid="easy-context-project-memories-tab"><FolderKanban className="h-3.5 w-3.5" />项目记忆</button>
+              <button type="button" className={contextTab === 'project-skills' ? 'is-active' : ''} onClick={() => selectContextTab('project-skills')} data-testid="easy-context-project-skills-tab"><FolderKanban className="h-3.5 w-3.5" />项目技能</button>
               <button type="button" className={contextTab === 'market' ? 'is-active' : ''} onClick={() => selectContextTab('market')} data-testid="easy-context-market-tab"><Boxes className="h-3.5 w-3.5" />技能市场</button>
             </div>
+            {/* 项目级页签先在下拉里选项目, 选完才渲染对应作用域的管理器 */}
+            {/* Project-scoped tabs pick a project from the dropdown first, then render the manager for that scope */}
+            {(contextTab === 'project-memories' || contextTab === 'project-skills') && (
+              <div className="easy-context-project" ref={contextProjectMenuRef}>
+                <span className="easy-context-project__label">项目</span>
+                <div className="easy-context-project__menu">
+                  <button
+                    type="button"
+                    className="easy-context-project__trigger"
+                    onClick={() => setContextProjectMenuOpen(open => !open)}
+                    aria-haspopup="listbox"
+                    aria-expanded={contextProjectMenuOpen}
+                    data-testid="easy-context-project-select"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5" />
+                    <span className={`easy-context-project__value ${activeContextProject ? '' : 'is-placeholder'}`}>
+                      {activeContextProject ? (activeContextProject.name || activeContextProject.id) : '请选择项目'}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                  {contextProjectMenuOpen && (
+                    <div className="easy-context-project__list" role="listbox" aria-label="当前用户被授权的项目">
+                      {normalProjects.length === 0 ? (
+                        <div className="easy-context-project__empty">暂无项目</div>
+                      ) : normalProjects.map((project: any) => (
+                        <button
+                          key={project.id}
+                          type="button"
+                          role="option"
+                          aria-selected={project.id === contextProjectId}
+                          className={`easy-context-project__option ${project.id === contextProjectId ? 'is-active' : ''}`}
+                          onClick={() => { setContextProjectId(project.id); setContextProjectMenuOpen(false) }}
+                          title={project.name || project.id}
+                        >
+                          {project.name || project.id}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="easy-context-body">
               <Suspense fallback={<Loading text="正在加载..." />}>
                 {contextTab === 'skills'
                   ? <SkillsManager scope="user" onOpenMarket={() => selectContextTab('market')} />
                   : contextTab === 'memories'
                     ? <MemoriesManager scope="user" />
-                    : <SkillMarketPanel />}
+                    : contextTab === 'market'
+                      ? <SkillMarketPanel />
+                      : !activeContextProject
+                        ? <div className="easy-list-empty"><FolderKanban className="h-5 w-5" strokeWidth={1.8} /><span>{normalProjects.length === 0 ? '暂无项目' : '请先在上方下拉菜单中选择项目'}</span></div>
+                        : contextTab === 'project-skills'
+                          ? <SkillsManager key={`project-skills-${activeContextProject.id}`} scope="project" projectId={activeContextProject.id} />
+                          : <MemoriesManager key={`project-memories-${activeContextProject.id}`} scope="project" projectId={activeContextProject.id} />}
               </Suspense>
             </div>
           </main>
