@@ -327,6 +327,19 @@ export default function EasyModePage() {
     ))
   }, [projectOptions, projectFilterQuery])
 
+  // 欢迎页主标题随所选项目/任务切换：选项目→「在...项目中，我怎么帮助您？」，同时选任务→「已锁定...项目的...任务，请下达命令吧！」
+  // Welcome headline follows the selected project/issue.
+  const welcomeProjectName = welcomeSelection.createProject
+    ? ''
+    : (projects.find((project: any) => String(project.id) === welcomeSelection.projectId)?.name || '')
+  const welcomeIssueTitle = !welcomeSelection.createProject && welcomeSelection.issueId
+    ? (welcomeSelection.issueTitle || '')
+    : ''
+  const welcomeHeadline = welcomeProjectName && welcomeIssueTitle
+    ? `已锁定${welcomeProjectName}项目的${welcomeIssueTitle}任务，请下达命令吧！`
+    : welcomeProjectName
+      ? `在${welcomeProjectName}项目中，我怎么帮助您？`
+      : '有什么需要我搞定的？'
   const projectSessions = effectiveProject
     ? sessions.filter(session => session.project_id === effectiveProject)
     : sessions
@@ -1259,7 +1272,7 @@ export default function EasyModePage() {
                   <span className="easy-welcome-brand__divider" aria-hidden="true" />
                 </div>
                 <p className="easy-welcome-hello">{timeGreeting(user?.display_name)}</p>
-                <h1 className="easy-welcome-headline">有什么需要我搞定的？</h1>
+                <h1 className="easy-welcome-headline">{welcomeHeadline}</h1>
               </div>
               <div id="easy-welcome-composer">
                 <input
