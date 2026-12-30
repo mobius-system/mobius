@@ -7175,41 +7175,6 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-welcome-brand { justify-content: flex-start; margin-bottom: 16px; }
 [data-page="easy-mode"] .easy-welcome-brand__name { font-size: 15px; color: var(--text-secondary); }
 [data-page="easy-mode"] .easy-welcome-brand__tag { font-size: var(--fs-xs); }
-/* 能力胶囊 (千问办公最底一排: 图标 + 场景名) */
-[data-page="easy-mode"] .easy-welcome-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; justify-content: flex-start; }
-/* 移动端: 六个场景胶囊挤在一排/两排, 图标贴着图标. 拉开间距, 让每颗胶囊都有呼吸空间. */
-@media (max-width: 768px) {
-  [data-page="easy-mode"] .easy-welcome-suggestions { gap: 10px; }
-  [data-page="easy-mode"] .easy-welcome-suggestions button { padding: 8px 15px; }
-}
-[data-page="easy-mode"] .easy-welcome-suggestions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid rgba(255, 255, 255, .085);
-  border-radius: 999px;
-  padding: 6px 13px;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, .035);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
-}
-[data-page="easy-mode"] .easy-welcome-suggestions button:hover {
-  border-color: rgba(255, 255, 255, .17);
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, .075);
-}
-[data-page="easy-mode"] .easy-welcome-suggestions button:focus-visible { outline: 2px solid color-mix(in srgb, #60a5fa 74%, transparent); outline-offset: 2px; }
-[data-page="easy-mode"] .easy-welcome-suggestions__icon { width: 14px; height: 14px; flex-shrink: 0; opacity: .9; }
-.light [data-page="easy-mode"] .easy-welcome-suggestions button {
-  border-color: rgba(15, 23, 42, .10);
-  background: #ffffff;
-}
-.light [data-page="easy-mode"] .easy-welcome-suggestions button:hover {
-  border-color: rgba(15, 23, 42, .18);
-  background: #f6f7f9;
-}
 [data-page="easy-mode"] .easy-content--context { display: flex; flex-direction: column; overflow: hidden; }
 [data-page="easy-mode"] .easy-content--context .easy-content-header { width: 100%; flex: 0 0 auto; }
 [data-page="easy-mode"] .easy-context-tabs { display: flex; width: 100%; max-width: 1050px; flex: 0 0 auto; gap: 4px; margin: 0 auto 10px; border-bottom: 1px solid var(--border-color); }
