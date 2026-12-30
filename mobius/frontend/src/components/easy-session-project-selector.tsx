@@ -264,7 +264,7 @@ export function EasySessionProjectSelector({
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[length:var(--fs-sm)] transition-colors hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--accent-primary)' }}
             >
-              <span className="text-sm leading-none">+</span>
+              <span className="text-[length:var(--fs-xl)] leading-none">+</span>
               <span>新建项目</span>
             </button>
           </div>

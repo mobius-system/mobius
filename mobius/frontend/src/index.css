@@ -7126,7 +7126,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 }
 [data-page="easy-mode"] .easy-welcome-brand__logo { display: block; flex: 0 0 auto; }
 [data-page="easy-mode"] .easy-welcome-brand__name {
-  font-size: 17px;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   letter-spacing: .04em;
   color: var(--text-primary);
@@ -7144,7 +7144,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-welcome-headline {
   margin: 0 0 10px;
   color: var(--text-primary);
-  font-size: 30px;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   line-height: 1.28;
   letter-spacing: -.02em;
@@ -7170,13 +7170,13 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-welcome-headline {
   margin: 0;
   text-align: left;
-  font-size: 28px;
+  font-size: var(--fs-2xl);
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -.02em;
 }
 [data-page="easy-mode"] .easy-welcome-brand { justify-content: flex-start; margin-bottom: 16px; }
-[data-page="easy-mode"] .easy-welcome-brand__name { font-size: 15px; color: var(--text-secondary); }
+[data-page="easy-mode"] .easy-welcome-brand__name { font-size: var(--fs-2xl); color: var(--text-secondary); }
 [data-page="easy-mode"] .easy-welcome-brand__tag { font-size: var(--fs-xs); }
 [data-page="easy-mode"] .easy-content--context { display: flex; flex-direction: column; overflow: hidden; }
 [data-page="easy-mode"] .easy-content--context .easy-content-header { width: 100%; flex: 0 0 auto; }
@@ -7689,6 +7689,16 @@ body:has([data-page="easy-mode"]) [data-testid="assistant-bubble"] { display: no
    注: 用 max(13px, inherit) 强制下限 = 13px, 避免 body { font-size: 11px } 通过 min() 把字缩到 11px. */
 .mobius-chat-body.mobius-chat-body--easy * {
   font-size: var(--fs-lg) !important;
+}
+
+/* ===== 输入框底行 (easy-session-input-row) 统一 13px =====
+ * 用户指定这一行的文字固定 13px. 会话页里它被上面的 * 规则压成 --fs-lg,
+ * 欢迎页里又各用各的档位, 两处不一致; 这里整行统一钉在 13px 上限,
+ * 同时保留「字体设置」把档位调小后继续跟随的能力.
+ * User asked for 13px in this row; cap keeps it following the tier slider downwards. */
+div.easy-session-chat-input div.easy-session-input-row,
+div.easy-session-chat-input div.easy-session-input-row * {
+  font-size: min(var(--fs-lg), 13px) !important;
 }
 :root {
   --display-files-border: color-mix(in srgb, var(--border-color) 82%, transparent);
