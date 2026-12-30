@@ -1162,10 +1162,10 @@ export default function EasyModePage() {
           <main className="easy-content easy-content--context" data-testid="easy-context-panel">
             <div className="easy-content-header"><BrainCircuit className="h-5 w-5" /><div><h1>记忆与技能</h1><p>管理新会话默认可用的个人上下文</p></div></div>
             <div className="easy-context-tabs">
-              <button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => selectContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />技能</button>
-              <button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => selectContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />记忆</button>
-              <button type="button" className={contextTab === 'project-memories' ? 'is-active' : ''} onClick={() => selectContextTab('project-memories')} data-testid="easy-context-project-memories-tab"><FolderKanban className="h-3.5 w-3.5" />项目记忆</button>
-              <button type="button" className={contextTab === 'project-skills' ? 'is-active' : ''} onClick={() => selectContextTab('project-skills')} data-testid="easy-context-project-skills-tab"><FolderKanban className="h-3.5 w-3.5" />项目技能</button>
+              <button type="button" className={contextTab === 'skills' ? 'is-active' : ''} onClick={() => selectContextTab('skills')}><Sparkles className="h-3.5 w-3.5" />用户技能</button>
+              <button type="button" className={contextTab === 'memories' ? 'is-active' : ''} onClick={() => selectContextTab('memories')}><BrainCircuit className="h-3.5 w-3.5" />用户记忆</button>
+              <button type="button" className={contextTab === 'project-skills' ? 'is-active' : ''} onClick={() => selectContextTab('project-skills')} data-testid="easy-context-project-skills-tab"><FolderKanban className="h-3.5 w-3.5" />项目公共技能</button>
+              <button type="button" className={contextTab === 'project-memories' ? 'is-active' : ''} onClick={() => selectContextTab('project-memories')} data-testid="easy-context-project-memories-tab"><FolderKanban className="h-3.5 w-3.5" />项目公共记忆</button>
               <button type="button" className={contextTab === 'market' ? 'is-active' : ''} onClick={() => selectContextTab('market')} data-testid="easy-context-market-tab"><Boxes className="h-3.5 w-3.5" />技能市场</button>
             </div>
             {/* 项目级页签先在下拉里选项目, 选完才渲染对应作用域的管理器 */}
