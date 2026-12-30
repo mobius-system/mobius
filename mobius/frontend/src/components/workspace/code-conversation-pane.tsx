@@ -1,9 +1,9 @@
 // Mobius文件浏览器
 
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { FileCode2, Loader2, AlertTriangle, ExternalLink, Save, Search, X, Sun, Moon, FolderOpen, Download, Copy, ClipboardPaste, Pencil, FolderTree, FilePlus2, FolderPlus, RefreshCw, Eye, EyeOff, WrapText, Plus, Check, DraftingCompass, ChevronLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { FileCode2, Loader2, AlertTriangle, ExternalLink, Save, Search, X, FolderOpen, Download, Copy, ClipboardPaste, Pencil, FolderTree, FilePlus2, FolderPlus, RefreshCw, Eye, EyeOff, WrapText, Plus, Check, DraftingCompass, ChevronLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
-import { api, HIDDEN_FOLDER_NAME } from '../../store'
+import { api, HIDDEN_FOLDER_NAME, useStore } from '../../store'
 import { useRemoteDeviceNames } from '../../services/remote-device-names'
 import { ResizablePanel, useIsMobile } from '../resizable-panel'
 import { RemoteComputeMemoryModal } from '../memories'
@@ -40,9 +40,9 @@ const LazyCodeMirrorEditor = lazy(() => import('./code-mirror-editor').then(modu
 //   轻量、更像 Cursor. 文件树复用 ProjectFilesCard 的 FileTreeLevel;
 //   读 /api/projects/:id/file, 保存 POST /api/projects/:id/file.
 //
-// ★ 代码编辑区明暗独立于全局主题: 只用 CodeMirror 自带两套标准主题
+// ★ 代码编辑区明暗跟随全局主题 (顶栏「外观」菜单): 只用 CodeMirror 自带两套标准主题
 //   (dark=oneDark / light=默认), 背景与高亮配套, 不跟随 var(--bg-*),
-//   避免为每种全局主题适配代码配色的麻烦. 由中栏右上角按钮独立切换, localStorage 持久化.
+//   避免为每种全局主题适配代码配色的麻烦. 内置主题里只有 light 是亮色, 其余一律按 dark.
 //
 // 根 className="contents", 让内部 [文件浏览器 ResizablePanel] + [代码编辑器 flex-1]
 // 直接成为 IssuePage flex row 成员, 与右侧 ChatArea 平级 -> 三栏布局.
@@ -192,19 +192,12 @@ type EditorTab = {
   htmlPreview: boolean
 }
 
-// 中栏 (含头部工具栏) 的两套固定配色 — 与对应 CodeMirror 主题背景严格匹配, 独立于全局主题.
+// 中栏 (含头部工具栏) 的两套固定配色 — 与对应 CodeMirror 主题背景严格匹配, 由全局主题的明暗决定.
 // dark 取 oneDark 背景的前景色族; light 取白底深字. 这样头部工具栏与编辑区视觉一体.
 const main_text_color_dark = '#c9c9c9'
 const CODE_SKINS: Record<CodeSkinKey, { bg: string; fg: string; muted: string; border: string; accent: string; hover: string }> = {
   dark: { bg: '#121419', fg: main_text_color_dark, muted: '#7d8799', border: '#1f222a', accent: main_text_color_dark, hover: 'hover:bg-white/10' },
   light: { bg: '#ffffff', fg: '#2c2c2c', muted: '#9a9a9a', border: '#e6e6e6', accent: '#2563eb', hover: 'hover:bg-black/5' },
-}
-const CODE_SKIN_STORAGE_KEY = 'mobius:ui:code-editor-skin'
-function loadCodeSkin(): CodeSkinKey {
-  try {
-    const v = localStorage.getItem(CODE_SKIN_STORAGE_KEY)
-    return v === 'light' ? 'light' : 'dark'
-  } catch { return 'dark' }
 }
 
 // 自动换行持久化: 默认关 (一行就是一行, 长行横向滚动), Alt+Z / 工具栏按钮切换.
@@ -252,15 +245,11 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
   const [remoteRootDraft, setRemoteRootDraft] = useState('')
   const [remoteRootError, setRemoteRootError] = useState('')
 
-  // ★ 代码区明暗: 独立于全局主题, 自带持久化.
-  const [skin, setSkin] = useState<CodeSkinKey>(() => loadCodeSkin())
-  const toggleSkin = useCallback(() => {
-    setSkin(prev => {
-      const next = prev === 'dark' ? 'light' : 'dark'
-      try { localStorage.setItem(CODE_SKIN_STORAGE_KEY, next) } catch { /* 静默 */ }
-      return next
-    })
-  }, [])
+  // ★ 代码区明暗: 跟随顶栏「外观」菜单的全局主题, 不再单独持久化.
+  const theme = useStore(s => s.theme)
+  // 内置主题里只有 light 是亮色, 其余 (含基于深色的自定义主题) 一律走 dark 代码区
+  // Only the light theme is bright; every other theme maps to the dark code area
+  const skin: CodeSkinKey = theme === 'light' ? 'light' : 'dark'
   // ★ 自动换行: 默认关 (一行就是一行), Alt+Z 或工具栏按钮切换, 自带持久化 (仅 CodeMirror 代码编辑器生效).
   const [wordWrap, setWordWrap] = useState<boolean>(() => loadCodeWordWrap())
   const toggleWordWrap = useCallback(() => {
@@ -1702,12 +1691,6 @@ export function CodeConversationPane({ projectId, bindPath, vscodeWebUrl, sessio
                   <WrapText className="w-3.5 h-3.5" />
                 </button>
               )}
-              {/* ★ 代码区独立明暗切换 (不随全局主题) */}
-              <button type="button" onClick={toggleSkin} title={skin === 'dark' ? '切换为浅色代码区' : '切换为深色代码区'}
-                className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${cc.hover}`}
-                style={{ color: cc.muted }}>
-                {skin === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              </button>
               {source === 'hub' && vscodeWebUrl && !blueprint && (
                 <button type="button" onClick={openInVscode} title="在 VSCode 中打开"
                   className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${cc.hover}`}
