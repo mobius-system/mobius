@@ -23,9 +23,9 @@ import { useRemoteDeviceNames } from '../services/remote-device-names'
  * 这里把面板做成一个真正的管理面:
  *   - 两类设备分开列 (SSH 主机 / 协作设备), 两者的增删改规则本来就不一样;
  *   - 改名走 per-user 别名 (remote_device_names), 纯展示层, 不影响路由;
- *   - 移除只对「莫比乌斯添加」的 SSH 主机开放 —— 手写进 ~/.ssh/config 的主机
- *     (比如公司跳板机) 不归我们管, 后端会拒绝, 前端也就不给这个按钮;
- *   - 协作设备不能删 (它由客户端自己反连注册, 客户端退出即消失), 只��改名.
+ *   - 移除直接改 ~/.ssh/config (后端先备份): "Host a b" 多别名行只摘掉被删的那个别名,
+ *     块留给兄弟别名; 手写主机也能删, 但点下去先确认一次, 防误删 git/跳板机那类主机;
+ *   - 协作设备不能删 (它由客户端自己反连注册, 客户端退出即消失), 只能改名.
  */
 
 type BridgeRemote = {
@@ -119,6 +119,9 @@ export function EasyDevicesPanel({ isDark }: { isDark: boolean }) {
   const [renameValue, setRenameValue] = useState('')
   const [busyName, setBusyName] = useState<string | null>(null)
   const [rowError, setRowError] = useState('')
+  // 出错的那一行: 有名字就把错误画在该行里, 列表再长、滚得再远也看得见
+  // Which row failed: with a name the error renders inside that row, visible however long the list is
+  const [rowErrorName, setRowErrorName] = useState<string | null>(null)
   const loadAbortRef = useRef<AbortController | null>(null)
   const streamAbortRef = useRef<AbortController | null>(null)
   const streamRequestRef = useRef(0)
@@ -297,17 +300,28 @@ export function EasyDevicesPanel({ isDark }: { isDark: boolean }) {
   }, [renameValue, getAlias, setName])
 
   const removeSsh = useCallback(async (name: string) => {
+    // 删除会直接改 ~/.ssh/config, 先确认一次, 防止误删手写的主机 (git 推送、跳板机那类)
+    // Removal edits ~/.ssh/config directly; confirm first so a stray click cannot drop a hand-written host (git, jump box)
+    const shown = getAlias(name) || name
+    if (!window.confirm(`确定移除主机「${shown}」？会先备份 ~/.ssh/config，再删除对应的 Host 配置。`)) return
     setBusyName(`remove:${name}`)
     setRowError('')
+    setRowErrorName(null)
     try {
       await api(`/api/aimux/remotes/${encodeURIComponent(name)}`, { method: 'DELETE' })
-      await load()
+      // ✨ 后端已删成功, 立刻把这一行摘掉; 之后的重扫只负责对齐状态, 不再决定这一行何时消失
+      // ✨ The backend already removed it, so drop the row now; the rescan below only re-syncs state and no longer decides when it vanishes
+      setSshRemotes(prev => prev.filter(item => item.name !== name))
+      void load()
     } catch (e: any) {
+      // 错误挂在这一行上, 而不是只画在列表顶部 (一滚就看不见, 等于「点了没反应」)
+      // Attach the error to this row instead of only the list top, where it scrolls away and reads as "nothing happened"
+      setRowErrorName(name)
       setRowError(e?.message || '移除失败')
     } finally {
       setBusyName(null)
     }
-  }, [load])
+  }, [load, getAlias])
 
   const addSsh = useCallback(async () => {
     if (!addForm.host.trim() || !addForm.user.trim()) {
@@ -344,6 +358,10 @@ export function EasyDevicesPanel({ isDark }: { isDark: boolean }) {
   const anyLoading = bridgeLoading || sshLoading
   // 只有两边都扫完且确实一台都没有, 才算空 —— 否则会把「还没扫完」说成「没有设备」.
   const empty = totalCount === 0 && !anyLoading && !error
+  // 已经由某一行承接的错误不再重复画到页顶
+  // An error already carried by a visible row is not repeated at the page top
+  const rowErrorInline = rowErrorName !== null
+    && (sshRemotes.some(item => item.name === rowErrorName) || bridgeRemotes.some(item => item.name === rowErrorName))
 
   return (
     <main className="easy-content" data-testid="easy-devices-panel">
@@ -437,7 +455,7 @@ export function EasyDevicesPanel({ isDark }: { isDark: boolean }) {
         </div>
       )}
 
-      {rowError && <p className="easy-devices-error easy-devices-error--page">{rowError}</p>}
+      {rowError && !rowErrorInline && <p className="easy-devices-error easy-devices-error--page">{rowError}</p>}
 
       {error ? (
         <div className="easy-content-empty">
@@ -506,6 +524,9 @@ export function EasyDevicesPanel({ isDark }: { isDark: boolean }) {
                           <strong title={remote.name}>{alias || remote.name}</strong>
                         )}
                         <small>{detail || remote.name}</small>
+                        {rowError && rowErrorName === remote.name && (
+                          <small className="easy-device-row__error" role="alert">{rowError}</small>
+                        )}
                       </span>
                       <span className={`easy-device-row__status is-${status.tone}`}><i />{status.text}</span>
                       <span className="easy-device-row__actions">

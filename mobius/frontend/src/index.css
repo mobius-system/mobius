@@ -6679,7 +6679,9 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer {
   gap: 4px;
   flex-shrink: 0;
   border-top: 1px solid color-mix(in srgb, var(--border-color) 62%, transparent);
-  padding: 6px 8px;
+  /* 与 .easy-sidebar-tools 同一套内边距, 两行高度一致 (28px 按钮 + 上下各 4px + 1px 边框 = 37px) */
+  /* Same padding as .easy-sidebar-tools so both rows share one height (28px button + 4px top/bottom + 1px border = 37px) */
+  padding: 4px 8px;
 }
 body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
   width: 100%;
@@ -6780,6 +6782,7 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
 [data-page="easy-mode"] .easy-device-row strong { overflow: hidden; color: var(--text-primary); font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 [data-page="easy-mode"] .easy-extension-card small,
 [data-page="easy-mode"] .easy-device-row small { overflow: hidden; margin-top: 4px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+[data-page="easy-mode"] .easy-device-row small.easy-device-row__error { color: #ef4444; white-space: normal; overflow: visible; text-overflow: clip; }
 [data-page="easy-mode"] .easy-device-row__status { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--text-muted); font-size: var(--fs-sm); }
 [data-page="easy-mode"] .easy-device-row__status i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--text-muted) 45%, transparent); }
 [data-page="easy-mode"] .easy-device-row__status.is-online i { background: #22c55e; }

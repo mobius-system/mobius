@@ -80,7 +80,7 @@ router.post('/remotes', auth, async (req: express.Request, res: express.Response
 });
 
 // 移除一台 SSH 主机. aimux CLI 只有 remote add 没有 remove, 增删不对称 —— 详见 service 的说明.
-// 只删「莫比乌斯添加」的 Host 块; 手写进 ~/.ssh/config 的主机一律拒绝, 不替用户改配置.
+// 直接改 ~/.ssh/config (先备份): "Host a b" 只摘掉被删的别名; 手写主机也可删, 前端负责二次确认.
 router.delete('/remotes/:name', auth, async (req: express.Request, res: express.Response) => {
   try {
     const result = aimuxRemote.removeRemote(String(req.params.name || ''));

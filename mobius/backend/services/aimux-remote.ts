@@ -777,16 +777,19 @@ async function addRemote({ host, user, port, name, identity, timeout }: any = {}
 }
 
 /**
- * 移除一台由「莫比乌斯添加」的 SSH 主机.
+ * Remove one SSH host alias from ~/.ssh/config.
  *
- * aimux 的 CLI 只有 remote ls/test/hardware/add, 没有 remove —— 增删不对称,
- * 而 ~/.ssh/config 里的 Host 块是唯一事实来源, 所以这里直接改那个文件.
+ * aimux's CLI only has remote ls/test/hardware/add, no remove, so the asymmetric
+ * delete lives here and edits ~/.ssh/config, the single source of truth.
  *
- * 只删我们自己写进去的块 (块前带 "# Added by aimux at <ts>" 标记):
- * 手写进 ~/.ssh/config 的主机 (公司跳板机、git 用的那台) 不是莫比乌斯建的,
- * 删掉会破坏用户自己的 ssh 配置, 因此明确拒绝, 让用户手动改.
- *
- * 写之前先备份, 与 aimux remote add 的做法一致.
+ * The first version only matched a lone "Host <name>" line preceded by an
+ * "# Added by aimux at" marker, so two common shapes came back as "not found"
+ * while the panel still offered the button on every row:
+ *   - "Host a b": aimux lists every alias as its own remote, so removing one
+ *     alias must only drop it from the Host line and keep the block for siblings;
+ *   - hand-written blocks are removable too: the file is backed up first and the
+ *     frontend asks for confirmation, so a stray click cannot silently kill a
+ *     host the user depends on (the git host, the office jump box).
  */
 function removeRemote(name: string): any {
   const remoteName = cleanRemoteName(name);
@@ -795,44 +798,64 @@ function removeRemote(name: string): any {
   const original = fs.readFileSync(configPath, 'utf8');
   const lines = original.split('\n');
 
-  // 找 "Host <name>" 行. 只认独占一行的模式列表 (aimux 追加时就是这么写的);
-  // "Host a b" 这种共享块删掉会连带干掉 b, 一律不碰.
+  // 找包含该别名的 "Host ..." 行; "Host a b" 一行多别名时 aimux 会把每个别名各列一台
+  // Locate the "Host ..." line carrying this alias; aimux lists every alias of a multi-alias line as its own remote
   let hostIdx = -1;
+  let patterns: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^\s*Host\s+(.+?)\s*$/i);
     if (!m) continue;
-    const patterns = m[1].split(/\s+/).filter(Boolean);
-    if (patterns.length === 1 && patterns[0] === remoteName) { hostIdx = i; break; }
+    const list = m[1].split(/\s+/).filter(Boolean);
+    if (list.includes(remoteName)) { hostIdx = i; patterns = list; break; }
   }
   if (hostIdx < 0) throw new Error(`SSH 配置里没有主机 ${remoteName}`);
 
   // 往上找最近的非空行 —— aimux 追加块时紧挨着写的是 "# Added by aimux at <ts>".
+  // Nearest non-empty line above: aimux writes "# Added by aimux at <ts>" right before blocks it appends.
   let markerIdx = -1;
   for (let i = hostIdx - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
     if (lines[i].trim().startsWith('# Added by aimux at ')) markerIdx = i;
     break;
   }
-  if (markerIdx < 0) {
-    throw new Error(`${remoteName} 不是通过莫比乌斯添加的, 请手动编辑 ~/.ssh/config 处理`);
-  }
-
-  // 块尾 = 下一个 Host 行 (或文件末尾). 中间的缩进选项行一并删掉.
-  let endIdx = hostIdx + 1;
-  while (endIdx < lines.length && !/^\s*Host\s+/i.test(lines[endIdx])) endIdx++;
-
-  // 块前 aimux 还会写一个空行, 一起删掉, 免得留下连续空行.
-  let startIdx = markerIdx;
-  if (startIdx > 0 && !lines[startIdx - 1].trim()) startIdx--;
+  const managed = markerIdx >= 0;
 
   const ts = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const backupPath = `${configPath}.aimux.bak.${ts}`;
   fs.copyFileSync(configPath, backupPath);
 
-  const kept = lines.slice(0, startIdx).concat(lines.slice(endIdx));
-  fs.writeFileSync(configPath, kept.join('\n'), { encoding: 'utf8', mode: 0o600 });
+  let kept: string[];
+  let aliased = false;
+  if (patterns.length > 1) {
+    // ✨ 多别名行只摘掉这一个别名, 块本身连同缩进选项留给兄弟别名
+    // ✨ Drop only this alias from a multi-alias Host line; the block and its indented options stay for the siblings
+    const indent = (lines[hostIdx].match(/^\s*/) || [''])[0];
+    kept = lines.slice();
+    kept[hostIdx] = `${indent}Host ${patterns.filter(p => p !== remoteName).join(' ')}`;
+    aliased = true;
+  } else {
+    // 块尾 = 下一个 Host/Match 行 (或文件末尾). 中间的缩进选项行一并删掉.
+    // Block end = next Host/Match line (or EOF); indented option lines in between go too.
+    let startIdx = managed ? markerIdx : hostIdx;
+    let endIdx = hostIdx + 1;
+    while (endIdx < lines.length && !/^\s*(Host|Match)\s+/i.test(lines[endIdx])) endIdx++;
+    // aimux 追加的块前有一个空行 (与标记一起写的), 一并删掉; 手写块的前导空行是分隔符, 留着
+    // aimux appends a blank line with the marker, drop it too; a hand-written block's leading blank is a separator, keep it
+    if (managed && startIdx > 0 && !lines[startIdx - 1].trim()) startIdx--;
+    kept = lines.slice(0, startIdx).concat(lines.slice(endIdx));
+    // 删掉文件开头或结尾多出来的空行
+    // Trim the stray blank lines left at the top or bottom of the file
+    while (kept.length && !kept[0].trim()) kept.shift();
+    while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  }
+
+  // ✨ 写回时保持与原文件一致的结尾换行 (摘别名路径 join 后已自带, 整块删除路径已 pop 掉尾部空行)
+  // ✨ Keep the original trailing newline: the alias path already has it after join, the whole-block path popped it
+  let output = kept.join('\n');
+  if (kept.length && original.endsWith('\n') && !output.endsWith('\n')) output += '\n';
+  fs.writeFileSync(configPath, output, { encoding: 'utf8', mode: 0o600 });
   try { fs.chmodSync(configPath, 0o600); } catch { /* 权限收紧失败不阻塞删除 */ }
-  return { ok: true, name: remoteName, backup: backupPath };
+  return { ok: true, name: remoteName, backup: backupPath, managed, aliased };
 }
 
 export {
