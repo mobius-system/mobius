@@ -206,6 +206,8 @@ const SESSION_VELOCITY_DAMPING = 0.82
 const SESSION_VELOCITY_EPSILON = 0.012
 const PROJECT_COLORS = ['#0ea5e9', '#22c55e', '#f97316', '#a855f7', '#14b8a6', '#e11d48', '#84cc16', '#6366f1', '#f59e0b', '#06b6d4']
 const COMMUNICATION_LINK_COLOR = '#38bdf8'
+const LIGHT_CLUSTER_LABEL_INK = '#172534'
+const LIGHT_CLUSTER_LABEL_SURFACE = '#f8fafc'
 
 function activeTimeMs(item: any) {
   const value = item?.last_session_activity_at || item?.last_active || item?.updated_at || item?.created_at
@@ -1494,7 +1496,7 @@ function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, wi
   ctx.closePath()
 }
 
-function drawClusterLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, maxWidth: number, color: string, font: string) {
+function drawClusterLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, maxWidth: number, color: string, font: string, isLightTheme: boolean) {
   ctx.font = font
   ctx.textBaseline = 'middle'
   // canvas 文字不经过 DOM, 全局文字替换对它不可见; 落笔前用同一套规则替换.
@@ -1504,12 +1506,12 @@ function drawClusterLabel(ctx: CanvasRenderingContext2D, label: string, x: numbe
   const left = x - width / 2
   const top = y - height / 2
   roundedRectPath(ctx, left, top, width, height, 6)
-  ctx.fillStyle = 'rgba(7, 18, 24, 0.72)'
+  ctx.fillStyle = isLightTheme ? LIGHT_CLUSTER_LABEL_SURFACE : 'rgba(7, 18, 24, 0.72)'
   ctx.fill()
   ctx.strokeStyle = rgba(color, 0.28)
   ctx.lineWidth = 0.7 / zoomSafe(ctx)
   ctx.stroke()
-  ctx.fillStyle = rgba(color, 0.9)
+  ctx.fillStyle = isLightTheme ? LIGHT_CLUSTER_LABEL_INK : rgba(color, 0.9)
   ctx.fillText(text, x - ctx.measureText(text).width / 2, y + 0.5)
 }
 
@@ -1518,7 +1520,7 @@ function drawClusterLabel(ctx: CanvasRenderingContext2D, label: string, x: numbe
  * inscription on a coin. Characters are laid out by their measured width so
  * mixed CJK/Latin names stay centered and evenly distributed along the arc.
  */
-function drawCircularClusterLabel(ctx: CanvasRenderingContext2D, label: string, cx: number, cy: number, radius: number, maxArcWidth: number, color: string, font: string) {
+function drawCircularClusterLabel(ctx: CanvasRenderingContext2D, label: string, cx: number, cy: number, radius: number, maxArcWidth: number, color: string, font: string, isLightTheme: boolean) {
   const text = redactDisplayText(label).trim()
   if (!text || radius <= 0) return
   ctx.save()
@@ -1554,11 +1556,11 @@ function drawCircularClusterLabel(ctx: CanvasRenderingContext2D, label: string, 
     // Angle follows the lower arc from left to right; at the bottom center
     // the glyphs remain upright instead of appearing upside down.
     ctx.rotate(angle - Math.PI / 2)
-    ctx.strokeStyle = 'rgba(7, 18, 24, 0.82)'
-    ctx.lineWidth = 2.6 / zoomSafe(ctx)
+    ctx.strokeStyle = isLightTheme ? LIGHT_CLUSTER_LABEL_SURFACE : 'rgba(7, 18, 24, 0.82)'
+    ctx.lineWidth = (isLightTheme ? 2 : 2.6) / zoomSafe(ctx)
     ctx.lineJoin = 'round'
     ctx.strokeText(char, 0, 0)
-    ctx.fillStyle = rgba(color, 0.94)
+    ctx.fillStyle = isLightTheme ? LIGHT_CLUSTER_LABEL_INK : rgba(color, 0.94)
     ctx.fillText(char, 0, 0)
     ctx.restore()
     distance += widths[index]
@@ -2223,9 +2225,11 @@ export default function MobiusOverviewClusterPage({ embedded = false }: { embedd
     // same animation frame as the canvas paint so overlay connectors stay attached.
     overlayTransformRef.current = { offset: offsetRef.current, zoom: zoomRef.current, width, height }
     const { nodes, parentClusters: parents, projectClusters, creatorClusters, mode } = modelRef.current
+    const root = document.documentElement
+    const isLightTheme = root.classList.contains('light')
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-primary') || '#0f172a'
+    ctx.fillStyle = getComputedStyle(root).getPropertyValue('--bg-primary') || '#0f172a'
     ctx.fillRect(0, 0, width, height)
     ctx.translate(offsetRef.current.x, offsetRef.current.y)
     ctx.scale(zoomRef.current, zoomRef.current)
@@ -2270,6 +2274,7 @@ export default function MobiusOverviewClusterPage({ embedded = false }: { embedd
             Math.max(90, cluster.radius * 1.1),
             cluster.color,
             '700 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            isLightTheme,
           )
         })
       }
@@ -2284,6 +2289,7 @@ export default function MobiusOverviewClusterPage({ embedded = false }: { embedd
           Math.max(70, cluster.radius * 1.25),
           cluster.color,
           '600 13px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          isLightTheme,
         )
       })
     }
@@ -2307,6 +2313,7 @@ export default function MobiusOverviewClusterPage({ embedded = false }: { embedd
           Math.max(compact ? 64 : 48, Math.min(180, cluster.radius * (compact ? 2 : 1.45))),
           cluster.color,
           `500 ${compact ? 9 : 10}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`,
+          isLightTheme,
         )
       })
     }

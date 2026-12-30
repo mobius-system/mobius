@@ -633,10 +633,20 @@ export default function EasyModePage() {
   }
 
   const openWelcome = () => {
+    // 从会话页进入「新任务」时继承该会话的所在项目和任务（issue）.
+    // Inherit the current session's project and issue when opening the new-task page.
+    const contextSession = (selectedSession || (currentSession as RecentSession | null) || null)
+    const isResearchSession = contextSession?.scope_type === 'research'
     setShowWelcome(true)
     setWelcomePrompt('')
     clearWelcomeAttachments()
-    setWelcomeSelection(current => ({ ...EMPTY_EASY_SESSION_SELECTION, createProject: false }))
+    setWelcomeSelection({
+      ...EMPTY_EASY_SESSION_SELECTION,
+      createProject: false,
+      projectId: contextSession?.project_id || '',
+      issueId: isResearchSession ? '' : (contextSession?.issue_id || ''),
+      issueTitle: isResearchSession ? '' : (contextSession?.issue_title || ''),
+    })
     setCurrentSession(null)
     setCurrentTask(null)
     setCurrentIssue(null)
