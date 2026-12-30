@@ -295,6 +295,7 @@ export default function JsonlViewEasy({
   searchNavigationRequested = false,
   onScrollResolved,
   onPauseToDequeue,
+  onRoundCountChange,
   suppressPending = false,
 }: {
   // agent-history-store 的快照 (rev 驱动重渲染).
@@ -315,6 +316,9 @@ export default function JsonlViewEasy({
   onScrollResolved?: () => void
   // 排队卡片闪电按钮: 打断当前 turn 并出队下一条排队指令.
   onPauseToDequeue?: () => void
+  // 组数量 (轮数) 变化时回报上层, 供简易模式顶栏 "N 轮" 显示.
+  // Report the group (round) count so the easy-mode header can show "N 轮".
+  onRoundCountChange?: (count: number) => void
   // true 时本视图不渲染排队卡 (改由面板渲染, 好让它排在 LIVE 卡之下).
   // When true the queue card is rendered by the panel instead, so it can sit below the LIVE card.
   suppressPending?: boolean
@@ -328,6 +332,11 @@ export default function JsonlViewEasy({
   }, [store, snapshot.groups.length, snapshot.sessionVersion])
 
   const groups = snapshot.groups
+  // 组数即轮数, 变化时同步给上层顶栏摘要
+  // Group count is the round count; sync it to the header summary
+  useEffect(() => {
+    onRoundCountChange?.(groups.length)
+  }, [groups.length, onRoundCountChange])
   // suppressPending 时排队卡由面板渲染, 本视图当作"无 pending" (伪组与空态判定同口径).
   // With suppressPending the panel owns the queue card, so this view sees no pending at all.
   const pending = suppressPending ? EMPTY_PENDING : snapshot.pending

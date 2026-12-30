@@ -516,6 +516,7 @@ function SessionJsonlPanelInner({
                     searchNavigationRequested={!!(scrollToEntryUuid || scrollToMatchTs)}
                     onScrollResolved={onMatchScrollResolved}
                     onPauseToDequeue={onPauseToDequeue}
+                    onRoundCountChange={onEasyRoundCountChange}
                     // 简易模式队列卡不在视图内渲染, 改由本面板排在 LIVE 卡之下.
                     suppressPending
                   />
