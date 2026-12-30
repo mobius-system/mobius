@@ -233,7 +233,7 @@ export function DropdownSelect({
   disabled?: boolean
   emptyText?: string
   forceSearch?: boolean
-  panelAction?: { label: string; onClick: () => void; disabled?: boolean }
+  panelAction?: { label: string; onClick: () => void; disabled?: boolean; icon?: React.ReactNode }
   /** 触发器前置图标: 紧凑态下选项名很短, 图标用来指明这一项选的是什么 */
   icon?: React.ReactNode
   /** sm = 简易模式欢迎页配置条上的紧凑触发器 (高度 28px, 宽度跟随内容) */
@@ -360,7 +360,7 @@ export function DropdownSelect({
                   className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[length:var(--fs-md)] font-medium transition-colors hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40"
                   style={{ color: 'var(--accent-primary)' }}
                 >
-                  <FolderPlus className="h-3.5 w-3.5 flex-shrink-0" />
+                  {panelAction.icon || <FolderPlus className="h-3.5 w-3.5 flex-shrink-0" />}
                   <span className="truncate">{panelAction.label}</span>
                 </button>
               </div>

@@ -51,10 +51,18 @@ assert.match(
   /<DropdownSelect[\s\S]*?options=\{taskOptions\}/,
   '欢迎页要有任务下拉 (Issue)',
 )
+// 没选项目时置灰; 选了项目就不再因「项目下没任务」置灰 —— 第一个任务要从下拉第一项「创建新任务」建
+// Disabled without a project; an empty project keeps it enabled so the first task can be
+// created from the "创建新任务" row at the top of the dropdown.
 assert.match(
   barSource,
-  /disabled=\{!projectId \|\| taskOptions\.length === 0\}/,
+  /disabled=\{!projectId\}/,
   '没选项目时任务下拉要置灰',
+)
+assert.doesNotMatch(
+  barSource,
+  /taskOptions\.length === 0\}/,
+  '空项目不能把任务下拉置灰 (否则建不出第一个任务)',
 )
 assert.match(
   barSource,

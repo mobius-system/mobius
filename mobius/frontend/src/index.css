@@ -7080,7 +7080,9 @@ body:has([data-page="easy-mode"]) .easy-sidebar-footer button {
   padding: 4px 8px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--bg-secondary) 94%, var(--accent-primary));
-  font-size: var(--fs-xs);
+  /* 用户要求这行提示也统一 13px: 与输入框底行同口径 (13px 上限, 档位调小仍跟随) */
+  /* Same 13px cap as the input row; still follows the tier slider downwards */
+  font-size: min(var(--fs-lg), 13px);
   line-height: 1.35;
   animation: easy-selection-notice-in .16s ease-out;
 }

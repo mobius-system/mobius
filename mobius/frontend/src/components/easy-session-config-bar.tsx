@@ -9,7 +9,7 @@
 //   记忆和技能: 复用 SkillMemoryPicker 的单入口弹窗形态, 默认排除集取任务级 context-preview
 // =====================================================================
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, BrainCircuit, FolderKanban, FolderOpen, Languages, ListChecks, Type } from 'lucide-react'
+import { Brain, BrainCircuit, CircleDot, FolderKanban, FolderOpen, Languages, ListChecks, Type } from 'lucide-react'
 import { api } from '../store'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry } from '../services/handle-stale-chunk'
@@ -370,7 +370,7 @@ export function EasySessionConfigBar({ selection, onChange, projects, dark, onCr
             selectedAccent
             placeholder={projectId ? '选择任务' : '先选项目'}
             emptyText={projectId ? '该项目下暂无任务' : '先选项目'}
-            panelAction={projectId && onCreateIssue ? { label: '创建新任务', onClick: onCreateIssue } : undefined}
+            panelAction={projectId && onCreateIssue ? { label: '创建新任务', onClick: onCreateIssue, icon: <CircleDot className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.8} /> } : undefined}
           />
         </>
       )}
