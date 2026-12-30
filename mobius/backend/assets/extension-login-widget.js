@@ -36,6 +36,8 @@
     '.mobius-login-title{margin:0 0 8px!important;padding:0!important;border:none!important;background:none!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-xl,14px)!important;font-weight:600!important;line-height:1.2!important;letter-spacing:normal!important;}',
     '.mobius-login-card{box-sizing:border-box!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;}',
     '.mobius-login-form{display:grid!important;gap:12px!important;margin:0!important;padding:0!important;}',
+    '.mobius-login-credentials{display:grid!important;gap:12px!important;margin:0!important;padding:0!important;}',
+    '.mobius-login-credentials[hidden]{display:none!important;}',
     '.mobius-login-field{display:grid!important;gap:6px!important;margin:0!important;padding:0!important;color:#f1f3f8!important;font-size:var(--fs-md,12px)!important;font-weight:600!important;}',
     '.mobius-login-field[hidden]{display:none!important;}',
     '.mobius-login-field>span:first-child{display:block!important;margin:0!important;}',
@@ -61,6 +63,10 @@
     '.mobius-login-submit:disabled,.mobius-login-external:disabled{opacity:.65!important;cursor:wait!important;}',
     '.mobius-login-submit:focus-visible,.mobius-login-external:focus-visible{outline:2px solid #1e40af!important;outline-offset:2px!important;}',
     '.mobius-login-external[hidden]{display:none!important;}',
+    '.mobius-login-admin-toggle{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;width:100%!important;min-height:var(--mobius-login-button-height,32px)!important;box-sizing:border-box!important;margin:0!important;padding:5px 12px!important;border:1px solid rgba(173,202,255,.22)!important;border-radius:8px!important;background:transparent!important;color:#f1f3f8!important;font-family:inherit!important;font-size:var(--fs-md,12px)!important;font-weight:600!important;line-height:1.4!important;cursor:pointer!important;}',
+    '.mobius-login-admin-toggle:hover{background:rgba(167,177,196,.12)!important;}',
+    '.mobius-login-admin-toggle:focus-visible{outline:2px solid #1e40af!important;outline-offset:2px!important;}',
+    '.mobius-login-admin-toggle[hidden]{display:none!important;}',
     '@keyframes mobius-login-spin{to{transform:rotate(360deg)}}',
     '@media (max-width:520px){.mobius-login-overlay{padding:10px!important;}.mobius-login-header{min-height:58px!important;padding:12px 16px!important;}.mobius-login-body{padding:18px 16px 14px!important;}}',
     '@media (prefers-reduced-motion:reduce){.mobius-login-spinner{animation:none!important;}}'
@@ -80,6 +86,7 @@
     externalProvider: '',
     externalLabel: '使用 NutshellAI 登录或者注册',
     registerEnabled: false,
+    adminMode: false,
     submitting: false,
     externalStarting: false,
     autoOpened: false,
@@ -166,25 +173,28 @@
       '    </div>',
       '    <div class="mobius-login-card">',
       '      <form class="mobius-login-form" novalidate>',
-      '        <label class="mobius-login-field">',
-      '          <span>账户</span>',
-      '          <span class="mobius-login-input-wrap">',
-      '            ' + ICON_USER,
-      '            <input class="mobius-login-input mobius-login-username" type="text" name="username" autocomplete="username" placeholder="输入账户" spellcheck="false">',
-      '          </span>',
-      '        </label>',
-      '        <label class="mobius-login-field mobius-login-pw-field">',
-      '          <span>密码</span>',
-      '          <span class="mobius-login-input-wrap">',
-      '            ' + ICON_LOCK,
-      '            <input class="mobius-login-input mobius-login-password" type="password" name="password" autocomplete="current-password" placeholder="输入密码">',
-      '            <button type="button" class="mobius-login-eye" aria-label="显示密码">' + ICON_EYE + '</button>',
-      '          </span>',
-      '        </label>',
       '        <div class="mobius-login-error" role="alert" hidden>' + ICON_ALERT + '<span class="mobius-login-error-text"></span></div>',
-      '        <button type="submit" class="mobius-login-submit"><span>登录</span></button>',
+      '        <div class="mobius-login-credentials" hidden>',
+      '          <label class="mobius-login-field">',
+      '            <span>账户</span>',
+      '            <span class="mobius-login-input-wrap">',
+      '              ' + ICON_USER,
+      '              <input class="mobius-login-input mobius-login-username" type="text" name="username" autocomplete="username" placeholder="输入账户" spellcheck="false">',
+      '            </span>',
+      '          </label>',
+      '          <label class="mobius-login-field mobius-login-pw-field">',
+      '            <span>密码</span>',
+      '            <span class="mobius-login-input-wrap">',
+      '              ' + ICON_LOCK,
+      '              <input class="mobius-login-input mobius-login-password" type="password" name="password" autocomplete="current-password" placeholder="输入密码">',
+      '              <button type="button" class="mobius-login-eye" aria-label="显示密码">' + ICON_EYE + '</button>',
+      '            </span>',
+      '          </label>',
+      '          <button type="submit" class="mobius-login-submit"><span>登录</span></button>',
+      '        </div>',
       '        <div class="mobius-login-divider" aria-hidden="true">或</div>',
       '        <button type="button" class="mobius-login-external" hidden></button>',
+      '        <button type="button" class="mobius-login-admin-toggle" hidden>管理员登录</button>',
       '      </form>',
       '    </div>',
       '  </div>',
@@ -198,6 +208,7 @@
     els.logo = overlay.querySelector('.mobius-login-logo');
     els.brandName = overlay.querySelector('.mobius-login-brand-name');
     els.form = overlay.querySelector('.mobius-login-form');
+    els.credentials = overlay.querySelector('.mobius-login-credentials');
     els.username = overlay.querySelector('.mobius-login-username');
     els.pwField = overlay.querySelector('.mobius-login-pw-field');
     els.password = overlay.querySelector('.mobius-login-password');
@@ -207,6 +218,7 @@
     els.submit = overlay.querySelector('.mobius-login-submit');
     els.divider = overlay.querySelector('.mobius-login-divider');
     els.external = overlay.querySelector('.mobius-login-external');
+    els.adminToggle = overlay.querySelector('.mobius-login-admin-toggle');
     st.mounted = true;
 
     els.close.addEventListener('click', close);
@@ -215,6 +227,12 @@
     });
     els.form.addEventListener('submit', submitLogin);
     els.external.addEventListener('click', startExternalLogin);
+    els.adminToggle.addEventListener('click', function () {
+      st.adminMode = true;
+      setError('');
+      applyConfig();
+      try { els.username.focus(); } catch (e) {}
+    });
     els.eye.addEventListener('click', function () {
       var show = els.password.type === 'password';
       els.password.type = show ? 'text' : 'password';
@@ -234,9 +252,14 @@
     els.pwField.hidden = !st.passwordRequired;
     els.password.disabled = !st.passwordRequired;
     els.password.required = st.passwordRequired;
-    var showAlternate = st.externalProvider === 'nutshellai' || st.registerEnabled;
-    if (els.divider) els.divider.hidden = !showAlternate;
-    if (st.externalProvider === 'nutshellai') {
+    var nutshell = st.externalProvider === 'nutshellai';
+    var showAlternate = nutshell || st.registerEnabled;
+    /* 挂载了 NutshellAI 时首屏只留两个按钮: 外部登录 + 管理员登录.
+     * 点【管理员登录】才展开账户/密码/登录这组二级菜单, 其余情况保持原有直出表单. */
+    if (els.credentials) els.credentials.hidden = nutshell && !st.adminMode;
+    if (els.adminToggle) els.adminToggle.hidden = !nutshell || st.adminMode;
+    if (els.divider) els.divider.hidden = !(showAlternate && (!nutshell || st.adminMode));
+    if (nutshell) {
       els.external.hidden = false;
       setExternalButton(st.externalLabel);
     } else if (st.registerEnabled) {
@@ -263,10 +286,20 @@
         st.externalLabel = String((config && config.external_login_label) || '使用 NutshellAI 登录或者注册');
         st.registerEnabled = !!(config && config.register_enabled);
         applyConfig();
+        /* 配置晚到时弹窗可能已经打开: 首屏若停在双按钮态, 把焦点交给主按钮. */
+        if (els.overlay && !els.overlay.hidden && st.externalProvider === 'nutshellai' && !st.adminMode) {
+          try { els.external.focus(); } catch (e) {}
+        }
       })
       .catch(function () {
         st.configLoading = false;
         st.configLoaded = false;
+        /* 拿不到配置时退回「直出账户密码表单」, 否则弹窗里一个可点的入口都没有. */
+        st.passwordRequired = true;
+        st.externalProvider = '';
+        st.registerEnabled = false;
+        st.adminMode = false;
+        applyConfig();
         setError('无法获取登录配置，请重试');
       });
   }
@@ -301,12 +334,19 @@
     }
     st.autoOpened = true;
     st.dismissed = false;
+    /* 每次重新打开都回到双按钮首屏, 不停留在上次的二级菜单里. */
+    st.adminMode = false;
+    /* 配置还没回来时不要先闪一下账户密码表单 —— 等 loadConfig 落定再决定形态. */
+    if (st.configLoaded) applyConfig();
     els.overlay.hidden = false;
     setError(message || '');
     loadConfig();
     loadBranding();
     setTimeout(function () {
-      try { if (els.username) els.username.focus(); } catch (e) {}
+      try {
+        var target = (st.externalProvider === 'nutshellai' && !st.adminMode && els.external) ? els.external : els.username;
+        if (target) target.focus();
+      } catch (e) {}
     }, 30);
   }
 
