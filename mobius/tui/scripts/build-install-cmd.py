@@ -18,7 +18,13 @@ Two constraints shape the layout:
 
 Usage:
     python3 mobius/tui/scripts/build-install-cmd.py
-    python3 mobius/tui/scripts/build-install-cmd.py --version v21
+    python3 mobius/tui/scripts/build-install-cmd.py --version v22
+    python3 mobius/tui/scripts/build-install-cmd.py --embed-uninstall
+
+install.ps1 carries the whole uninstall script in a single-quoted here-string so the
+Control Panel entry works offline. That copy must match mobius/tui/uninstall.ps1 byte
+for byte; every build verifies it, and --embed-uninstall re-pastes the current file
+into install.ps1 after uninstall.ps1 changes.
 """
 from __future__ import annotations
 
@@ -29,10 +35,58 @@ import pathlib
 import re
 import sys
 
-STUB_PS1 = pathlib.Path(__file__).resolve().parents[1] / "install.ps1"
+TUI_DIR = pathlib.Path(__file__).resolve().parents[1]
+STUB_PS1 = TUI_DIR / "install.ps1"
+UNINSTALL_PS1 = TUI_DIR / "uninstall.ps1"
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 OUT_DIR = REPO_ROOT / "mobius" / "installers"
 MARKER = "#__MOBIUS_INSTALLER_PAYLOAD__"
+# `$uninstallScript = @'` then the body, then `'@` alone on its line. The body never
+# contains a line that reads `'@`, so the non-greedy match stops at the real terminator.
+EMBEDDED_UNINSTALL = re.compile(r"(\$uninstallScript = @'\r?\n)(.*?)(\r?\n'@)", re.S)
+
+
+def normalize_script(text: str) -> str:
+    """BOM stripped, CRLF to LF, trailing blank lines dropped: the form compared for equality."""
+    return text.lstrip("\ufeff").replace("\r\n", "\n").rstrip("\n")
+
+
+def uninstall_source() -> str:
+    return normalize_script(UNINSTALL_PS1.read_text(encoding="utf-8-sig"))
+
+
+def check_embedded_uninstall(payload: str) -> None:
+    """Fail unless the here-string inside install.ps1 equals uninstall.ps1."""
+    match = EMBEDDED_UNINSTALL.search(payload)
+    if not match:
+        raise SystemExit(
+            f"error: {STUB_PS1.relative_to(REPO_ROOT)} has no `$uninstallScript = @' ... '@` block; "
+            "the Control Panel uninstall entry is written from it"
+        )
+    if normalize_script(match.group(2)) != uninstall_source():
+        raise SystemExit(
+            f"error: the uninstall script embedded in {STUB_PS1.relative_to(REPO_ROOT)} differs from "
+            f"{UNINSTALL_PS1.relative_to(REPO_ROOT)}; run with --embed-uninstall to re-paste it"
+        )
+
+
+def embed_uninstall() -> int:
+    """Replace the here-string body in install.ps1 with the current uninstall.ps1."""
+    raw = STUB_PS1.read_bytes().decode("utf-8")
+    match = EMBEDDED_UNINSTALL.search(raw)
+    if not match:
+        print(f"error: {STUB_PS1.relative_to(REPO_ROOT)} has no `$uninstallScript = @' ... '@` block to fill",
+              file=sys.stderr)
+        return 1
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    body = uninstall_source().replace("\n", newline)
+    updated = raw[:match.start(2)] + body + raw[match.end(2):]
+    if updated == raw:
+        print(f"{STUB_PS1.relative_to(REPO_ROOT)} already embeds the current uninstall.ps1")
+        return 0
+    STUB_PS1.write_bytes(updated.encode("utf-8"))
+    print(f"embedded {UNINSTALL_PS1.relative_to(REPO_ROOT)} into {STUB_PS1.relative_to(REPO_ROOT)}")
+    return 0
 
 
 def env_value(key: str) -> str | None:
@@ -49,7 +103,7 @@ def env_value(key: str) -> str | None:
 
 
 def resolve_version(explicit: str | None) -> str:
-    """v21 / 21 / unset -> v21. The value lives in .env, never as a literal here."""
+    """v22 / 22 / unset -> v22. The value lives in .env, never as a literal here."""
     raw = explicit or os.environ.get("TUI_INSTALLER_VER") or env_value("TUI_INSTALLER_VER")
     if not raw:
         raise SystemExit("error: TUI_INSTALLER_VER is not set in --version, the environment, .env or .env.default")
@@ -113,10 +167,20 @@ def main() -> int:
     parser.add_argument(
         "--version",
         default=None,
-        help="installer version (v21 / 21); defaults to TUI_INSTALLER_VER from env/.env/.env.default",
+        help="installer version (v22 / 22); defaults to TUI_INSTALLER_VER from env/.env/.env.default",
+    )
+    parser.add_argument(
+        "--embed-uninstall",
+        action="store_true",
+        help="re-paste mobius/tui/uninstall.ps1 into install.ps1 before building",
     )
     args = parser.parse_args()
     version = resolve_version(args.version)
+
+    if args.embed_uninstall:
+        embedded = embed_uninstall()
+        if embedded != 0:
+            return embedded
 
     payload = STUB_PS1.read_text(encoding="utf-8")
     if MARKER in payload:
@@ -128,6 +192,7 @@ def main() -> int:
     if not payload.startswith("#requires"):
         print(f"error: {STUB_PS1} must start with a #requires line", file=sys.stderr)
         return 1
+    check_embedded_uninstall(payload)
 
     non_ascii = [(i, line) for i, line in enumerate(STUB.splitlines(), 1) if not line.isascii()]
     if non_ascii:
