@@ -27,6 +27,9 @@
             systemNameEn: typeof j.systemNameEn === 'string' ? j.systemNameEn : DEFAULT.systemNameEn,
             hiddenFolderName: typeof j.hiddenFolderName === 'string' && j.hiddenFolderName ? j.hiddenFolderName : DEFAULT.hiddenFolderName,
             appDir: typeof j.appDir === 'string' ? j.appDir : DEFAULT.appDir,
+            // 版本号不在此处兜底: 缺省时交给 store 的 DEFAULT_BRANDING, 避免两处各维护一份回退值.
+            aimuxVersion: typeof j.aimuxVersion === 'string' && j.aimuxVersion ? j.aimuxVersion : undefined,
+            tuiInstallerVersion: typeof j.tuiInstallerVersion === 'string' && j.tuiInstallerVersion ? j.tuiInstallerVersion : undefined,
           };
         }
       } catch (e) { /* 拉失败时回退默认值, 不阻塞首屏 */ }
