@@ -17,7 +17,7 @@ import { resolveDirectoryLogin, startExternalLogin } from "../../tui/src/externa
 import { exchangeExternalLogin } from "../../tui/src/api";
 import { AimuxSupervisor, aimuxLogPath, appendAimuxLog, type AimuxStatus, type BridgeProbe } from "./lib/aimux-supervisor";
 import { getProjectLocalPath, setProjectLocalPath, getProjectWorkMode, setProjectWorkMode, sanitizeName, findLocalProjectForPath, findSharedProjectForPath, bindSharedProjectPath } from "./lib/project-paths";
-import { ensureWindowsContextMenu, openPathArgument } from "./lib/windows-context-menu";
+import { ensureWindowsContextMenu, openPathArgument, ELEVATED_FLAG } from "./lib/windows-context-menu";
 import { FileOpError, validateNewName, assertNoSymlink, isDirEqualOrChild, copyEntryRecursive } from "./lib/project-file-ops";
 import { getAimuxEnabled, setAimuxEnabled, getLastRoute, getAimuxGuiMode, setAimuxGuiMode } from "./lib/desktop-settings";
 import { createStatusWindow } from "./status-window";
@@ -525,6 +525,15 @@ async function startAimuxConnection(): Promise<void> {
   if (creds !== connectingCreds) return;
   if (!ready.ok) { emitStatus({ state: "failed", detail: ready.error }); return; }
   if (!aimuxEnabled || !creds) return;
+  if (process.platform === "win32" && windowsElevated()) {
+    // 管理员进程启动时重启遗留的 aimux 守护进程，让子进程继承管理员令牌。
+    // Restart any lingering daemon when running elevated so children inherit the admin token.
+    try {
+      await buildSupervisor()?.stop(true);
+    } catch (e) {
+      bootLog(`elevated boot stop old aimux failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   supervisor = buildSupervisor();
   await supervisor?.start();
 }
@@ -1359,13 +1368,64 @@ ipcMain.handle("project:move-local-entry", async (_e, projectId: string, sourceP
   }
 });
 
+/** List PIDs of other processes with the same image name as this executable (Windows only). */
+function otherDesktopProcessIds(): number[] {
+  if (process.platform !== "win32") return [];
+  try {
+    const image = basename(process.execPath);
+    const result = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${image}`, "/FO", "CSV", "/NH"], {
+      windowsHide: true,
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    const pids: number[] = [];
+    for (const line of (result.stdout || "").split(/\r?\n/)) {
+      const match = line.match(/^"([^"]+)","(\d+)"/);
+      if (match && Number(match[2]) !== process.pid) pids.push(Number(match[2]));
+    }
+    return pids;
+  } catch {
+    return [];
+  }
+}
+
 // ——— 生命周期 ———
 // 单实例锁：避免重复启动多个进程（每个都会反连注册同一节点，造成 4 个进程 / 节点冲突）
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
+const elevatedLaunch = process.platform === "win32" && process.argv.includes(ELEVATED_FLAG);
+let gotLock = app.requestSingleInstanceLock();
+if (!gotLock && elevatedLaunch && windowsElevated() && process.env.MOBIUS_DESKTOP_ELEVATED_CHILD !== "1") {
+  // 右键“以管理员权限打开”遇到已运行的非管理员实例：旧实例收到 --elevated 后会让位退出，
+  // 等它的进程全部退出后，再拉起一个新的提权进程接管单实例锁。
+  // An elevated launch met a running non-admin instance: it steps aside on --elevated,
+  // so wait for its processes to exit, then start one fresh elevated process to take over.
+  const others = otherDesktopProcessIds();
+  const deadline = Date.now() + 6000;
+  while (otherDesktopProcessIds().some((pid) => others.includes(pid)) && Date.now() < deadline) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+  }
+  const stillRunning = otherDesktopProcessIds().some((pid) => others.includes(pid));
+  bootLog(`elevated takeover others=${others.join(",") || "-"} stillRunning=${stillRunning ? "yes" : "no"}`);
+  if (!stillRunning) {
+    const child = spawn(process.execPath, process.argv.slice(1), {
+      detached: true,
+      stdio: "ignore",
+      env: { ...process.env, MOBIUS_DESKTOP_ELEVATED_CHILD: "1" },
+    });
+    child.unref();
+  }
+  app.quit();
+} else if (!gotLock) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
+    if (process.platform === "win32" && argv.includes(ELEVATED_FLAG) && !windowsElevated()) {
+      // 用户要求以管理员权限打开：非管理员实例持久化标签后退出，把单实例让给提权进程。
+      // User requested an elevated launch: persist tabs and exit so the elevated instance can take over.
+      bootLog("elevated handoff: exiting non-admin instance");
+      persistTabs();
+      app.quit();
+      return;
+    }
     const requested = openPathArgument(argv);
     if (requested) pendingOpenPath = requested;
     if (mainWindow) {
@@ -1376,7 +1436,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
-    ensureWindowsContextMenu();
+    ensureWindowsContextMenu(app.getPath("userData"));
     aimuxEnabled = getAimuxEnabled();
     buildMenu();
     createWindow();
@@ -1426,11 +1486,12 @@ app.on("window-all-closed", () => {
   if (!isMac) app.quit();
 });
 
-// 退出时停止续租，由 watchdog 清理守护进程。
-// Stop renewing on exit and let the watchdog clean up the daemon.
+// 退出时停止续租，由 watchdog 清理守护进程；管理员实例退出时直接终止守护进程，避免普通实例复用提权守护进程。
+// Stop renewing on exit and let the watchdog clean up the daemon; an elevated instance terminates it outright
+// so a later normal instance cannot adopt an elevated daemon.
 app.on("before-quit", () => {
   persistTabs(); // 兜底：退出前再存一次当前 tab 列表。
   tabManager?.destroyAll();
   void stopAllPortForwards();
-  void supervisor?.stop(false);
+  void supervisor?.stop(process.platform === "win32" && windowsElevated());
 });
