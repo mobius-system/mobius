@@ -11,9 +11,9 @@
   “在Mobius终端中打开（管理员权限）”。最后把卸载脚本落到 ~/.mobius/uninstall.ps1,
   并在控制面板「程序和功能」注册 "Mobius TUI" 卸载项 (HKCU, 无需 admin)。
 .EXAMPLE
-  irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-v23.ps1 | iex
+  irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-v24.ps1 | iex
 .EXAMPLE
-  双击 installers/tui-install-v23.cmd (脚本内容由本文件生成, 见 scripts/build-install-cmd.py)
+  双击 installers/tui-install-v24.cmd (脚本内容由本文件生成, 见 scripts/build-install-cmd.py)
 #>
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
@@ -220,7 +220,15 @@ $tsxCli = Join-Path $GLOBAL_DIR "node_modules\tsx\dist\cli.mjs"
 $esbuildExe = Join-Path $GLOBAL_DIR "node_modules\@esbuild\win32-x64\esbuild.exe"
 if (-not (Test-Path $tsxCli)) { Fail "npm 包缺少 tsx 运行时依赖，日志: $npmLog" }
 if (-not (Test-Path $esbuildExe)) { Fail "esbuild Windows 二进制未正确安装，日志: $npmLog" }
-Ok "mobius 装到: $GLOBAL_DIR"
+# 刚装好的包版本: 这一行、最后的完成横幅、控制面板的版本列三处都用它.
+# The version that just landed feeds this line, the completion banner and the
+# Control Panel version column.
+$tuiVersion = ''
+try {
+    $tuiPackageJson = Join-Path $GLOBAL_DIR "node_modules\@mobius-os\mobius\package.json"
+    if (Test-Path $tuiPackageJson) { $tuiVersion = [string](Get-Content $tuiPackageJson -Raw | ConvertFrom-Json).version }
+} catch { $tuiVersion = '' }
+Ok "mobius $tuiVersion 装到: $GLOBAL_DIR"
 
 # --- 3. mobius 启动器 (.cmd batch, 用绝对路径指向便携 node, 不依赖系统 PATH/ExecutionPolicy) ---
 $binDir   = Join-Path $MHOME "bin"
@@ -631,11 +639,6 @@ Set-Content -Path $uninstallPs1 -Value ($uninstallScript -replace "`r?`n", "`r`n
 
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MobiusTUI'
 New-Item -Path $uninstallKey -Force | Out-Null
-$tuiVersion = ''
-try {
-    $tuiPackageJson = Join-Path $GLOBAL_DIR 'node_modules\@mobius-os\mobius\package.json'
-    if (Test-Path $tuiPackageJson) { $tuiVersion = [string](Get-Content $tuiPackageJson -Raw | ConvertFrom-Json).version }
-} catch { $tuiVersion = '' }
 # EstimatedSize 单位 KB, 只为控制面板「大小」列有数; 扫整棵树不到一秒, 失败就填 0.
 # EstimatedSize is in KB and only feeds the Size column; scanning the tree takes under
 # a second, and a failure leaves 0.
@@ -662,7 +665,8 @@ New-ItemProperty -Path $uninstallKey -Name 'EstimatedSize'    -PropertyType DWor
 Ok "控制面板卸载入口已添加: 程序和功能 → Mobius TUI $tuiVersion"
 
 Write-Host ""
-Write-Host "=== 完成! 重开 PowerShell 后运行:  mobius ===" -ForegroundColor Green
+$shownVersion = if ($tuiVersion) { $tuiVersion } else { '(版本未知)' }
+Write-Host "=== 完成! Mobius TUI $shownVersion 已安装, 重开 PowerShell 后运行:  mobius ===" -ForegroundColor Green
 Write-Host "(或直接运行: $mobiusCmd)" -ForegroundColor Gray
 Write-Host "右键文件夹或文件夹空白处，可选择: 在Mobius终端中打开 / 在Mobius终端中打开（管理员权限）" -ForegroundColor Gray
 Write-Host "卸载: 控制面板 → 程序和功能 → Mobius TUI" -ForegroundColor Gray
