@@ -18,6 +18,7 @@ import { exchangeExternalLogin } from "../../tui/src/api";
 import { AimuxSupervisor, aimuxLogPath, appendAimuxLog, type AimuxStatus, type BridgeProbe } from "./lib/aimux-supervisor";
 import { getProjectLocalPath, setProjectLocalPath, getProjectWorkMode, setProjectWorkMode, sanitizeName, findLocalProjectForPath, findSharedProjectForPath, bindSharedProjectPath } from "./lib/project-paths";
 import { ensureWindowsContextMenu, openPathArgument, ELEVATED_FLAG } from "./lib/windows-context-menu";
+import { ensureWindowsUninstallEntry } from "./lib/windows-uninstall";
 import { FileOpError, validateNewName, assertNoSymlink, isDirEqualOrChild, copyEntryRecursive } from "./lib/project-file-ops";
 import { getAimuxEnabled, setAimuxEnabled, getLastRoute, getAimuxGuiMode, setAimuxGuiMode } from "./lib/desktop-settings";
 import { createStatusWindow } from "./status-window";
@@ -1437,6 +1438,7 @@ if (!gotLock && elevatedLaunch && windowsElevated() && process.env.MOBIUS_DESKTO
 
   app.whenReady().then(async () => {
     ensureWindowsContextMenu(app.getPath("userData"));
+    ensureWindowsUninstallEntry({ version: app.getVersion(), userDataDir: app.getPath("userData") });
     aimuxEnabled = getAimuxEnabled();
     buildMenu();
     createWindow();
