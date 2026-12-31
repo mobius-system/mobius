@@ -480,22 +480,24 @@ function Invoke-MobiusUninstall {
     # 第二张网按命令行找启动器: 管理员权限运行的 Mobius 终端, 它的 .Path 对非提权的
     # 本脚本读不到 (上面访问被拒, 被当成非 Mobius 进程跳过了), 但命令行里带着
     # ~/.mobius\node-portable\ 或 aimux-venv\ 或 bin\ 路径; 用别的解释器拉起 aimux.exe
-    # 的包装进程同理. 只认这三个子目录, 编辑器打开了 ~/.mobius 里的文件不会被误杀;
-    # 自己 ($PID) 的命令行含 uninstall.ps1 路径, 不在三者之内但照样排除. 这类提权
-    # 进程这里也停不掉 (权限不够), 记下来放进最后的失败提示.
+    # 的包装进程同理. 只认这几个进程名 + 三个子目录: 编辑器打开了 ~/.mobius 里的文件、
+    # 承载终端窗口的 Windows Terminal 都不会被误杀; 自己 ($PID) 也排除. 这类提权进程
+    # 这里同样停不掉 (权限不够), 记下来放进最后的失败提示.
     # Second net by command line for launchers: an elevated Mobius terminal's .Path
     # throws for this non-elevated script (denied above, skipped as a stranger), yet
     # its command line carries ~/.mobius\node-portable\, aimux-venv\ or bin\; same for a
-    # wrapper launching aimux.exe from another interpreter. Only those three subtrees
-    # count, so an editor with a file under ~/.mobius open is never killed; $PID is
-    # excluded regardless. Elevated ones cannot be stopped from here either (no
-    # rights), so they are recorded for the final failure message.
+    # wrapper launching aimux.exe from another interpreter. Only these process names
+    # and those three subtrees count, so an editor with a file under ~/.mobius open or
+    # the Windows Terminal hosting the window is never killed; $PID is excluded too.
+    # Elevated ones cannot be stopped from here either (no rights), so they are
+    # recorded for the final failure message.
     $launcherPrefixes = @('node-portable\', 'aimux-venv\', 'bin\') | ForEach-Object { $mobiusProcessPrefix + $_ }
+    $launcherNames = @('node.exe', 'python.exe', 'aimux.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe')
     try {
         $byCommandLine = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
             $line = $_.CommandLine
             $hit = $false
-            if ($_.ProcessId -ne $PID -and $line) {
+            if ($_.ProcessId -ne $PID -and $line -and ($launcherNames -contains $_.Name)) {
                 foreach ($launcherPrefix in $launcherPrefixes) {
                     if ($line.IndexOf($launcherPrefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hit = $true; break }
                 }
