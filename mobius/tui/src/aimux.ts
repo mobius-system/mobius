@@ -13,6 +13,7 @@ import { Readable } from 'node:stream'
 import extract from 'extract-zip'
 import { mobiusHome } from './config.js'
 import { windowsElevated } from './lib/windows-admin.js'
+import { CONTROL_CENTER_REGULATION, ControlCenterWatchdog } from './lib/control-center.js'
 import { alignTarget, compareVersionStrings, aimuxWorkspaceHash, daemonAlive, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, currentUsername, AIMUX_TARGET_VERSION, type GuiMode } from './lib/aimux-protocol.js'
 export { alignTarget, aimuxWorkspaceHash, pidAlive, reverseConnectArgs, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, type GuiMode } from './lib/aimux-protocol.js'
 
@@ -41,11 +42,11 @@ const aimuxExe = () => WIN ? path.join(venvDir(), 'Scripts', 'aimux.exe') : path
 
 interface RunResult { code: number; stdout: string; stderr: string }
 
-function run(cmd: string, args: string[], onLine?: (line: string) => void): Promise<RunResult> {
+function run(cmd: string, args: string[], onLine?: (line: string) => void, env?: NodeJS.ProcessEnv): Promise<RunResult> {
   return new Promise(resolve => {
     let stdout = '', stderr = ''
     let child: ChildProcess
-    try { child = spawn(cmd, args, { windowsHide: true }) } catch (e: any) {
+    try { child = spawn(cmd, args, { windowsHide: true, env }) } catch (e: any) {
       resolve({ code: 1, stdout, stderr: e?.message ?? String(e) }); return
     }
     const feed = (buf: Buffer, sink: (s: string) => void) => {
@@ -726,7 +727,7 @@ export async function probeReverseConnectHelp(launcher: AimuxLauncher): Promise<
     ? { cmd: launcher.path, args: ['reverse', 'connect', '--help'] }
     : { cmd: launcher.python, args: ['-m', 'aimux', 'reverse', 'connect', '--help'] }
   try {
-    const r = await run(base.cmd, base.args)
+    const r = await run(base.cmd, base.args, undefined, { ...process.env, COLUMNS: '160' })
     return `${r.stdout}\n${r.stderr}`
   } catch {
     return ''
@@ -785,6 +786,7 @@ interface SupervisorOptions {
   retryBaseMs?: number
   probeConnection?: () => Promise<boolean | AimuxBridgeProbe>
   spawnProcess?: (token: string) => ChildProcess
+  controlCenter?: ControlCenterWatchdog
 }
 
 /**
@@ -854,10 +856,10 @@ export class AimuxSupervisor {
     const tick = () => {
       if (this.stopping) return
       void touchWatchdog(this.hash).catch(() => {})
+      this.opts.controlCenter?.renew()
       this.watchdogTimer = setTimeout(tick, LEASE_RENEW_MS)
     }
-    void touchWatchdog(this.hash).catch(() => {})
-    this.watchdogTimer = setTimeout(tick, LEASE_RENEW_MS)
+    tick()
   }
 
   private scheduleProbe(): void {
@@ -1058,6 +1060,7 @@ let cachedEnableGui: boolean | undefined = undefined
 // --gui-no-elevate shipped in that same release, so it is probed from the same
 // help text and only consulted while --enable-gui is being sent.
 let cachedGuiNoElevate: boolean | undefined = undefined
+let cachedControlCenter = false
 
 /**
  * The mode actually in force, as opposed to the stored preference. Availability
@@ -1123,7 +1126,7 @@ export async function startAimuxConnection(opts: StartOptions): Promise<void> {
     // 版本被换过 → 上次探测到的命令行开关不再可信，且旧的守护进程还跑着老版本。
     if (installedBefore !== null && ready.version !== undefined && ready.version !== installedBefore) {
       logInstall(`aimux ${installedBefore} → ${ready.version}: re-probing flags and dropping the old daemon\n`)
-      cachedSilentFlag = undefined; cachedEnableGui = undefined; cachedGuiNoElevate = undefined
+      cachedSilentFlag = undefined; cachedEnableGui = undefined; cachedGuiNoElevate = undefined; cachedControlCenter = false
       await stopDaemonFromRuntime()
     }
     const identifier = tuiAimuxIdentifier()
@@ -1141,15 +1144,22 @@ export async function startAimuxConnection(opts: StartOptions): Promise<void> {
       if (needGuiFlag && cachedEnableGui === undefined) {
         cachedEnableGui = pickEnableGuiFlag(help)
         cachedGuiNoElevate = pickGuiNoElevateFlag(help)
+        cachedControlCenter = help.includes(CONTROL_CENTER_REGULATION)
         logInstall(`reverse-connect --enable-gui probe → ${cachedEnableGui ? 'supported' : 'NOT supported (skipping; upgrade aimux to 0.3.64+)'} · --gui-no-elevate ${cachedGuiNoElevate ? 'supported' : 'NOT supported'}\n`)
       }
     }
     const silentFlag = cachedSilentFlag
     const gui = resolvedGuiArgs()
+    const regulate = WIN && gui.enableGui && cachedControlCenter
     logInstall(`GUI mode ${tuiGuiMode()} → ${gui.enableGui ? (gui.guiNoElevate ? '--enable-gui --gui-no-elevate (no UAC)' : '--enable-gui (UAC on Windows)') : 'no GUI flags'}\n`)
     supervisor = new AimuxSupervisor({
       server: opts.server, token: opts.token, identifier, onStatus: emit, refreshToken: opts.refreshToken,
-      spawnProcess: token => spawnDetachedDaemon(launcher, reverseConnectArgs(opts.server, identifier, token, process.platform, silentFlag, runtimePath(aimuxWorkspaceHash()), gui.enableGui, gui.guiNoElevate)),
+      controlCenter: regulate ? new ControlCenterWatchdog(args => spawnDetachedDaemon(launcher, args), logInstall) : undefined,
+      spawnProcess: token => {
+        const args = reverseConnectArgs(opts.server, identifier, token, process.platform, silentFlag, runtimePath(aimuxWorkspaceHash()), gui.enableGui, gui.guiNoElevate)
+        if (regulate) args.push(CONTROL_CENTER_REGULATION)
+        return spawnDetachedDaemon(launcher, args)
+      },
     })
     await supervisor.start()
     scheduleFollowCheck(opts)

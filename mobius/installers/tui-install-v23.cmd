@@ -59,9 +59,9 @@ exit /b %MOBIUS_RC%
   “在Mobius终端中打开（管理员权限）”。最后把卸载脚本落到 ~/.mobius/uninstall.ps1,
   并在控制面板「程序和功能」注册 "Mobius TUI" 卸载项 (HKCU, 无需 admin)。
 .EXAMPLE
-  irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-v22.ps1 | iex
+  irm https://serve.nutshellai.cn/publish/auto/mobiustui/install-v23.ps1 | iex
 .EXAMPLE
-  双击 installers/tui-install-v22.cmd (脚本内容由本文件生成, 见 scripts/build-install-cmd.py)
+  双击 installers/tui-install-v23.cmd (脚本内容由本文件生成, 见 scripts/build-install-cmd.py)
 #>
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'
@@ -83,13 +83,25 @@ $ZIP_URL     = "https://serve.nutshellai.cn/publish/auto/mobius-tui/node/node-$N
 $NODE_SHA256 = "ec56b84a7551893ab2324ebdfdc4ab974a63b4781162600b68a1293cc3e53765"  # node v24.18.1 win-x64
 $nodeExe    = Join-Path $NODE_DIR "node.exe"
 $npmCli     = Join-Path $NODE_DIR "node_modules\npm\bin\npm-cli.js"
+$npmPkg     = Join-Path $NODE_DIR "node_modules\npm\package.json"
 
 New-Item -ItemType Directory -Force -Path $MHOME | Out-Null
 
 # --- 1. portable Node ---
-if (Test-Path $nodeExe) {
+# 完整性看三份文件而不只 node.exe: 卸载中途被占用 (典型是一个管理员权限的 Mobius 终端
+# 还在跑, 非提权的卸载器读不到它的路径) 会只剩一个被锁住的 node.exe, npm 目录已被删掉,
+# 再装时 npm init 就以 "Cannot find module" 退出码 1 失败, 而 node.exe 还在, 旧逻辑会
+# 跳过下载.
+# Completeness means three files, not node.exe alone: an uninstall interrupted by a
+# locked image (typically an elevated Mobius terminal whose path a non-elevated
+# uninstaller cannot read) leaves exactly that file behind with the npm tree gone;
+# npm init then dies with "Cannot find module" and exit code 1 while the old
+# node.exe-only check skipped the download.
+$nodeReady = (Test-Path $nodeExe) -and (Test-Path $npmCli) -and (Test-Path $npmPkg)
+if ($nodeReady) {
     Ok "便携 Node 已存在: $NODE_DIR"
 } else {
+    if (Test-Path $NODE_DIR) { Warn "便携 Node 残缺 (npm 文件缺失), 重新下载完整包..." }
     Step "下载便携 Node $NODE_VER (~37MB), 可能需 1-2 分钟..."
     $zip = Join-Path $MHOME "node.zip"
     Invoke-WebRequest -Uri $ZIP_URL -OutFile $zip
@@ -102,7 +114,18 @@ if (Test-Path $nodeExe) {
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
     $inner = Join-Path $tmp "node-$NODE_VER-win-x64"
     if (-not (Test-Path (Join-Path $inner "node.exe"))) { Fail "解压后未找到 node.exe" }
-    if (Test-Path $NODE_DIR) { Remove-Item $NODE_DIR -Recurse -Force }
+    if (Test-Path $NODE_DIR) {
+        # 下载校验都过了再删旧目录, 网络失败时不至于把现有的也弄丢; 删不掉就是还有进程
+        # 占用 node.exe (常见是管理员权限的 Mobius 终端), 直接说清楚.
+        # Replace the old tree only after the download verified, so a network failure
+        # loses nothing; a failure here means something still holds node.exe (usually an
+        # elevated Mobius terminal), and the message says so.
+        try {
+            Remove-Item $NODE_DIR -Recurse -Force -ErrorAction Stop
+        } catch {
+            Fail "无法删除旧便携 Node 目录 $NODE_DIR ($($_.Exception.Message))。请关闭所有 Mobius 终端窗口（包括以管理员权限打开的）后重新运行安装"
+        }
+    }
     Move-Item $inner $NODE_DIR -Force
     Remove-Item $tmp -Recurse -Force
     Remove-Item $zip -Force
@@ -135,14 +158,33 @@ $ErrorActionPreference = "Continue"
 try {
     # PowerShell 5.1 会把 npm 的 stderr warning 包装成 NativeCommandError。
     # 合并输出并只依据原生进程退出码判定成败，避免 warning 提前终止脚本。
-    & $nodeExe $npmCli init -y 2>&1 | Out-Null
+    # npm init / pkg set 的输出落到 npm-init.log: 之前丢进 Out-Null, 失败时只剩一个
+    # 退出码, 真正的报错 (缺模块 / 配置解析失败 ...) 无从得知.
+    # Merge output and judge by the native exit code only. The npm init / pkg set
+    # output goes to npm-init.log: it used to vanish into Out-Null, so a failure left
+    # nothing but an exit code and the real error (missing module, bad config ...) was
+    # unknowable.
+    $initLog = Join-Path $MHOME "npm-init.log"
+    Remove-Item $initLog -Force -ErrorAction SilentlyContinue
+    function Show-InitLogTail {
+        if (Test-Path $initLog) {
+            Get-Content $initLog -Tail 30 -Encoding UTF8 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkYellow }
+        }
+    }
+    & $nodeExe $npmCli init -y 2>&1 | Add-Content -Path $initLog -Encoding UTF8
     $initExitCode = $LASTEXITCODE
-    if ($initExitCode -ne 0) { throw "npm 初始化失败 (退出码 $initExitCode)" }
+    if ($initExitCode -ne 0) {
+        Show-InitLogTail
+        throw "npm 初始化失败 (退出码 $initExitCode), 完整日志: $initLog"
+    }
 
     # npm 11 默认拦截 esbuild postinstall，安装前明确允许该脚本。旧 npm 会忽略该字段。
-    & $nodeExe $npmCli pkg set "allowScripts.esbuild=true" --json 2>&1 | Out-Null
+    & $nodeExe $npmCli pkg set "allowScripts.esbuild=true" --json 2>&1 | Add-Content -Path $initLog -Encoding UTF8
     $configExitCode = $LASTEXITCODE
-    if ($configExitCode -ne 0) { throw "配置 esbuild 安装脚本授权失败 (退出码 $configExitCode)" }
+    if ($configExitCode -ne 0) {
+        Show-InitLogTail
+        throw "配置 esbuild 安装脚本授权失败 (退出码 $configExitCode), 完整日志: $initLog"
+    }
 
     function Invoke-NpmInstallAttempt([string]$registry, [int]$timeoutSeconds) {
         Remove-Item $npmStdout, $npmStderr -Force -ErrorAction SilentlyContinue
@@ -399,7 +441,7 @@ $uninstallScript = @'
   Passed by the Control Panel entry. The script then waits for Enter at the end
   so the console it was started in does not close on its own.
 .EXAMPLE
-  irm https://serve.nutshellai.cn/publish/auto/mobiustui/uninstall-v13.ps1 | iex
+  irm https://serve.nutshellai.cn/publish/auto/mobiustui/uninstall-v14.ps1 | iex
 .EXAMPLE
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.mobius\uninstall.ps1" -Launched
 #>
@@ -474,15 +516,52 @@ function Invoke-MobiusUninstall {
             $false
         }
     })
+    $unStoppable = @()
     foreach ($process in $portableProcesses) {
         try {
             Stop-Process -Id $process.Id -Force -ErrorAction Stop
             Ok "已停止进程: $($process.ProcessName) (PID $($process.Id))"
         } catch {
-            Warn "无法停止 PID $($process.Id): $($_.Exception.Message)"
+            $unStoppable += "$($process.ProcessName) (PID $($process.Id))"
         }
     }
-    if ($portableProcesses.Count -eq 0) { Ok '没有正在运行的 Mobius 进程。' }
+    # 第二张网按命令行找启动器: 管理员权限运行的 Mobius 终端, 它的 .Path 对非提权的
+    # 本脚本读不到 (上面访问被拒, 被当成非 Mobius 进程跳过了), 但命令行里带着
+    # ~/.mobius\node-portable\ 或 aimux-venv\ 或 bin\ 路径; 用别的解释器拉起 aimux.exe
+    # 的包装进程同理. 只认这三个子目录, 编辑器打开了 ~/.mobius 里的文件不会被误杀;
+    # 自己 ($PID) 的命令行含 uninstall.ps1 路径, 不在三者之内但照样排除. 这类提权
+    # 进程这里也停不掉 (权限不够), 记下来放进最后的失败提示.
+    # Second net by command line for launchers: an elevated Mobius terminal's .Path
+    # throws for this non-elevated script (denied above, skipped as a stranger), yet
+    # its command line carries ~/.mobius\node-portable\, aimux-venv\ or bin\; same for a
+    # wrapper launching aimux.exe from another interpreter. Only those three subtrees
+    # count, so an editor with a file under ~/.mobius open is never killed; $PID is
+    # excluded regardless. Elevated ones cannot be stopped from here either (no
+    # rights), so they are recorded for the final failure message.
+    $launcherPrefixes = @('node-portable\', 'aimux-venv\', 'bin\') | ForEach-Object { $mobiusProcessPrefix + $_ }
+    try {
+        $byCommandLine = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+            $line = $_.CommandLine
+            $hit = $false
+            if ($_.ProcessId -ne $PID -and $line) {
+                foreach ($launcherPrefix in $launcherPrefixes) {
+                    if ($line.IndexOf($launcherPrefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hit = $true; break }
+                }
+            }
+            $hit
+        })
+        foreach ($proc in $byCommandLine) {
+            if ($portableProcesses | Where-Object { $_.Id -eq $proc.ProcessId }) { continue }
+            try {
+                Stop-Process -Id $proc.ProcessId -Force -ErrorAction Stop
+                Ok "已停止进程: $($proc.Name) (PID $($proc.ProcessId))"
+            } catch {
+                $unStoppable += "$($proc.Name) (PID $($proc.ProcessId))"
+            }
+        }
+    } catch { }
+    if ($portableProcesses.Count -eq 0 -and $unStoppable.Count -eq 0) { Ok '没有正在运行的 Mobius 进程。' }
+    foreach ($name in $unStoppable) { Warn "无法停止 $name (多半是以管理员权限运行)，请手动关闭它再重试" }
     Start-Sleep -Milliseconds 500
 
     Step '删除 Explorer 右键菜单...'
@@ -531,7 +610,20 @@ function Invoke-MobiusUninstall {
             if (-not $removed) { Start-Sleep -Milliseconds (500 * $attempt) }
         }
         if (-not $removed) {
-            throw "无法完全删除 $mobiusHome；仍有进程或安全软件占用其中的文件。"
+            # 把删不掉的东西点名: 剩下的文件 + 停不掉的进程, 下次再装时就不会被一个
+            # 残缺的 node-portable 绊倒而不明所以.
+            # Name what would not go, files and processes alike, so the next install is
+            # not tripped up by a half-deleted node-portable with no explanation.
+            $leftovers = @(Get-ChildItem $mobiusHome -Recurse -Force -ErrorAction SilentlyContinue |
+                Select-Object -First 10 | ForEach-Object { $_.FullName })
+            $parts = @("无法完全删除 $mobiusHome")
+            if ($unStoppable.Count -gt 0) {
+                $parts += ('停不掉的进程 (多半是以管理员权限运行, 请先关闭): ' + ($unStoppable -join ', '))
+            } else {
+                $parts += '仍有进程或安全软件占用其中的文件'
+            }
+            if ($leftovers.Count -gt 0) { $parts += ('剩余: ' + ($leftovers -join '; ')) }
+            throw ($parts -join '；')
         }
     }
     Ok "已删除: $mobiusHome"

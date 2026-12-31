@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { daemonAlive, pidAlive, pickSilentFlag, pickEnableGuiFlag, pickGuiNoElevateFlag, pickGuiArgs, reverseConnectArgs, type GuiMode } from "../../../tui/src/lib/aimux-protocol";
 import { windowsElevated } from "../../../tui/src/lib/windows-admin";
+import { CONTROL_CENTER_REGULATION, ControlCenterWatchdog } from "../../../tui/src/lib/control-center";
 
 export type AimuxState = "stopped" | "starting" | "connected" | "failed" | "disabled";
 export interface AimuxStatus { state: AimuxState; detail?: string; identifier?: string }
@@ -58,6 +59,7 @@ export class AimuxSupervisor {
   private lastRefresh = 0;
   private refreshAt = Infinity;
   private lastStatus = "";
+  private controlCenter?: ControlCenterWatchdog;
 
   constructor(private opts: SupervisorOptions) {}
 
@@ -86,7 +88,9 @@ export class AimuxSupervisor {
 
   private async probeHelp(): Promise<string> {
     return new Promise(resolve => {
-      const child = spawn(this.opts.aimuxExe, ["reverse", "connect", "--help"], { windowsHide: true });
+      const child = spawn(this.opts.aimuxExe, ["reverse", "connect", "--help"], {
+        windowsHide: true, env: { ...process.env, COLUMNS: "160" },
+      });
       let output = "";
       const timer = setTimeout(() => { child.kill(); resolve(""); }, 8000);
       child.stdout?.on("data", b => { output += b.toString(); });
@@ -111,6 +115,12 @@ export class AimuxSupervisor {
     try {
       this.help = await this.probeHelp();
       if (this.stopping || epoch !== this.epoch) return;
+      this.controlCenter = process.platform === "win32"
+        && pickGuiArgs(this.opts.guiMode ?? "off", windowsElevated(), {
+          enable: pickEnableGuiFlag(this.help), noElevate: pickGuiNoElevateFlag(this.help),
+        }).enableGui && this.help.includes(CONTROL_CENTER_REGULATION)
+        ? new ControlCenterWatchdog(args => this.spawnDetached(args), line => this.log(line))
+        : undefined;
       this.scheduleRefresh();
       this.feedWatchdog();
       this.watchdogTimer = setInterval(() => this.feedWatchdog(), 5000);
@@ -129,6 +139,7 @@ export class AimuxSupervisor {
     if (this.stopping) return;
     try { this.updateRuntime({ last_feed_watchdog: Date.now() }); }
     catch (e) { this.log(`watchdog write failed: ${(e as Error).message}`); }
+    this.controlCenter?.renew();
   }
 
   private daemonPid(): number | undefined {
@@ -157,21 +168,27 @@ export class AimuxSupervisor {
       this.opts.bridgeUrl.replace(/\/aimux_bridge\/?$/, ""), this.opts.identifier, this.opts.token,
       process.platform, pickSilentFlag(this.help), this.opts.runtimePath, gui.enableGui, gui.guiNoElevate,
     );
+    if (this.controlCenter) args.push(CONTROL_CENTER_REGULATION);
     if (/--watchdog-timeout\b/.test(this.help)) args.push("--watchdog-timeout", String(this.opts.watchdogTimeoutSeconds ?? 30));
     this.updateRuntime({ need_external_restart: false, realtime_healthy_display: false });
+    const child = this.spawnDetached(args);
+    this.spawnedPid = child.pid;
+    this.spawnedAt = Date.now();
+    this.attempts += 1;
+    child.on("error", e => this.log(`AIMUX spawn failed: ${e.message}`));
+    child.unref();
+    this.log(`AIMUX daemon started identifier=${this.opts.identifier} pid=${child.pid ?? "unknown"} attempt=${this.attempts}`);
+    this.status("starting", "等待 AIMUX bridge 心跳确认…");
+  }
+
+  /*
+   * Let the watchdog own the daemon lifetime and log to disk after app exit.
+   */
+  private spawnDetached(args: string[]) {
     fs.mkdirSync(path.dirname(aimuxLogPath()), { recursive: true });
     const fd = fs.openSync(aimuxLogPath(), "a", 0o600);
     try {
-      // 由 watchdog 决定守护进程寿命，输出直接落盘，避免退出后管道断裂。✨
-      // Let the watchdog own daemon lifetime and log to disk to avoid broken pipes after exit. ✨
-      const child = spawn(this.opts.aimuxExe, args, { detached: true, windowsHide: true, stdio: ["ignore", fd, fd] });
-      this.spawnedPid = child.pid;
-      this.spawnedAt = Date.now();
-      this.attempts += 1;
-      child.on("error", e => this.log(`AIMUX spawn failed: ${e.message}`));
-      child.unref();
-      this.log(`AIMUX daemon started identifier=${this.opts.identifier} pid=${child.pid ?? "unknown"} attempt=${this.attempts}`);
-      this.status("starting", "等待 AIMUX bridge 心跳确认…");
+      return spawn(this.opts.aimuxExe, args, { detached: true, windowsHide: true, stdio: ["ignore", fd, fd] });
     } finally { fs.closeSync(fd); }
   }
 

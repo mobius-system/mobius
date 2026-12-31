@@ -115,7 +115,7 @@ const DEFAULT_BRANDING: Branding = {
   hiddenFolderName: '.mobius',
   appDir: '',
   aimuxVersion: '0.3.100',
-  tuiInstallerVersion: '22',
+  tuiInstallerVersion: '23',
 }
 
 function loadRawBranding(): Branding {

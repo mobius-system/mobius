@@ -304,7 +304,7 @@ export default function ResearchPage() {
 
           <div className="px-2 py-2 border-b flex flex-col gap-1" style={{ borderColor: 'var(--border-color)' }}>
             <button onClick={() => setView('blackboard')} title="查看当前研究的 Blackboard 内容" data-tour="research-toggle-blackboard"
-              className={`w-full px-3 h-9 flex items-center gap-2 rounded-lg text-[length:var(--fs-md)] font-medium transition-colors ${showBlackboard ? '' : 'hover:bg-[var(--bg-hover)]'}`}
+              className={`w-full px-3 h-6 flex items-center gap-2 rounded-lg text-[length:var(--fs-md)] font-medium transition-colors ${showBlackboard ? '' : 'hover:bg-[var(--bg-hover)]'}`}
               style={{
                 background: showBlackboard ? 'rgba(16,185,129,0.12)' : 'transparent',
                 color: showBlackboard ? '#10b981' : 'var(--text-secondary)',

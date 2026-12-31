@@ -10,6 +10,7 @@ import { AimuxStatusLine } from '../src/components/AimuxStatus.js'
 import { AimuxSupervisor, probeAimuxBridgeConnection, BUNDLE_VER, bundleArch, bundleUrl, spawnLauncher, ensureFromBundle, ensureAimux, downloadBundleForTest, reverseConnectArgs, pickSilentFlag, alignTarget, compareAimuxVersions, followCheckIntervalMs, fetchServerAimuxVersion, aimuxLogPath, bundleHealthCheckCode, bundleFailure, tuiAimuxIdentifier, AIMUX_VERSION, tuiGuiAuthorized, setTuiGuiAuthorized, pickEnableGuiFlag, pickGuiNoElevateFlag, tuiGuiMode, tuiGuiNoElevate, setTuiGuiMode, readGuiModeForTest, pidAlive, aimuxWorkspaceHash, guiModeAvailability, guiModeOptions, pickGuiArgs, hasGuiSupport, effectiveGuiMode, BUNDLE_MIN_AIMUX_VERSION } from '../src/aimux.js'
 import { aimuxVersionLabel } from '../src/components/AimuxStatus.js'
 import { daemonAlive, DAEMON_HEARTBEAT_STALE_MS } from '../src/lib/aimux-protocol.js'
+import { ControlCenterWatchdog } from '../src/lib/control-center.js'
 import { WelcomeCard } from '../src/components/Chat.js'
 import { parseElevatedGroups } from '../src/lib/windows-admin.js'
 
@@ -55,6 +56,34 @@ async function testProbeContract() {
     ok(requestedUrl.endsWith('/aimux_bridge/api/remotes/tui-test/connection'), 'heartbeat calls the bridge connection endpoint')
     ok(auth === 'Bearer jwt-test', 'heartbeat carries the Mobius JWT')
   } finally { globalThis.fetch = realFetch }
+}
+
+async function testSharedControlCenter() {
+  console.log('\n[AIMUX] shared control center watchdog')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mobius-control-center-'))
+  const file = path.join(directory, 'runtime.json')
+  const launches: string[][] = []
+  const newOwner = () => new ControlCenterWatchdog(args => {
+    launches.push(args)
+    return Object.assign(fakeChild(() => {}), { unref() {} })
+  }, message => { throw new Error(message) }, file)
+  try {
+    const first = newOwner()
+    const second = newOwner()
+    first.renew(100_000)
+    first.renew(105_000)
+    ok(launches.length === 1, 'launch once during the startup grace period')
+    ok(launches[0]?.join('|') === ['control-center', '--runtime', file, '--watchdog', file].join('|'), 'pass the same JSON as runtime and watchdog')
+    writeFileSync(file, JSON.stringify({ pid: process.pid, daemon_heartbeat_at: 105_000 }))
+    second.renew(110_000)
+    ok(launches.length === 1, 'a second Mobius client adopts the running control center')
+    const runtime = JSON.parse(readFileSync(file, 'utf8'))
+    ok(runtime.last_feed_watchdog === 110_000 && runtime.daemon_heartbeat_at === 105_000, 'the remaining client feeds without changing the center heartbeat')
+    second.renew(140_000)
+    ok(launches.length === 2, 'a stale heartbeat triggers a restart even if the recorded PID responds')
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true })
+  }
 }
 
 async function testAdoptOrSpawn() {
@@ -712,6 +741,7 @@ async function testDownloadBundleStream() {
 async function main() {
   await testStatusLine()
   await testProbeContract()
+  await testSharedControlCenter()
   await testAdoptOrSpawn()
   await testJwtRefreshViaProbe()
   await testLastTuiStopsDaemon()

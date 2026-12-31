@@ -16,7 +16,7 @@
   Passed by the Control Panel entry. The script then waits for Enter at the end
   so the console it was started in does not close on its own.
 .EXAMPLE
-  irm https://serve.nutshellai.cn/publish/auto/mobiustui/uninstall-v13.ps1 | iex
+  irm https://serve.nutshellai.cn/publish/auto/mobiustui/uninstall-v14.ps1 | iex
 .EXAMPLE
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.mobius\uninstall.ps1" -Launched
 #>
@@ -91,15 +91,52 @@ function Invoke-MobiusUninstall {
             $false
         }
     })
+    $unStoppable = @()
     foreach ($process in $portableProcesses) {
         try {
             Stop-Process -Id $process.Id -Force -ErrorAction Stop
             Ok "已停止进程: $($process.ProcessName) (PID $($process.Id))"
         } catch {
-            Warn "无法停止 PID $($process.Id): $($_.Exception.Message)"
+            $unStoppable += "$($process.ProcessName) (PID $($process.Id))"
         }
     }
-    if ($portableProcesses.Count -eq 0) { Ok '没有正在运行的 Mobius 进程。' }
+    # 第二张网按命令行找启动器: 管理员权限运行的 Mobius 终端, 它的 .Path 对非提权的
+    # 本脚本读不到 (上面访问被拒, 被当成非 Mobius 进程跳过了), 但命令行里带着
+    # ~/.mobius\node-portable\ 或 aimux-venv\ 或 bin\ 路径; 用别的解释器拉起 aimux.exe
+    # 的包装进程同理. 只认这三个子目录, 编辑器打开了 ~/.mobius 里的文件不会被误杀;
+    # 自己 ($PID) 的命令行含 uninstall.ps1 路径, 不在三者之内但照样排除. 这类提权
+    # 进程这里也停不掉 (权限不够), 记下来放进最后的失败提示.
+    # Second net by command line for launchers: an elevated Mobius terminal's .Path
+    # throws for this non-elevated script (denied above, skipped as a stranger), yet
+    # its command line carries ~/.mobius\node-portable\, aimux-venv\ or bin\; same for a
+    # wrapper launching aimux.exe from another interpreter. Only those three subtrees
+    # count, so an editor with a file under ~/.mobius open is never killed; $PID is
+    # excluded regardless. Elevated ones cannot be stopped from here either (no
+    # rights), so they are recorded for the final failure message.
+    $launcherPrefixes = @('node-portable\', 'aimux-venv\', 'bin\') | ForEach-Object { $mobiusProcessPrefix + $_ }
+    try {
+        $byCommandLine = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+            $line = $_.CommandLine
+            $hit = $false
+            if ($_.ProcessId -ne $PID -and $line) {
+                foreach ($launcherPrefix in $launcherPrefixes) {
+                    if ($line.IndexOf($launcherPrefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hit = $true; break }
+                }
+            }
+            $hit
+        })
+        foreach ($proc in $byCommandLine) {
+            if ($portableProcesses | Where-Object { $_.Id -eq $proc.ProcessId }) { continue }
+            try {
+                Stop-Process -Id $proc.ProcessId -Force -ErrorAction Stop
+                Ok "已停止进程: $($proc.Name) (PID $($proc.ProcessId))"
+            } catch {
+                $unStoppable += "$($proc.Name) (PID $($proc.ProcessId))"
+            }
+        }
+    } catch { }
+    if ($portableProcesses.Count -eq 0 -and $unStoppable.Count -eq 0) { Ok '没有正在运行的 Mobius 进程。' }
+    foreach ($name in $unStoppable) { Warn "无法停止 $name (多半是以管理员权限运行)，请手动关闭它再重试" }
     Start-Sleep -Milliseconds 500
 
     Step '删除 Explorer 右键菜单...'
@@ -148,7 +185,20 @@ function Invoke-MobiusUninstall {
             if (-not $removed) { Start-Sleep -Milliseconds (500 * $attempt) }
         }
         if (-not $removed) {
-            throw "无法完全删除 $mobiusHome；仍有进程或安全软件占用其中的文件。"
+            # 把删不掉的东西点名: 剩下的文件 + 停不掉的进程, 下次再装时就不会被一个
+            # 残缺的 node-portable 绊倒而不明所以.
+            # Name what would not go, files and processes alike, so the next install is
+            # not tripped up by a half-deleted node-portable with no explanation.
+            $leftovers = @(Get-ChildItem $mobiusHome -Recurse -Force -ErrorAction SilentlyContinue |
+                Select-Object -First 10 | ForEach-Object { $_.FullName })
+            $parts = @("无法完全删除 $mobiusHome")
+            if ($unStoppable.Count -gt 0) {
+                $parts += ('停不掉的进程 (多半是以管理员权限运行, 请先关闭): ' + ($unStoppable -join ', '))
+            } else {
+                $parts += '仍有进程或安全软件占用其中的文件'
+            }
+            if ($leftovers.Count -gt 0) { $parts += ('剩余: ' + ($leftovers -join '; ')) }
+            throw ($parts -join '；')
         }
     }
     Ok "已删除: $mobiusHome"
