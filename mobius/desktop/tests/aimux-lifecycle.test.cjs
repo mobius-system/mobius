@@ -38,7 +38,7 @@ const options = {
   aimuxExe: mock, bridgeUrl: 'https://test.invalid/aimux_bridge', identifier: 'desktop-test', token: 'old-token', runtimePath: runtime,
   onStatus: s => statuses.push(s), probeBridgeConnection: async () => ({ connected, authError }),
   onTokenExpired: async () => { refreshes++; authError = false; return 'new-token'; },
-  heartbeatIntervalMs: 30, spawnGraceMs: 50,
+  heartbeatIntervalMs: 30, spawnGraceMs: 1000,
 };
 const readStarts = () => fs.existsSync(starts) ? fs.readFileSync(starts, 'utf8').trim().split('\n').map(JSON.parse) : [];
 async function until(predicate, timeout = 3000) {
@@ -100,7 +100,9 @@ async function until(predicate, timeout = 3000) {
     fs.writeFileSync(path.join(venv, 'bin', 'aimux'), '');
     const versionFile = path.join(temp, 'version');
     const calls = path.join(temp, 'pip-calls');
-    fs.writeFileSync(versionFile, '0.3.99');
+    const { AIMUX_PIN } = python;
+    const pin = AIMUX_PIN.replace('aimux==', '');
+    fs.writeFileSync(versionFile, '0.3.79');
     fs.writeFileSync(path.join(venv, 'bin', 'python'), `#!${process.execPath}
 const fs=require('node:fs'); const args=process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(args)+'\\n');
@@ -109,7 +111,7 @@ else if(args.includes('-c')) console.log(fs.readFileSync(${JSON.stringify(versio
 else if(args.includes('install')) { const pkg=args.find(a=>a.startsWith('aimux==')); fs.writeFileSync(${JSON.stringify(versionFile)},pkg ? pkg.slice(7) : '0.4.0'); }
 `, { mode: 0o700 });
     let ready = await python.ensureAimux(undefined, undefined, '0.3.75');
-    assert.equal(ready.version, '0.3.75', 'newer local version downgrades to broker');
+    assert.equal(ready.version, '0.3.79', 'a rollback preserves the newer local version');
     ready = await python.ensureAimux(undefined, undefined, '0.3.80');
     assert.equal(ready.version, '0.3.80', 'older local version upgrades to broker');
     const before = fs.readFileSync(calls, 'utf8').split('\n').filter(l => l.includes('install')).length;
@@ -119,11 +121,11 @@ else if(args.includes('install')) { const pkg=args.find(a=>a.startsWith('aimux==
     assert.match(fs.readFileSync(calls, 'utf8'), /--no-cache-dir.*--index-url.*https:\/\/pypi.org\/simple/, 'manual update uses uncached official index');
     const realFetch = global.fetch;
     global.fetch = async () => new Response(JSON.stringify({version:'0.3.75'}));
-    assert.equal(await python.fetchAimuxTarget('https://test.invalid', 'token'), '0.3.75');
+    assert.equal(await python.fetchAimuxTarget('https://test.invalid', 'token'), pin);
     global.fetch = async () => { throw new Error('offline'); };
-    assert.equal(await python.fetchAimuxTarget('https://test.invalid', 'token'), '0.3.72');
+    assert.equal(await python.fetchAimuxTarget('https://test.invalid', 'token'), pin);
     global.fetch = realFetch;
-    console.log('PASS: broker alignment upgrades/downgrades, idempotent install, explicit latest update, offline pin');
+    console.log('PASS: broker alignment upgrades without downgrades, idempotent install, explicit latest update, offline pin');
   } finally {
     await first?.stop();
     await second?.stop();

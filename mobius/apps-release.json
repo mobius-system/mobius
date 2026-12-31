@@ -1,35 +1,17 @@
 {
-  "releaseTag": "apps-v2026.09.19",
-  "title": "Mobius Apps 2026.09.19",
+  "releaseTag": "apps-v0.4.0",
+  "title": "Mobius Apps 0.4.0",
   "desktop": {
-    "version": "0.0.30",
+    "version": "0.4.0",
     "builds": [
-      {
-        "platform": "mac",
-        "arch": "arm64",
-        "format": "zip",
-        "file": "mobius-desktop-0.0.30-mac-arm64.zip",
-        "url": "https://github.com/mobius-system/mobius/releases/download/desktop-v0.0.30/mobius-desktop-0.0.30-mac-arm64.zip",
-        "size": 108568291,
-        "sha256": "88fe7324fd2fe0016be7acb25c9b49c5c4d9c7ecf710b40d24adc8185d96c4d9"
-      },
-      {
-        "platform": "mac",
-        "arch": "x64",
-        "format": "zip",
-        "file": "mobius-desktop-0.0.30-mac-x64.zip",
-        "url": "https://github.com/mobius-system/mobius/releases/download/desktop-v0.0.30/mobius-desktop-0.0.30-mac-x64.zip",
-        "size": 114967041,
-        "sha256": "393567d815f5a5ea3ce0ecc42795b949d1c37f9b3bc2fe006d443c43ff6bde30"
-      },
       {
         "platform": "win",
         "arch": "x64",
         "format": "zip",
-        "file": "mobius-desktop-0.0.30-win-x64.zip",
-        "url": "https://github.com/mobius-system/mobius/releases/download/desktop-v0.0.30/mobius-desktop-0.0.30-win-x64.zip",
-        "size": 145126903,
-        "sha256": "8853d239b668d1a0b2fb018b3b76e1b2afc107f9ecae235b34015f3aca6babec"
+        "file": "mobius-desktop-0.4.0-win-x64.zip",
+        "url": "https://serve.nutshellai.cn/publish/auto/mobius-desktop/mobius-desktop-040-win-x64.zip",
+        "size": 145207834,
+        "sha256": "d111e59658ec1578d27b041e281e8335a0810f11893c31f946d45e7534dd8636"
       }
     ]
   },
