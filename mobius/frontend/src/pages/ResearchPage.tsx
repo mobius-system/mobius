@@ -1,7 +1,7 @@
 import { closeMobileSheet } from '../services/mobile-sheet'
 import { boundAimuxDeviceId } from '../components/aimux-link-indicator'
 import { Suspense, lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Bot, Users, Trash2 } from 'lucide-react'
 import { useStore, api } from '../store'
 import { TopNav, timeAgo } from '../components/shell'
@@ -280,12 +280,6 @@ export default function ResearchPage() {
                   title="返回研究智能体列表">
                   {research?.title || '加载中...'}
                 </button>
-                {project && (
-                  <Link to={`/u/${userParam}/p/${projectId}`}
-                    className="text-[length:var(--fs-sm)] hover:text-blue-400 transition-colors truncate" style={{ color: 'var(--text-muted)' }}>
-                    ← {project.name}
-                  </Link>
-                )}
               </div>
               <button onClick={() => setEditingResearch(true)} title="编辑研究"
                 className="p-1 rounded hover:bg-[var(--bg-hover)] transition-colors flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
@@ -429,15 +423,6 @@ export default function ResearchPage() {
           </main>
         ) : showBlackboard ? (
           <main className="flex-1 flex flex-col min-h-0" style={{ background: 'var(--bg-secondary)' }}>
-            <div className="flex-shrink-0 px-6 py-3 border-b flex items-center gap-3" style={{ borderColor: 'var(--border-color)' }}>
-              <span className="text-[length:var(--fs-lg)] font-semibold" style={{ color: 'var(--text-primary)' }}>Blackboard</span>
-              {currentSession && (
-                <button onClick={() => goToSession(currentSession.session_id)}
-                  className="text-[length:var(--fs-md)] hover:text-emerald-400 transition-colors" style={{ color: 'var(--text-muted)' }}>
-                  ← 返回 Research Agent
-                </button>
-              )}
-            </div>
             <div className="flex-1 min-h-0">
               <ResearchBlackboard researchId={researchId} />
             </div>
