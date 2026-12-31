@@ -14,7 +14,10 @@ export interface BootData {
   aimuxIdentifier: string;
   serverOrigin: string;
   appVersion: string;
-  // 本机桌面目录绝对路径：欢迎向导用其拼默认本地工作路径 ~/Desktop/MobiusOS/<项目名>。
+  // 本机用户主目录绝对路径：欢迎向导用其拼默认本地工作路径 ~/MobiusOS/<项目名>。
+  homePath: string;
+  // 旧字段保留供旧版前端回退 (~/Desktop/MobiusOS/<项目名>)。
+  // Legacy field kept for older web UI fallback.
   desktopPath: string;
 }
 
@@ -44,6 +47,7 @@ export function gatherHostInfo(opts: {
     aimuxIdentifier: opts.aimuxIdentifier,
     serverOrigin: opts.serverOrigin,
     appVersion: opts.appVersion,
+    homePath: app.getPath("home"),
     desktopPath: app.getPath("desktop"),
   };
 }

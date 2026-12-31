@@ -19,7 +19,7 @@
 // 页面 3 (session): 创建第一个任务 / 导入文件随便聊聊。session 目的复用新建 session 的附件上传/粘贴能力。
 //   【提交】= 建 session -> 10s 固定进度条 -> 跳转 session 页。
 //
-// 本地路径 = 用户本机工作目录 (桌面端 project-paths.json, 不上传), 默认 ~/Desktop/MobiusOS/<项目名>
+// 本地路径 = 用户本机工作目录 (桌面端 project-paths.json, 不上传), 默认 ~/MobiusOS/<项目名>
 //   (对齐 mobius/desktop main.ts project:bind-status 的 defaultPath)。
 // 绑定路径 = mobius 中枢 agent 工作目录 (服务器侧 user.work_dir/<随机 slug>)。
 // =====================================================================
@@ -66,6 +66,7 @@ interface BootData {
   aimuxIdentifier?: string
   serverOrigin?: string
   appVersion?: string
+  homePath?: string
   desktopPath?: string
 }
 interface DesktopBridge {
@@ -107,9 +108,9 @@ function sanitizeName(name: string): string {
   const s = name.replace(/[\/\\:*?"<>|\x00-\x1f]/g, '_').trim()
   return s || 'project'
 }
-function defaultLocalPath(desktopPath: string | undefined, name: string): string {
-  if (!desktopPath) return ''
-  return `${desktopPath}/MobiusOS/${sanitizeName(name)}`
+function defaultLocalPath(homePath: string | undefined, name: string): string {
+  if (!homePath) return ''
+  return `${homePath}/MobiusOS/${sanitizeName(name)}`
 }
 
 
@@ -250,7 +251,7 @@ export default function Welcome() {
   if (step === 'project' && flow) {
     return (
       <WelcomeProject
-        flow={flow} dark={dark} isDesktop={isDesktop} desktopPath={boot?.desktopPath}
+        flow={flow} dark={dark} isDesktop={isDesktop} homePath={boot?.homePath ?? boot?.desktopPath}
         initialLocalPath={requestedPath} initialName={requestedPath ? localFolderName(requestedPath) : ''}
         alwaysCreateNew={!!requestedPath}
         onBack={() => { setStep(requestedPath ? 'pathChoice' : 'menu'); setCheckErr('') }}
@@ -499,11 +500,11 @@ async function ensureIssue(projectId: string, title: string): Promise<string | n
 // =====================================================================
 // 页面 2: 项目创建菜单 (接入/创建/导入共用, 【下一步】)
 // =====================================================================
-function WelcomeProject({ flow, dark, isDesktop, desktopPath, initialLocalPath, initialName, alwaysCreateNew = false, onBack, onIntoSession }: {
+function WelcomeProject({ flow, dark, isDesktop, homePath, initialLocalPath, initialName, alwaysCreateNew = false, onBack, onIntoSession }: {
   flow: FlowConfig
   dark: boolean
   isDesktop: boolean
-  desktopPath?: string
+  homePath?: string
   initialLocalPath?: string
   initialName?: string
   alwaysCreateNew?: boolean
@@ -531,9 +532,9 @@ function WelcomeProject({ flow, dark, isDesktop, desktopPath, initialLocalPath, 
   useEffect(() => {
     if (!isDesktop) return
     if (localPathTouched) return
-    setLocalPath(defaultLocalPath(desktopPath, name))
+    setLocalPath(defaultLocalPath(homePath, name))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, desktopPath, isDesktop, localPathTouched])
+  }, [name, homePath, isDesktop, localPathTouched])
 
   const refreshBindPath = () => {
     const next = randomBindPath(user?.work_dir)

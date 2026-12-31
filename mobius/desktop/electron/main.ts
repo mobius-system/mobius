@@ -1062,7 +1062,7 @@ ipcMain.handle("project:bind-status", async (_e, projectId: string) => {
     return { bound: true, path: saved, machineInfo };
   }
   const projectName = await fetchProjectName(server, projectId);
-  const defaultPath = join(app.getPath("desktop"), "MobiusOS", sanitizeName(projectName));
+  const defaultPath = join(app.getPath("home"), "MobiusOS", sanitizeName(projectName));
   return { bound: false, path: null, defaultPath, projectName, machineInfo };
 });
 ipcMain.handle("desktop:machine-info", () => `${os.hostname()} · ${process.platform}`);
