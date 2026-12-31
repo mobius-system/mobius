@@ -315,7 +315,7 @@ export default function ResearchPage() {
               Blackboard
             </button>
             <button onClick={() => setView('graph')} title="查看研究 Graph" data-tour="research-toggle-graph"
-              className={`w-full px-3 h-9 flex items-center gap-2 rounded-lg text-[length:var(--fs-md)] font-medium transition-colors ${showGraph ? '' : 'hover:bg-[var(--bg-hover)]'}`}
+              className={`w-full px-3 h-6 flex items-center gap-2 rounded-lg text-[length:var(--fs-md)] font-medium transition-colors ${showGraph ? '' : 'hover:bg-[var(--bg-hover)]'}`}
               style={{
                 background: showGraph ? 'rgba(16,185,129,0.12)' : 'transparent',
                 color: showGraph ? '#10b981' : 'var(--text-secondary)',
