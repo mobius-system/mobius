@@ -18,8 +18,8 @@ import { MobiusClient } from '../api.js'
 import { effectiveGuiMode, guiModeOptions, hasGuiSupport, restartAimuxConnectionForGuiChange, setTuiGuiMode, tuiGuiMode, type GuiMode } from '../aimux.js'
 import { windowsElevated } from '../lib/windows-admin.js'
 import {
-  CREATE_ITEM_ICON, EASY_DEFAULT_ISSUE_TITLE, EASY_DEFAULT_PROJECT_NAME,
-  EASY_ISSUE_LABEL, EASY_PROJECT_LABEL, ISSUE_ITEM_ICON, PROJECT_ITEM_ICON,
+  CREATE_ITEM_ICON, EASY_DEFAULT_CREATE_DESC, EASY_DEFAULT_ENTER_DESC, EASY_DEFAULT_ISSUE_TITLE,
+  EASY_DEFAULT_PROJECT_NAME, EASY_ISSUE_LABEL, EASY_PROJECT_LABEL, ISSUE_ITEM_ICON, PROJECT_ITEM_ICON,
 } from '../easy-mode-defaults.js'
 import {
   bindCwdToProject, cwd, getCwdPreference, loadDir2Project, loadProjectsCache,
@@ -381,7 +381,7 @@ function ProjectPicker({ cwd, projects, statusMsg, onPick, onCreate, onQuit }: {
   // Pin the easy default on top; picking it while missing creates it on demand.
   const pinned = projects.find(p => p.name === EASY_DEFAULT_PROJECT_NAME) ?? null
   const items: SelectItem[] = [
-    { label: EASY_PROJECT_LABEL, desc: pinned?.description || '一键创建并进入', value: pinned?.id ?? '__easy_project__' },
+    { label: EASY_PROJECT_LABEL, desc: pinned ? EASY_DEFAULT_ENTER_DESC : EASY_DEFAULT_CREATE_DESC, value: pinned?.id ?? '__easy_project__' },
     { label: '', value: '__sep__', disabled: true },
     ...projects.filter(p => p.id !== pinned?.id).map(p => ({ label: `${PROJECT_ITEM_ICON}${p.name}`, desc: p.description, value: p.id })),
   ]
@@ -429,7 +429,7 @@ function IssuePicker({ issues, onPick, onCreate }: {
   // Pin the easy default on top; picking it while missing creates it on demand.
   const pinned = issues.find(i => i.title === EASY_DEFAULT_ISSUE_TITLE) ?? null
   const items: SelectItem[] = [
-    { label: EASY_ISSUE_LABEL, desc: pinned?.description || '一键创建并进入', value: pinned?.id ?? '__easy_issue__' },
+    { label: EASY_ISSUE_LABEL, desc: pinned ? EASY_DEFAULT_ENTER_DESC : EASY_DEFAULT_CREATE_DESC, value: pinned?.id ?? '__easy_issue__' },
     { label: '', value: '__sep__', disabled: true },
     ...issues.filter(i => i.id !== pinned?.id).map(i => ({ label: `${ISSUE_ITEM_ICON}${i.title}`, desc: i.description, value: i.id })),
   ]

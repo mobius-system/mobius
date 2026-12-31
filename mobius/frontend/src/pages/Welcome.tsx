@@ -517,7 +517,11 @@ function WelcomeProject({ flow, dark, isDesktop, homePath, initialLocalPath, ini
   const [localPath, setLocalPath] = useState(initialLocalPath || '')
   const [localPathTouched, setLocalPathTouched] = useState(!!initialLocalPath)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [desc, setDesc] = useState('一个新项目')
+  // 「快捷任务」是简易模式的兜底容器, 不是新项目: 描述用简易模式同一份默认值, 否则
+  // 这个 description 会被 TUI 的默认项目行原样显示成 "一个新项目".
+  // "快捷任务" is the easy-mode catch-all container, not a new project: use the same
+  // default description as easy mode, or the TUI's default-project row shows it verbatim.
+  const [desc, setDesc] = useState(flow.mode === 'import' ? EASY_DEFAULT_DESCRIPTION : '一个新项目')
   const [bindPath, setBindPath] = useState(() => randomBindPath(user?.work_dir))
   const [bindPathManual, setBindPathManual] = useState(false)
   const [visibility, setVisibility] = useState<Visibility>('private')

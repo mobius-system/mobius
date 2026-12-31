@@ -471,9 +471,9 @@ async function testPrepRender() {
     // compact and show their names alone.
     ok(!frame.includes('已有项目A - 第一行') && !frame.includes('已有项目B - 单行描述'), 'unfocused project rows omit their descriptions')
     // The cursor opens on the skip row; the first ↓ only moves focus into the list.
-    ok(frame.includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'easy-default project is the default highlight')
+    ok(frame.includes('🕊️ 默认项目「快捷任务」 - 一键创建并进入'), 'easy-default project is the default highlight')
     stdin.write('\x1b[B'); await delay(15) // move focus from search to the list
-    ok((lastFrame() ?? '').includes('🕊️ 不使用任何项目 - 一键创建并进入'), 'the skip row stays highlighted after entering the list')
+    ok((lastFrame() ?? '').includes('🕊️ 默认项目「快捷任务」 - 一键创建并进入'), 'the skip row stays highlighted after entering the list')
     stdin.write('\x1b[B'); await delay(15) // step over the blank separator to the first project
     const selectedFrame = lastFrame() ?? ''
     ok(selectedFrame.includes('已有项目A - 第一行 ⏎ 第二行'), 'selected multi-line description stays on the main row')

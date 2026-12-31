@@ -25,7 +25,7 @@ function ok(condition: boolean, message: string) {
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-const easy = '🕊️ 不使用任何项目'
+const easy = '🕊️ 默认项目「快捷任务」'
 const items = [
   { label: easy, desc: '一键创建并进入', value: '__easy_project__' },
   { label: '', value: '__sep__', disabled: true },

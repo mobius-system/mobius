@@ -33,8 +33,8 @@ import {
 } from '../aimux.js'
 import { windowsElevated } from '../lib/windows-admin.js'
 import {
-  CREATE_ITEM_ICON, EASY_DEFAULT_ISSUE_TITLE, EASY_DEFAULT_PROJECT_NAME,
-  EASY_ISSUE_LABEL, EASY_PROJECT_LABEL, ISSUE_ITEM_ICON, PROJECT_ITEM_ICON,
+  CREATE_ITEM_ICON, EASY_DEFAULT_CREATE_DESC, EASY_DEFAULT_ENTER_DESC, EASY_DEFAULT_ISSUE_TITLE,
+  EASY_DEFAULT_PROJECT_NAME, EASY_ISSUE_LABEL, EASY_PROJECT_LABEL, ISSUE_ITEM_ICON, PROJECT_ITEM_ICON,
 } from '../easy-mode-defaults.js'
 import type { Issue, Project, SessionModelOption } from '../types.js'
 
@@ -386,7 +386,7 @@ export function ReconfigFlow({ client, onDone, onCancel, platform = process.plat
                     { label: `${CREATE_ITEM_ICON}创建新项目`, value: '__create__' },
                     // 快捷任务固定第二行, 列表其余项目排在空行之后
                     // The easy default sits on row 2; the remaining projects follow one blank row.
-                    { label: EASY_PROJECT_LABEL, desc: pinnedProject?.description || '一键创建并进入', value: pinnedProject?.id ?? '__easy_project__' },
+                    { label: EASY_PROJECT_LABEL, desc: pinnedProject ? EASY_DEFAULT_ENTER_DESC : EASY_DEFAULT_CREATE_DESC, value: pinnedProject?.id ?? '__easy_project__' },
                     { label: '', value: '__sep__', disabled: true },
                     ...projects.filter(p => p.id !== pinnedProject?.id).map(p => ({ label: `${PROJECT_ITEM_ICON}${p.name}`, desc: p.description, value: p.id })),
                   ]}
@@ -414,7 +414,7 @@ export function ReconfigFlow({ client, onDone, onCancel, platform = process.plat
                     { label: issues.length ? `${CREATE_ITEM_ICON}创建新任务` : `${CREATE_ITEM_ICON}创建新任务（尚无任务）`, value: '__create__' },
                     // 日常会话固定第二行, 列表其余任务排在空行之后
                     // The easy default sits on row 2; the remaining tasks follow one blank row.
-                    { label: EASY_ISSUE_LABEL, desc: pinnedIssue?.description || '一键创建并进入', value: pinnedIssue?.id ?? '__easy_issue__' },
+                    { label: EASY_ISSUE_LABEL, desc: pinnedIssue ? EASY_DEFAULT_ENTER_DESC : EASY_DEFAULT_CREATE_DESC, value: pinnedIssue?.id ?? '__easy_issue__' },
                     { label: '', value: '__sep__', disabled: true },
                     ...issues.filter(i => i.id !== pinnedIssue?.id).map(i => ({ label: `${ISSUE_ITEM_ICON}${i.title}`, desc: i.description, value: i.id })),
                   ]}
