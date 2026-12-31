@@ -2,7 +2,7 @@
 // 并把卸载脚本写到 userData，供控制面板拉起。
 // Registers the per-user Control Panel uninstall entry on launch and writes the
 // uninstall script into userData for Control Panel to invoke.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -32,41 +32,40 @@ function reg(args: string[]): boolean {
   }
 }
 
-function regQuery(key: string, valueName: string): string | null {
+function regQueryValues(key: string): Record<string, string> {
+  const values: Record<string, string> = {};
   try {
-    const result = spawnSync("reg.exe", ["QUERY", key, "/v", valueName], { windowsHide: true, encoding: "utf8", timeout: 5000 });
-    if (result.status !== 0) return null;
+    const result = spawnSync("reg.exe", ["QUERY", key], { windowsHide: true, encoding: "utf8", timeout: 5000 });
+    if (result.status !== 0) return values;
     for (const line of (result.stdout || "").split(/\r?\n/)) {
-      const match = line.match(new RegExp(`^\\s*${valueName}\\s+REG_\\w+\\s+(.*)$`, "i"));
-      if (match) return match[1].trim();
+      const match = line.match(/^\s+(.+?)\s+REG_\w+\s*(.*)$/);
+      if (match) values[match[1].trim()] = match[2].trim();
     }
-    return null;
   } catch {
-    return null;
+    /* 查询失败按空处理 / treat a failed query as empty */
   }
+  return values;
 }
 
-function directorySizeKb(dirs: string[]): number {
-  let total = 0;
-  const walk = (dir: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      try {
-        if (entry.isDirectory()) walk(full);
-        else if (entry.isFile()) total += fs.statSync(full).size;
-      } catch {
-        /* 文件可能正在被占用 / file may be locked; skip */
-      }
-    }
-  };
-  for (const dir of dirs) walk(dir);
-  return Math.max(0, Math.round(total / 1024));
+function scheduleEstimatedSize(installDir: string, userDataDir: string): void {
+  // 目录树扫描较慢，放到后台子进程计算并写「大小」列，不阻塞主进程。
+  // Scanning the tree is slow, so compute and write the Size column from a background child.
+  const script = [
+    `$dirs = @(${psLiteral(installDir)}, ${psLiteral(userDataDir)})`,
+    "$sum = 0",
+    "foreach ($d in $dirs) { if (Test-Path -LiteralPath $d) { try { $s = (Get-ChildItem -LiteralPath $d -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum; if ($s) { $sum += $s } } catch { } } }",
+    "if ($sum -gt 0) { New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MobiusDesktop' -Name 'EstimatedSize' -PropertyType DWord -Value ([int]($sum / 1KB)) -Force | Out-Null }",
+  ].join("; ");
+  try {
+    const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script], {
+      detached: true,
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    child.unref();
+  } catch {
+    /* 「大小」列可选 / the Size column is optional */
+  }
 }
 
 /**
@@ -262,9 +261,10 @@ export function ensureWindowsUninstallEntry(opts: WindowsUninstallOptions): void
   const psExe = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const uninstallString = `"${psExe}" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "${scriptPath}" -Launched`;
 
-  const previousInstall = regQuery(UNINSTALL_KEY, "InstallLocation");
-  const previousSize = regQuery(UNINSTALL_KEY, "EstimatedSize");
-  const previousDate = regQuery(UNINSTALL_KEY, "InstallDate");
+  const previous = regQueryValues(UNINSTALL_KEY);
+  const previousInstall = previous.InstallLocation ?? null;
+  const previousSize = previous.EstimatedSize ?? null;
+  const previousDate = previous.InstallDate ?? null;
   const locationChanged = previousInstall !== installDir;
 
   reg(["ADD", UNINSTALL_KEY, "/v", "DisplayName", "/d", DISPLAY_NAME, "/f"]);
@@ -283,13 +283,5 @@ export function ensureWindowsUninstallEntry(opts: WindowsUninstallOptions): void
   reg(["ADD", UNINSTALL_KEY, "/v", "NoModify", "/t", "REG_DWORD", "/d", "1", "/f"]);
   reg(["ADD", UNINSTALL_KEY, "/v", "NoRepair", "/t", "REG_DWORD", "/d", "1", "/f"]);
   reg(["ADD", UNINSTALL_KEY, "/v", "WindowsInstaller", "/t", "REG_DWORD", "/d", "0", "/f"]);
-  if (!previousSize || locationChanged) {
-    // 目录树扫描较慢，延后到窗口出现后再写「大小」列；失败只影响该列.
-    // Scanning the tree is slow, so fill the Size column after the window appears; failure only affects that column.
-    const timer = setTimeout(() => {
-      const kb = directorySizeKb([installDir, userDataDir]);
-      if (kb > 0) reg(["ADD", UNINSTALL_KEY, "/v", "EstimatedSize", "/t", "REG_DWORD", "/d", String(kb), "/f"]);
-    }, 1500);
-    timer.unref?.();
-  }
+  if (!previousSize || locationChanged) scheduleEstimatedSize(installDir, userDataDir);
 }
