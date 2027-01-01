@@ -1,17 +1,17 @@
 {
-  "releaseTag": "apps-v0.4.0",
-  "title": "Mobius Apps 0.4.0",
+  "releaseTag": "apps-v0.4.1",
+  "title": "Mobius Apps 0.4.1",
   "desktop": {
-    "version": "0.4.0",
+    "version": "0.4.1",
     "builds": [
       {
         "platform": "win",
         "arch": "x64",
         "format": "zip",
-        "file": "mobius-desktop-0.4.0-win-x64.zip",
-        "url": "https://serve.nutshellai.cn/publish/auto/mobius-desktop/mobius-desktop-040-win-x64.zip",
-        "size": 145207834,
-        "sha256": "d111e59658ec1578d27b041e281e8335a0810f11893c31f946d45e7534dd8636"
+        "file": "mobius-desktop-0.4.1-win-x64.zip",
+        "url": "https://serve.nutshellai.cn/publish/auto/mobius-desktop/mobius-desktop-041-win-x64.zip",
+        "size": 147806053,
+        "sha256": "a17ca8bac9ec4293cda742af45c6182e66bd631636b4c71ae685ec3d85feb9cc"
       }
     ]
   },

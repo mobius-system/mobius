@@ -9,12 +9,13 @@ set -euo pipefail
 
 TAG=20241002
 PYVER=3.12.7
-BUNDLE_VER=21
-AIMUX_VERSION=0.4.0
+BUNDLE_VER=22
+AIMUX_VERSION=0.4.1
 PYPI_INDEX=https://pypi.org/simple
 WORK="${WORK:-$HOME/python-bundles}"
 DIST="${DIST:-$WORK/dist}"
 AIMUX_WHEEL="${AIMUX_WHEEL:-}"
+AIMUX_WINDOWS_PANEL="${AIMUX_WINDOWS_PANEL:-}"
 mkdir -p "$WORK" "$DIST"
 
 base="https://github.com/astral-sh/python-build-standalone/releases/download/$TAG"
@@ -92,6 +93,12 @@ install_target() { # arch platform site_packages_dir [extra...]
 }
 install_target win-x64 x86_64-pc-windows-msvc "$WORK/win-x64/python/Lib/site-packages" colorama win32-setctime
 install_target mac-x64 x86_64-apple-darwin "$WORK/mac-x64/python/lib/python3.12/site-packages"
+
+if [[ -n "$AIMUX_WINDOWS_PANEL" ]]; then
+  install -m 755 "$AIMUX_WINDOWS_PANEL" "$WORK/win-x64/python/aimux-control-center-ui.exe"
+else
+  rm -f "$WORK/win-x64/python/aimux-control-center-ui.exe"
+fi
 
 echo "== 4) 瘦身 (删运行时用不到的 test/idle/tk/ensurepip wheel/缓存) 后打 zip =="
 for arch in linux-x64 win-x64 mac-x64; do prune "$WORK/$arch/python"; done
